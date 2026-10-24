@@ -14,7 +14,12 @@ class CampaignFeedController extends Controller
 {
     public function index(Request $request, FetchEligibleCampaignsAction $action): JsonResponse
     {
-        // TODO: Return campaign feed
-        return response()->json([]);
+        $campaigns = $action->execute($request->user()?->id);
+
+        return response()->json([
+            'message' => 'Feed fetched successfully.',
+            'count'   => $campaigns->count(),
+            'data'    => CampaignResource::collection($campaigns),
+        ], 200);
     }
 }

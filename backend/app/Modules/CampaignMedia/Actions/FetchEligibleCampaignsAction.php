@@ -7,16 +7,24 @@ namespace App\Modules\CampaignMedia\Actions;
 use App\Modules\AuthIdentity\Contracts\UserTargetingInterface;
 use App\Modules\CampaignMedia\Models\Campaign;
 use Illuminate\Database\Eloquent\Collection;
+use App\Shared\Enums\CampaignStatus;
 
 class FetchEligibleCampaignsAction
 {
-    public function __construct(
-        protected UserTargetingInterface $userTargeting
-    ) {}
 
-    public function execute(int $userId): Collection
+    public function execute(?int $userId = null): Collection
     {
-        // TODO: Fetch eligible ads based on targeting and daily caps
-        return new Collection();
+        return  Campaign::where('status', CampaignStatus::ACTIVE)
+                        ->whereColumn('remaining_budget' ,'>=', 'reward_per_view')
+                        ->where(function ($query) {
+                            $query->whereNull('started_at')
+                            ->orWhere('started_at', '<=', now());
+                        })
+                        ->where(function ($query) {
+                            $query->whereNull('completed_at')
+                            ->orWhere('completed_at', '>=', now());
+                        })
+                        ->orderByDesc('reward_per_view')
+                        ->get();
     }
 }
