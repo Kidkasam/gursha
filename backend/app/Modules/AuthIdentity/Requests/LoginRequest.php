@@ -16,8 +16,8 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'phone' => ['required', 'string'],
-            'password' => ['required', 'string'],
+            'phone' => ['required', 'string', 'regex:/^(\\+251|0)[79]\\d{8}$/'],
+            'password' => ['required', 'string', 'min:8'],
         ];
     }
 }
