@@ -10,19 +10,27 @@ use App\Modules\CampaignMedia\Actions\TopUpCampaignBudgetAction;
 use App\Modules\CampaignMedia\Requests\CreateCampaignRequest;
 use App\Modules\CampaignMedia\Requests\TopUpCampaignBudgetRequest;
 use App\Modules\CampaignMedia\Resources\CampaignResource;
+use App\Shared\ValueObjects\Money;
 use Illuminate\Http\JsonResponse;
 
 class CampaignManagementController extends Controller
 {
     public function store(CreateCampaignRequest $request, CreateCampaignAction $action): JsonResponse
     {
-        // TODO: Create campaign
-        return response()->json([]);
+        $campaign = $action->execute($request->validated(), $request->user()->id);
+        return response()->json([
+            'message' => "Campaign created successfully",
+            'data' => new CampaignResource($campaign),
+        ], 201);
     }
 
     public function topUp(TopUpCampaignBudgetRequest $request, TopUpCampaignBudgetAction $action): JsonResponse
     {
-        // TODO: Top-up campaign budget
-        return response()->json([]);
+        $money = new Money($request->validated('amount'));
+        $campaign = $action->execute($request->validated('campaign_id'), $money);
+        return response()->json([
+            'message' => "Campaign budget topped up successfully",
+            'data' => new CampaignResource($campaign),
+        ], 200);
     }
 }
