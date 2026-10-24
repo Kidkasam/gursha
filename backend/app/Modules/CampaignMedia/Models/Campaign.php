@@ -28,6 +28,8 @@ class Campaign extends Model
         'remaining_budget',
         'reward_per_view',
         'status',
+        'started_at',
+        'completed_at',
     ];
 
     protected function casts(): array

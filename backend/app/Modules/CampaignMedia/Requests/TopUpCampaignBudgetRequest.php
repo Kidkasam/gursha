@@ -10,7 +10,7 @@ class TopUpCampaignBudgetRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->isAdvertiser() ?? false;
     }
 
     public function rules(): array

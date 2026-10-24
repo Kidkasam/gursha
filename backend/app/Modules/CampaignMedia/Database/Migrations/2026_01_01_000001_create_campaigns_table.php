@@ -18,7 +18,9 @@ return new class extends Migration
             $table->decimal('budget', 12, 2)->default(0);
             $table->decimal('remaining_budget', 12, 2)->default(0);
             $table->decimal('reward_per_view', 8, 2)->default(0);
-            $table->string('status')->default('draft');
+            $table->enum('status', ['draft', 'active', 'paused', 'completed', 'depleted'])->default('draft');
+            $table->timestamp('started_at')->nullable();
+            $table->timestamp('completed_at')->nullable();
             $table->timestamps();
         });
     }
