@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\LedgerWallet\Models;
 
+use App\Modules\AuthIdentity\Models\User;
+use App\Shared\Enums\LedgerEntryType;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Shared\Enums\LedgerEntryType;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class WalletLedger extends Model
 {
@@ -29,5 +31,10 @@ class WalletLedger extends Model
             'amount' => 'float',
             'balance_after' => 'float',
         ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 }

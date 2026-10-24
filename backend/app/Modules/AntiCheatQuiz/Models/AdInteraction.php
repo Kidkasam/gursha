@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\AntiCheatQuiz\Models;
 
+use App\Modules\AuthIdentity\Models\User;
+use App\Modules\CampaignMedia\Models\Campaign;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AdInteraction extends Model
 {
@@ -26,6 +29,17 @@ class AdInteraction extends Model
             'completed' => 'boolean',
             'quiz_passed' => 'boolean',
             'telemetry_flags' => 'array',
+            'watched_seconds' => 'float',
         ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(Campaign::class, 'campaign_id');
     }
 }

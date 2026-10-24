@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia\Models;
 
+use App\Modules\AnalyticsReporting\Models\AnalyticsReport;
+use App\Modules\AntiCheatQuiz\Models\AdInteraction;
+use App\Modules\AntiCheatQuiz\Models\Question;
+use App\Modules\AntiCheatQuiz\Models\SurveyResponse;
+use App\Modules\AuthIdentity\Models\User;
+use App\Shared\Enums\CampaignStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Shared\Enums\CampaignStatus;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Campaign extends Model
 {
@@ -30,5 +38,30 @@ class Campaign extends Model
             'remaining_budget' => 'float',
             'reward_per_view' => 'float',
         ];
+    }
+
+    public function advertiser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'advertiser_id');
+    }
+
+    public function questions(): HasMany
+    {
+        return $this->hasMany(Question::class, 'campaign_id');
+    }
+
+    public function adInteractions(): HasMany
+    {
+        return $this->hasMany(AdInteraction::class, 'campaign_id');
+    }
+
+    public function surveyResponses(): HasMany
+    {
+        return $this->hasMany(SurveyResponse::class, 'campaign_id');
+    }
+
+    public function analyticsReport(): HasOne
+    {
+        return $this->hasOne(AnalyticsReport::class, 'campaign_id');
     }
 }
