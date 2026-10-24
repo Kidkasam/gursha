@@ -10,6 +10,10 @@ use App\Shared\Enums\UserRole;
 
 class RegisterViewerAction
 {
+    public function __construct(
+        private readonly SendPhoneOtpAction $sendPhoneOtpAction
+    ) {}
+
     public function execute(array $data): User
     {
         $user = User::create([
@@ -20,10 +24,13 @@ class RegisterViewerAction
             'gender' => $data['gender'] ?? null,
             'age_bracket' => $data['age_bracket'] ?? null,
             'city' => $data['city'] ?? null,
-            'phone_verified_at' => now(),
+            'phone_verified_at' => null,
         ]);
+
+        $this->sendPhoneOtpAction->execute($user->phone);
+
         event(new UserRegisteredEvent($user));
+
         return $user;
-        
     }
 }

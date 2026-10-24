@@ -12,7 +12,7 @@ return new class extends Migration
     {
         Schema::create('analytics_reports', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('campaign_id')->nullable();
+            $table->foreignId('campaign_id')->nullable()->constrained('campaigns')->cascadeOnDelete();
             $table->decimal('brand_recall_rate', 5, 2)->default(0);
             $table->json('sentiment_summary')->nullable();
             $table->json('demographics_summary')->nullable();

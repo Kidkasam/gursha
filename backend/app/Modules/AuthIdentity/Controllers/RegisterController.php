@@ -19,12 +19,14 @@ class RegisterController extends Controller
     public function __invoke(RegisterRequest $request): JsonResponse
     {
         $user = $this->registerViewerAction->execute($request->validated());
-        $token=$user->createToken('auth_token')->plainTextToken;
+        $token = $user->createToken('auth_token')->plainTextToken;
+
         return response()->json([
-            'message'=>'registered succesfully',
-            'data'=> new UserResource($user),
-            'token'=>$token,
-        ],200);
+            'message' => 'Registration successful. An OTP code has been sent to your phone.',
+            'data' => new UserResource($user),
+            'token' => $token,
+            'dev_otp' => app()->isLocal() ? \Illuminate\Support\Facades\Cache::get("otp_{$user->phone}") : null,
+        ], 201);
     }
 
 }

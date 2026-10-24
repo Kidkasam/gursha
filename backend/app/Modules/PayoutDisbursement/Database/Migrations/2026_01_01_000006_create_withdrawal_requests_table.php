@@ -12,7 +12,7 @@ return new class extends Migration
     {
         Schema::create('withdrawal_requests', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id');
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->decimal('amount', 12, 2);
             $table->string('method');
             $table->string('account_number');

@@ -12,7 +12,7 @@ return new class extends Migration
     {
         Schema::create('campaigns', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('advertiser_id')->nullable();
+            $table->foreignId('advertiser_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('title');
             $table->string('video_url');
             $table->decimal('budget', 12, 2)->default(0);

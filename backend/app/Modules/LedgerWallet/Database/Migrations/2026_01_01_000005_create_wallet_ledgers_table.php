@@ -12,7 +12,7 @@ return new class extends Migration
     {
         Schema::create('wallet_ledgers', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id');
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->decimal('amount', 12, 2);
             $table->string('type');
             $table->string('reference');

@@ -12,8 +12,8 @@ return new class extends Migration
     {
         Schema::create('ad_interactions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->nullable();
-            $table->foreignId('campaign_id')->nullable();
+            $table->foreignId('user_id')->nullable()->constrained('users')->cascadeOnDelete();
+            $table->foreignId('campaign_id')->nullable()->constrained('campaigns')->cascadeOnDelete();
             $table->decimal('watched_seconds', 8, 2)->default(0);
             $table->boolean('completed')->default(false);
             $table->boolean('quiz_passed')->default(false);

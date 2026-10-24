@@ -16,6 +16,8 @@ return new class extends Migration
             $table->string('phone')->unique();
             $table->string('password');
             $table->string('role')->default('viewer');
+            $table->timestamp('phone_verified_at')->nullable();
+            $table->string('company_name')->nullable();
             $table->string('device_fingerprint')->nullable();
             $table->string('age_bracket')->nullable();
             $table->string('gender')->nullable();
