@@ -1,41 +1,365 @@
 import React, { useState } from 'react';
-import { Button, TextInput } from '@/shared/ui';
+import { Button, TextInput, Dropdown } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '@/shared/hooks';
+import PhoneOtpInput from './PhoneOtpInput';
 
-export default function RegisterForm({ onSuccess }) {
-  const { register, loading, error } = useAuth();
-  const [name, setName] = useState('');
+const AGE_BRACKET_OPTIONS = [
+  { value: '18-24', label: '18 - 24 years old' },
+  { value: '25-34', label: '25 - 34 years old' },
+  { value: '35-44', label: '35 - 44 years old' },
+  { value: '45+', label: '45+ years old' },
+];
+
+const GENDER_OPTIONS = [
+  { value: 'male', label: 'Male' },
+  { value: 'female', label: 'Female' },
+];
+
+const CITY_OPTIONS = [
+  { value: 'Addis Ababa', label: 'Addis Ababa' },
+  { value: 'Hawassa', label: 'Hawassa' },
+  { value: 'Adama', label: 'Adama (Nazret)' },
+  { value: 'Bahir Dar', label: 'Bahir Dar' },
+  { value: 'Dire Dawa', label: 'Dire Dawa' },
+  { value: 'Mekelle', label: 'Mekelle' },
+  { value: 'Gondar', label: 'Gondar' },
+  { value: 'Jimma', label: 'Jimma' },
+  { value: 'Other', label: 'Other City' },
+];
+
+export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
+  const { register, verifyOtp, sendOtpApi, loading } = useAuth();
+  const { showToast } = useToast();
+  
+  // Step state
+  const [step, setStep] = useState('profile'); // 'profile' | 'otp'
+  
+  // Form fields
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
+  const [ageBracket, setAgeBracket] = useState('');
+  const [gender, setGender] = useState('');
+  const [city, setCity] = useState('Addis Ababa');
   const [password, setPassword] = useState('');
+  const [passwordConfirmation, setPasswordConfirmation] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
-  const handleSubmit = (e) => {
+  // Errors & Dev OTP
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [generalError, setGeneralError] = useState('');
+  const [devOtp, setDevOtp] = useState('');
+
+  const handleRegister = async (e) => {
     e.preventDefault();
-    register({ name, phone, password }, onSuccess);
+    setFieldErrors({});
+    setGeneralError('');
+
+    // Client-side quick checks
+    const errs = {};
+    if (!firstName.trim()) errs.first_name = 'First name is required';
+    if (!lastName.trim()) errs.last_name = 'Last name is required';
+    if (!phone.trim()) errs.phone = 'Phone number is required';
+    if (!ageBracket) errs.age_bracket = 'Please select your age bracket';
+    if (!gender) errs.gender = 'Please select your gender';
+    if (password.length < 8) errs.password = 'Password must be at least 8 characters';
+    if (password !== passwordConfirmation) errs.password_confirmation = 'Passwords do not match';
+
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      return;
+    }
+
+    try {
+      const fullName = `${firstName.trim()} ${lastName.trim()}`;
+      const res = await register({
+        name: fullName,
+        phone: phone.trim(),
+        age_bracket: ageBracket,
+        gender,
+        city,
+        password,
+        password_confirmation: passwordConfirmation,
+      });
+
+      // Capture dev OTP if returned in local environment
+      if (res.dev_otp) {
+        setDevOtp(res.dev_otp);
+      } else {
+        // Trigger dev OTP send fallback
+        const otpRes = await sendOtpApi(phone.trim());
+        if (otpRes.dev_otp) setDevOtp(otpRes.dev_otp);
+      }
+
+      showToast(`Account created! A verification code was sent to ${phone.trim()}`, 'success');
+      setStep('otp');
+    } catch (err) {
+      if (err.response?.data?.errors) {
+        const backendErrs = {};
+        for (const [k, v] of Object.entries(err.response.data.errors)) {
+          backendErrs[k] = Array.isArray(v) ? v[0] : v;
+        }
+        setFieldErrors(backendErrs);
+        showToast('Registration failed. Please check the highlighted fields.', 'error');
+      } else {
+        const msg = err.response?.data?.message || 'Registration failed. Please check your connection.';
+        setGeneralError(msg);
+        showToast(msg, 'error');
+      }
+    }
   };
 
+  const handleVerifyOtp = async (code) => {
+    setGeneralError('');
+    try {
+      await verifyOtp({ phone: phone.trim(), code });
+      showToast('Phone verified successfully! Welcome to Gursha.', 'success');
+      onSuccess?.();
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Invalid or expired OTP code.';
+      setGeneralError(msg);
+      showToast(msg, 'error');
+    }
+  };
+
+  const handleResendOtp = async () => {
+    try {
+      const res = await sendOtpApi(phone.trim());
+      if (res.dev_otp) {
+        setDevOtp(res.dev_otp);
+      }
+      showToast('A new 6-digit verification code has been sent!', 'info');
+    } catch (err) {
+      setGeneralError('Could not resend OTP. Please try again.');
+      showToast('Failed to resend OTP.', 'error');
+    }
+  };
+
+  // STEP 2: Phone Verification Screen
+  if (step === 'otp') {
+    return (
+      <div className="flex flex-col gap-6">
+        {/* Progress Bar */}
+        <div>
+          <div className="flex justify-between items-center text-xs font-semibold text-slate-500 mb-2">
+            <span>STEP 2 OF 2</span>
+            <span className="text-emerald-600 font-bold">100% COMPLETE</span>
+          </div>
+          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div className="bg-emerald-500 h-full w-full transition-all duration-500"></div>
+          </div>
+        </div>
+
+        <div className="text-center">
+          <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3 text-xl font-black">
+            ✓
+          </div>
+          <h3 className="text-xl font-bold text-slate-900">Verify Your Phone Number</h3>
+          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+            We sent a 6-digit verification code to{' '}
+            <strong className="text-slate-800 font-mono text-sm">{phone}</strong>
+          </p>
+        </div>
+
+        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2">
+          <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold text-[10px] shrink-0">✓</span>
+          <span><strong>Account registered!</strong> Enter the 6-digit code sent to your phone to activate earnings.</span>
+        </div>
+
+        {generalError && (
+          <div className="p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-xl text-center">
+            {generalError}
+          </div>
+        )}
+
+        <PhoneOtpInput
+          onVerify={handleVerifyOtp}
+          onResend={handleResendOtp}
+          devOtp={devOtp}
+          loading={loading}
+        />
+
+        <div className="text-center pt-2 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => setStep('profile')}
+            className="text-xs text-slate-500 hover:text-slate-800 underline"
+          >
+            &larr; Change phone number or details
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // STEP 1: Registration Form
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <TextInput
-        label="Full Name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <TextInput
-        label="Phone Number"
-        placeholder="+251 9..."
-        value={phone}
-        onChange={(e) => setPhone(e.target.value)}
-      />
-      <TextInput
-        type="password"
-        label="Password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
-      {error && <p className="text-xs text-red-500">{error}</p>}
-      <Button type="submit" disabled={loading}>
-        {loading ? 'Registering...' : 'Create Account'}
-      </Button>
+    <form onSubmit={handleRegister} className="flex flex-col gap-4">
+      {/* Progress Bar */}
+      <div>
+        <div className="flex justify-between items-center text-xs font-semibold text-slate-500 mb-2">
+          <span>STEP 1 OF 2: VIEWER PROFILE</span>
+          <span className="text-emerald-600 font-bold">50%</span>
+        </div>
+        <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+          <div className="bg-emerald-500 h-full w-1/2 transition-all duration-500"></div>
+        </div>
+      </div>
+
+      {generalError && (
+        <div className="p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-xl text-center">
+          {generalError}
+        </div>
+      )}
+
+      {/* First & Last Name */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <TextInput
+          label="First Name"
+          placeholder="e.g. Abebe"
+          value={firstName}
+          onChange={(e) => setFirstName(e.target.value)}
+          error={fieldErrors.first_name || fieldErrors.name}
+          required
+        />
+        <TextInput
+          label="Last Name (Father's Name)"
+          placeholder="e.g. Bikila"
+          value={lastName}
+          onChange={(e) => setLastName(e.target.value)}
+          error={fieldErrors.last_name}
+          required
+        />
+      </div>
+
+      {/* Ethiopian Phone Number */}
+      <div>
+        <label className="text-sm font-medium text-slate-700 block mb-1">
+          Ethiopian Phone Number <span className="text-emerald-600 font-normal">(Used for Telebirr/CBE Payouts)</span>
+        </label>
+        <div className="relative">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-200">
+            🇪🇹 +251
+          </div>
+          <input
+            type="tel"
+            placeholder="911223344 or 0911223344"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className={`w-full rounded-xl border pl-20 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all ${
+              fieldErrors.phone ? 'border-red-500 bg-red-50/20' : 'border-slate-300 bg-slate-50/50 focus:bg-white'
+            }`}
+            required
+          />
+        </div>
+        {fieldErrors.phone && (
+          <span className="text-xs text-red-500 mt-1 block">{fieldErrors.phone}</span>
+        )}
+      </div>
+
+      {/* Demographics Grid: Age Bracket & Gender (Required by Advertisers) */}
+      <div className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+            Targeting Demographics
+          </span>
+          <span className="text-[11px] text-emerald-700 font-medium bg-emerald-100/60 px-2 py-0.5 rounded">
+            For Ad Matching
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Age Bracket */}
+          <Dropdown
+            label="Age Bracket *"
+            placeholder="Select your age"
+            value={ageBracket}
+            onChange={(e) => setAgeBracket(e.target.value)}
+            options={AGE_BRACKET_OPTIONS}
+            error={fieldErrors.age_bracket}
+          />
+
+          {/* Gender */}
+          <Dropdown
+            label="Gender *"
+            placeholder="Select gender"
+            value={gender}
+            onChange={(e) => setGender(e.target.value)}
+            options={GENDER_OPTIONS}
+            error={fieldErrors.gender}
+          />
+        </div>
+
+        {/* City */}
+        <Dropdown
+          label="Current City / Region"
+          value={city}
+          onChange={(e) => setCity(e.target.value)}
+          options={CITY_OPTIONS}
+          error={fieldErrors.city}
+        />
+      </div>
+
+      {/* Password & Confirmation */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="relative">
+          <TextInput
+            type={showPassword ? 'text' : 'password'}
+            label="Password (min 8 chars)"
+            placeholder="••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={fieldErrors.password}
+            required
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword(!showPassword)}
+            className="absolute right-3 top-8 text-xs text-slate-400 hover:text-slate-600 font-medium"
+          >
+            {showPassword ? 'Hide' : 'Show'}
+          </button>
+        </div>
+
+        <TextInput
+          type={showPassword ? 'text' : 'password'}
+          label="Confirm Password"
+          placeholder="••••••••"
+          value={passwordConfirmation}
+          onChange={(e) => setPasswordConfirmation(e.target.value)}
+          error={fieldErrors.password_confirmation}
+          required
+        />
+      </div>
+
+      {/* Terms & Submit */}
+      <div className="pt-2">
+        <Button
+          type="submit"
+          disabled={loading}
+          className="w-full py-3 text-base shadow-lg shadow-emerald-600/20"
+        >
+          {loading ? 'Creating Account...' : 'Continue to Phone Verification →'}
+        </Button>
+      </div>
+
+      <p className="text-[11px] text-center text-slate-400">
+        By registering, you agree to Gursha's Viewer Terms and double-entry reward policy.
+      </p>
+
+      {onSwitchToLogin && (
+        <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500">
+          Already have a Gursha account?{' '}
+          <button
+            type="button"
+            onClick={onSwitchToLogin}
+            className="text-emerald-600 font-bold hover:underline ml-1"
+          >
+            Sign In
+          </button>
+        </div>
+      )}
     </form>
   );
 }

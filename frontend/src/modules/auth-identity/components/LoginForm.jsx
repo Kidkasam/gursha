@@ -1,36 +1,125 @@
 import React, { useState } from 'react';
 import { Button, TextInput } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '@/shared/hooks';
 
-export default function LoginForm({ onSuccess }) {
-  const { login, loading, error } = useAuth();
+export default function LoginForm({ onSuccess, onSwitchToRegister }) {
+  const { login, loading } = useAuth();
+  const { showToast } = useToast();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [generalError, setGeneralError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    login({ phone, password }, onSuccess);
+    setFieldErrors({});
+    setGeneralError('');
+
+    if (!phone.trim()) {
+      setFieldErrors({ phone: 'Phone number is required' });
+      return;
+    }
+    if (!password) {
+      setFieldErrors({ password: 'Password is required' });
+      return;
+    }
+
+    try {
+      const data = await login({ phone: phone.trim(), password }, onSuccess);
+      showToast('Signed in successfully!', 'success');
+    } catch (err) {
+      if (err.response?.data?.errors) {
+        const backendErrs = {};
+        for (const [k, v] of Object.entries(err.response.data.errors)) {
+          backendErrs[k] = Array.isArray(v) ? v[0] : v;
+        }
+        setFieldErrors(backendErrs);
+        showToast('Login failed. Please check the entered phone or password.', 'error');
+      } else {
+        const msg = err.response?.data?.message || 'Invalid credentials or connection error.';
+        setGeneralError(msg);
+        showToast(msg, 'error');
+      }
+    }
   };
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <TextInput
-        label="Phone Number"
-        placeholder="+251 9..."
-        value={phone}
-        onChange={(e) => setPhone(e.target.value)}
-      />
-      <TextInput
-        type="password"
-        label="Password"
-        placeholder="••••••••"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
-      {error && <p className="text-xs text-red-500">{error}</p>}
-      <Button type="submit" disabled={loading}>
-        {loading ? 'Logging in...' : 'Sign In'}
-      </Button>
+      {generalError && (
+        <div className="p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-xl text-center">
+          {generalError}
+        </div>
+      )}
+
+      {/* Phone Number */}
+      <div>
+        <label className="text-sm font-medium text-slate-700 block mb-1">
+          Registered Phone Number
+        </label>
+        <div className="relative">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-200">
+            🇪🇹 +251
+          </div>
+          <input
+            type="tel"
+            placeholder="0911223344"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className={`w-full rounded-xl border pl-20 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all ${
+              fieldErrors.phone ? 'border-red-500 bg-red-50/20' : 'border-slate-300 bg-slate-50/50 focus:bg-white'
+            }`}
+            required
+          />
+        </div>
+        {fieldErrors.phone && (
+          <span className="text-xs text-red-500 mt-1 block">{fieldErrors.phone}</span>
+        )}
+      </div>
+
+      {/* Password with Show/Hide toggle */}
+      <div className="relative">
+        <TextInput
+          type={showPassword ? 'text' : 'password'}
+          label="Password"
+          placeholder="••••••••"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={fieldErrors.password}
+          required
+        />
+        <button
+          type="button"
+          onClick={() => setShowPassword(!showPassword)}
+          className="absolute right-3 top-8 text-xs text-slate-400 hover:text-slate-600 font-medium"
+        >
+          {showPassword ? 'Hide' : 'Show'}
+        </button>
+      </div>
+
+      <div className="pt-2">
+        <Button
+          type="submit"
+          disabled={loading}
+          className="w-full py-3 text-base shadow-lg shadow-emerald-600/20"
+        >
+          {loading ? 'Signing In...' : 'Sign In to Gursha'}
+        </Button>
+      </div>
+
+      {onSwitchToRegister && (
+        <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500">
+          Don't have an account yet?{' '}
+          <button
+            type="button"
+            onClick={onSwitchToRegister}
+            className="text-emerald-600 font-bold hover:underline ml-1"
+          >
+            Create an Account
+          </button>
+        </div>
+      )}
     </form>
   );
 }

@@ -1,11 +1,17 @@
 import React from 'react';
 import RegisterForm from '../components/RegisterForm';
 
-export default function RegisterPage() {
+export default function RegisterPage({ onSuccess, onSwitchToLogin }) {
   return (
-    <div className="max-w-md mx-auto p-6 bg-white rounded-lg shadow">
-      <h2 className="text-xl font-bold mb-4">Register Viewer</h2>
-      <RegisterForm onSuccess={() => {}} />
+    <div>
+      <div className="mb-6 text-center">
+        <h2 className="text-2xl font-bold text-gray-900">Create an Account</h2>
+        <p className="text-sm text-gray-500 mt-1">Start watching verified ads & earning ETB</p>
+      </div>
+      <RegisterForm 
+        onSuccess={onSuccess} 
+        onSwitchToLogin={onSwitchToLogin} 
+      />
     </div>
   );
 }

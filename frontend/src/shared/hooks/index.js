@@ -1,3 +1,3 @@
-export { useToast } from './useToast';
+export { useToast, ToastProvider } from './useToast';
 export { useDebounce } from './useDebounce';
 export { useMediaQuery } from './useMediaQuery';
