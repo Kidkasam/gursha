@@ -1,0 +1,21 @@
+import { apiClient } from '@/shared/utils';
+
+export async function fetchCampaignFeedApi() {
+  const response = await apiClient.get('/campaigns/feed');
+  return response.data;
+}
+
+export async function createCampaignApi(payload) {
+  const response = await apiClient.post('/campaigns', payload);
+  return response.data;
+}
+
+export async function topUpCampaignApi(payload) {
+  const response = await apiClient.post('/campaigns/top-up', payload);
+  return response.data;
+}
+
+export async function fetchVideoPlaybackTokenApi(campaignId) {
+  const response = await apiClient.post(`/campaigns/${campaignId}/token`);
+  return response.data;
+}

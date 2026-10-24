@@ -1,0 +1,10 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Route;
+use App\Modules\LedgerWallet\Controllers\WalletOverviewController;
+
+Route::prefix('api/wallet')->name('api.wallet.')->group(function () {
+    Route::get('/', [WalletOverviewController::class, 'index'])->name('overview');
+});
