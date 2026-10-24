@@ -2,15 +2,36 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Route;
 use App\Modules\AuthIdentity\Controllers\LoginController;
-use App\Modules\AuthIdentity\Controllers\RegisterController;
 use App\Modules\AuthIdentity\Controllers\PhoneOtpController;
 use App\Modules\AuthIdentity\Controllers\ProfileDemographicsController;
+use App\Modules\AuthIdentity\Controllers\RegisterController;
+use App\Modules\AuthIdentity\Resources\UserResource;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/auth')->name('api.auth.')->group(function () {
-    Route::post('/login', LoginController::class)->name('login');
     Route::post('/register', RegisterController::class)->name('register');
+    Route::post('/login', LoginController::class)->name('login');
     Route::post('/otp/send', [PhoneOtpController::class, 'send'])->name('otp.send');
-    Route::put('/demographics', [ProfileDemographicsController::class, 'update'])->name('demographics.update');
+    Route::post('/otp/verify', [PhoneOtpController::class, 'verify'])->name('otp.verify');
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/me', function (Request $request) {
+            return response()->json([
+                'data' => new UserResource($request->user()),
+            ]);
+        })->name('me');
+
+        Route::post('/logout', function (Request $request) {
+            $request->user()->currentAccessToken()->delete();
+
+            return response()->json([
+                'message' => 'Logged out successfully.',
+            ], 200);
+        })->name('logout');
+
+        Route::put('/demographics', [ProfileDemographicsController::class, 'update'])->name('demographics.update');
+    });
 });
+

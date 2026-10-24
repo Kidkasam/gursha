@@ -12,9 +12,16 @@ class UserResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            'id' => $this->resource->id ?? null,
-            'name' => $this->resource->name ?? null,
-            'phone' => $this->resource->phone ?? null,
+            'id' => $this->id,
+            'name' => $this->name,
+            'phone' => $this->phone,
+            'role' => $this->role instanceof \BackedEnum ? $this->role->value : $this->role,
+            'company_name' => $this->company_name,
+            'gender' => $this->gender,
+            'age_bracket' => $this->age_bracket,
+            'city' => $this->city,
+            'phone_verified' => $this->phone_verified_at !== null,
+            'created_at' => $this->created_at?->toISOString(),
         ];
     }
 }

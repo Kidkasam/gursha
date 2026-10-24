@@ -16,14 +16,15 @@ class RegisterController extends Controller
         private readonly RegisterViewerAction $registerViewerAction
     ) {}
 
-    public function store(RegisterRequest $request): JsonResponse
-    {
-        // TODO: Thin controller invoking Action
-        return response()->json([]);
-    }
-
     public function __invoke(RegisterRequest $request): JsonResponse
     {
-        return $this->store($request);
+        $user = $this->registerViewerAction->execute($request->validated());
+        $token=$user->createToken('auth_token')->plainTextToken;
+        return response()->json([
+            'message'=>'registered succesfully',
+            'data'=> new UserResource($user),
+            'token'=>$token,
+        ],200);
     }
+
 }

@@ -7,6 +7,7 @@ namespace App\Modules\AuthIdentity\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\AuthIdentity\Actions\AuthenticateUserAction;
 use App\Modules\AuthIdentity\Requests\LoginRequest;
+use App\Modules\AuthIdentity\Resources\UserResource;
 use Illuminate\Http\JsonResponse;
 
 class LoginController extends Controller
@@ -15,14 +16,14 @@ class LoginController extends Controller
         private readonly AuthenticateUserAction $authenticateUserAction
     ) {}
 
-    public function store(LoginRequest $request): JsonResponse
-    {
-        // TODO: Implement controller handling.
-        return response()->json([]);
-    }
-
     public function __invoke(LoginRequest $request): JsonResponse
     {
-        return $this->store($request);
+        $result = $this->authenticateUserAction->execute($request->validated());
+
+        return response()->json([
+            'message' => 'Logged in successfully.',
+            'data'    => new UserResource($result['user']),
+            'token'   => $result['token'],
+        ], 200);
     }
 }

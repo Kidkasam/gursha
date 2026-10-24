@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Modules\AuthIdentity\Actions;
 
-use App\Shared\ValueObjects\PhoneNumber;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 class SendPhoneOtpAction
 {
-    public function execute(PhoneNumber $phone): bool
+    public function execute(string $phone): string
     {
-        // TODO: Send OTP via SMS gateway
-        return true;
+        $code = app()->isLocal() ? '123456' : (string) random_int(100000, 999999);
+
+        Cache::put("otp_{$phone}", $code, now()->addMinutes(5));
+
+        Log::info("DEV OTP FOR [{$phone}]: {$code}");
+
+        return $code;
     }
 }
