@@ -29,7 +29,7 @@ export default function Toast({ message, type = 'info', onClose }) {
   const current = typeConfig[type] || typeConfig.info;
 
   return (
-    <div className="fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 text-white rounded-xl shadow-2xl border backdrop-blur-md transition-all duration-300 animate-slide-in max-w-sm sm:max-w-md ${current.bg}">
+    <div className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 text-white rounded-xl shadow-2xl border backdrop-blur-md transition-all duration-300 animate-slide-in max-w-sm sm:max-w-md ${current.bg}`}>
       <span className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-xs font-black shrink-0">
         {current.icon}
       </span>

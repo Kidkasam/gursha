@@ -9,19 +9,30 @@ import {
 } from '../api/authApi';
 
 export function useAuth() {
+  const [token, setToken] = useState(() => {
+    return typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
+  });
+
   const [user, setUser] = useState(() => {
     try {
-      const saved = localStorage.getItem('gursha_user');
-      return saved ? JSON.parse(saved) : null;
+      const savedToken = typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
+      const savedUser = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
+      // Only consider authenticated if BOTH user and token exist
+      if (!savedToken || !savedUser) return null;
+      return JSON.parse(savedUser);
     } catch {
       return null;
     }
   });
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const saveSession = (token, userData) => {
-    if (token) localStorage.setItem('gursha_token', token);
+  const saveSession = (authToken, userData) => {
+    if (authToken) {
+      localStorage.setItem('gursha_token', authToken);
+      setToken(authToken);
+    }
     if (userData) {
       localStorage.setItem('gursha_user', JSON.stringify(userData));
       setUser(userData);
@@ -90,6 +101,7 @@ export function useAuth() {
     } finally {
       localStorage.removeItem('gursha_token');
       localStorage.removeItem('gursha_user');
+      setToken(null);
       setUser(null);
       onSuccess?.();
     }
@@ -97,7 +109,8 @@ export function useAuth() {
 
   return {
     user,
-    isAuthenticated: !!user,
+    token,
+    isAuthenticated: !!user && !!token,
     loading,
     error,
     login,

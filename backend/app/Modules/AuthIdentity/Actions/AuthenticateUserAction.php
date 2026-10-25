@@ -12,7 +12,12 @@ class AuthenticateUserAction
 {
     public function execute(array $credentials): array
     {
-        $user = User::where('phone', $credentials['phone'])->first();
+        $phone = $credentials['phone'];
+        $altPhone = str_starts_with($phone, '0')
+            ? '+251' . substr($phone, 1)
+            : (str_starts_with($phone, '+251') ? '0' . substr($phone, 4) : $phone);
+
+        $user = User::where('phone', $phone)->orWhere('phone', $altPhone)->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([

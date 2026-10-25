@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AuthenticatedLayout, GuestLayout } from '@/shared/layouts';
 import { LoginPage, RegisterPage, ProfileSettingsPage } from '@/modules/auth-identity';
 import { useAuth } from '@/modules/auth-identity/hooks/useAuth';
@@ -7,65 +8,78 @@ import { WalletPage } from '@/modules/ledger-wallet';
 import { AdvertiserDashboard, AdminDashboard } from '@/modules/analytics-reporting';
 import { ToastProvider, useToast } from '@/shared/hooks';
 
-function AppContent() {
+function AppRoutes() {
   const { user, isAuthenticated, logout } = useAuth();
   const { showToast } = useToast();
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
-  const [currentRoute, setCurrentRoute] = useState('feed');
+  const navigate = useNavigate();
 
   const handleLogout = () => {
     logout(() => {
       showToast('You have been signed out successfully.', 'info');
+      navigate('/login');
     });
   };
 
-  // If not authenticated, show Guest Layout (Login or Register)
+  // Unauthenticated routes (Guest layout)
   if (!isAuthenticated) {
     return (
       <GuestLayout>
-        {authMode === 'login' ? (
-          <LoginPage
-            onSuccess={(data) => {
-              const name = data?.data?.name || user?.name || 'Viewer';
-              showToast(`Welcome back, ${name}! Logged in successfully.`, 'success');
-              setCurrentRoute('feed');
-            }}
-            onSwitchToRegister={() => setAuthMode('register')}
+        <Routes>
+          <Route
+            path="/login"
+            element={
+              <LoginPage
+                onSuccess={(data) => {
+                  const name = data?.data?.name || user?.name || 'Viewer';
+                  showToast(`Welcome back, ${name}! Logged in successfully.`, 'success');
+                  navigate('/feed');
+                }}
+                onSwitchToRegister={() => navigate('/register')}
+              />
+            }
           />
-        ) : (
-          <RegisterPage
-            onSuccess={() => {
-              showToast('Phone verified! Welcome to Gursha.', 'success');
-              setCurrentRoute('feed');
-            }}
-            onSwitchToLogin={() => setAuthMode('login')}
+          <Route
+            path="/register"
+            element={
+              <RegisterPage
+                onSuccess={() => {
+                  showToast('Phone verified! Welcome to Gursha.', 'success');
+                  navigate('/feed');
+                }}
+                onSwitchToLogin={() => navigate('/login')}
+              />
+            }
           />
-        )}
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
       </GuestLayout>
     );
   }
 
-  // Authenticated state
+  // Authenticated routes
   return (
-    <AuthenticatedLayout 
-      user={user} 
-      onLogout={handleLogout} 
-      onNavigate={setCurrentRoute}
-      currentRoute={currentRoute}
-    >
-      {currentRoute === 'feed' && <FeedPage />}
-      {currentRoute === 'wallet' && <WalletPage />}
-      {currentRoute === 'settings' && <ProfileSettingsPage />}
-      {currentRoute === 'advertiser' && <AdvertiserDashboard />}
-      {currentRoute === 'admin' && <AdminDashboard />}
+    <AuthenticatedLayout user={user} onLogout={handleLogout}>
+      <Routes>
+        <Route path="/feed" element={<FeedPage />} />
+        <Route path="/wallet" element={<WalletPage />} />
+        <Route path="/settings" element={<ProfileSettingsPage />} />
+        <Route path="/advertiser" element={<AdvertiserDashboard />} />
+        <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/" element={<Navigate to="/feed" replace />} />
+        <Route path="/login" element={<Navigate to="/feed" replace />} />
+        <Route path="/register" element={<Navigate to="/feed" replace />} />
+        <Route path="*" element={<Navigate to="/feed" replace />} />
+      </Routes>
     </AuthenticatedLayout>
   );
 }
 
 export default function App() {
   return (
-    <ToastProvider>
-      <AppContent />
-    </ToastProvider>
+    <BrowserRouter>
+      <ToastProvider>
+        <AppRoutes />
+      </ToastProvider>
+    </BrowserRouter>
   );
 }

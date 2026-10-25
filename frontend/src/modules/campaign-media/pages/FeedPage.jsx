@@ -113,25 +113,27 @@ export default function FeedPage() {
           title={`Watch: ${activeSession.campaign.title}`}
         >
           <div className="space-y-4">
-            <div className="p-3 bg-emerald-50 rounded-lg text-xs text-emerald-800 space-y-1">
-              <div className="font-semibold">Security Token Authorized</div>
-              <div className="font-mono break-all text-[11px] text-gray-600 bg-white p-2 rounded border">
-                Token: {activeSession.token}
+            <div className="p-4 bg-emerald-50 rounded-xl text-xs text-emerald-900 space-y-2 border border-emerald-200">
+              <div className="font-bold text-sm text-emerald-950 flex items-center gap-1.5">
+                <span>🛡️</span> Security Playback Token Authorized
               </div>
-              <div>
+              <div className="font-mono break-all text-[11px] text-gray-800 bg-white p-2.5 rounded-lg border border-emerald-200 shadow-inner">
+                Token: <span className="text-emerald-700 font-bold">{activeSession.token}</span>
+              </div>
+              <div className="text-emerald-900 font-medium">
                 Reward on completion:{' '}
-                <strong>
+                <strong className="text-emerald-950 text-sm font-bold">
                   {formatETB(activeSession.campaign.reward_per_view || 2.5)}
                 </strong>
               </div>
             </div>
 
-            <div className="aspect-video bg-black rounded-lg overflow-hidden flex items-center justify-center text-white text-center p-4">
+            <div className="aspect-video bg-gray-900 rounded-xl overflow-hidden flex items-center justify-center text-white text-center p-6 border border-gray-800">
               <div className="space-y-2">
-                <div className="text-3xl">▶️</div>
-                <p className="text-sm font-medium">Ready to Stream Video</p>
-                <p className="text-xs text-gray-400 max-w-xs mx-auto">
-                  Anti-scrub player will verify your attention for 30s before unlocking the reward quiz.
+                <div className="text-4xl mb-1">▶️</div>
+                <p className="text-base font-bold text-white">Stream Ready to Play</p>
+                <p className="text-xs text-gray-300 max-w-xs mx-auto leading-relaxed">
+                  The anti-scrub player will stream this video and verify your attention for 30s before unlocking the reward quiz.
                 </p>
               </div>
             </div>
