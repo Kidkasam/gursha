@@ -34,5 +34,9 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+    'cloudflare' => [
+        'stream_key_id' => env('CLOUDFLARE_STREAM_KEY_ID'),
+        'stream_private_key' => env('CLOUDFLARE_STREAM_PRIVATE_KEY'),
+    ],
 
 ];
