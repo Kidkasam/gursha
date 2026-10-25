@@ -39,6 +39,8 @@ class Campaign extends Model
             'budget' => 'float',
             'remaining_budget' => 'float',
             'reward_per_view' => 'float',
+            'started_at' => 'datetime',
+            'completed_at' => 'datetime',
         ];
     }
 

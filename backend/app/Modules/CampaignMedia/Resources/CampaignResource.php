@@ -20,9 +20,9 @@ class CampaignResource extends JsonResource
             'remaining_budget' => (float) $this->remaining_budget,
             'reward_per_view'  => (float) $this->reward_per_view,
             'status'           => $this->status instanceof \BackedEnum ? $this->status->value : $this->status,
-            'started_at'       => $this->started_at?->toISOString(),
-            'completed_at'     => $this->completed_at?->toISOString(),
-            'created_at'       => $this->created_at?->toISOString(),
+            'started_at'       => $this->started_at instanceof \DateTimeInterface ? $this->started_at->toIso8601String() : $this->started_at,
+            'completed_at'     => $this->completed_at instanceof \DateTimeInterface ? $this->completed_at->toIso8601String() : $this->completed_at,
+            'created_at'       => $this->created_at instanceof \DateTimeInterface ? $this->created_at->toIso8601String() : $this->created_at,
         ];
     }
 }
