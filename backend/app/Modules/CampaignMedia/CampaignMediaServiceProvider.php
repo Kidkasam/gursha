@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia;
 
+use App\Modules\CampaignMedia\Actions\DeductCampaignBudgetAction;
+use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use Illuminate\Support\ServiceProvider;
 
 class CampaignMediaServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Register CampaignMedia contracts
+        $this->app->bind(
+            CampaignBudgetInterface::class,
+            DeductCampaignBudgetAction::class
+        );
     }
 
     public function boot(): void
