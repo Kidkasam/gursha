@@ -18,9 +18,8 @@ return new class extends Migration
             $table->string('role')->default('viewer');
             $table->timestamp('phone_verified_at')->nullable();
             $table->string('company_name')->nullable();
-            $table->string('device_fingerprint')->nullable();
-            $table->string('age_bracket')->nullable();
-            $table->string('gender')->nullable();
+            $table->enum('gender', ['male', 'female'])->nullable();
+            $table->date('birth_date')->nullable();
             $table->string('city')->nullable();
             $table->rememberToken();
             $table->timestamps();

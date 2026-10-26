@@ -18,6 +18,8 @@ class UserResource extends JsonResource
             'role' => $this->role instanceof \BackedEnum ? $this->role->value : $this->role,
             'company_name' => $this->company_name,
             'gender' => $this->gender,
+            'birth_date' => $this->birth_date?->format('Y-m-d'),
+            'age' => $this->age,
             'age_bracket' => $this->age_bracket,
             'city' => $this->city,
             'phone_verified' => $this->phone_verified_at !== null,

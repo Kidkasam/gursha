@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Modules\AuthIdentity;
 
+use App\Modules\AuthIdentity\Contracts\UserTargetingInterface;
+use App\Modules\AuthIdentity\Services\UserTargetingService;
 use Illuminate\Support\ServiceProvider;
 
 class AuthIdentityServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Bind interfaces and contracts
+        $this->app->bind(
+            UserTargetingInterface::class,
+            UserTargetingService::class
+        );
     }
 
     public function boot(): void
