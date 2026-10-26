@@ -10,7 +10,10 @@ class GradeQuizAnswersAction
 {
     public function execute(int $questionId, string $selectedOption): bool
     {
-        // TODO: Grade 15s timed quiz answers
-        return true;
+        $question = Question::findOrFail($questionId);
+        if(strtolower(trim($selectedOption)) === strtolower(trim($question->correct_option))){
+            return true;
+        }
+        return false;
     }
 }
