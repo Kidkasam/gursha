@@ -1,10 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 export function useCountdownTimer(initialSeconds = 15, isActive = false) {
   const [secondsRemaining, setSecondsRemaining] = useState(initialSeconds);
 
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive) {
+      setSecondsRemaining(initialSeconds);
+      return;
+    }
+
     setSecondsRemaining(initialSeconds);
     const interval = setInterval(() => {
       setSecondsRemaining((prev) => {
@@ -19,5 +23,12 @@ export function useCountdownTimer(initialSeconds = 15, isActive = false) {
     return () => clearInterval(interval);
   }, [isActive, initialSeconds]);
 
-  return { secondsRemaining };
+  const reset = useCallback(() => {
+    setSecondsRemaining(initialSeconds);
+  }, [initialSeconds]);
+
+  const progressPercent = Math.max(0, Math.min(100, (secondsRemaining / initialSeconds) * 100));
+  const isExpired = secondsRemaining === 0;
+
+  return { secondsRemaining, isExpired, progressPercent, reset };
 }

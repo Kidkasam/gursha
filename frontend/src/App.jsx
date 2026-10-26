@@ -4,6 +4,7 @@ import { AuthenticatedLayout, GuestLayout } from '@/shared/layouts';
 import { LoginPage, RegisterPage, ProfileSettingsPage } from '@/modules/auth-identity';
 import { useAuth } from '@/modules/auth-identity/hooks/useAuth';
 import { FeedPage } from '@/modules/campaign-media';
+import { PlaybackSessionPage } from '@/modules/anti-cheat-quiz';
 import { WalletPage } from '@/modules/ledger-wallet';
 import { AdvertiserDashboard, AdminDashboard } from '@/modules/analytics-reporting';
 import { ToastProvider, useToast } from '@/shared/hooks';
@@ -61,6 +62,8 @@ function AppRoutes() {
     <AuthenticatedLayout user={user} onLogout={handleLogout}>
       <Routes>
         <Route path="/feed" element={<FeedPage />} />
+        <Route path="/watch/:campaignId" element={<PlaybackSessionPage />} />
+        <Route path="/session/:campaignId" element={<PlaybackSessionPage />} />
         <Route path="/wallet" element={<WalletPage />} />
         <Route path="/settings" element={<ProfileSettingsPage />} />
         <Route path="/advertiser" element={<AdvertiserDashboard />} />

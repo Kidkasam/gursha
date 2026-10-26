@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import CampaignFeedList from '../components/CampaignFeedList';
 import CampaignCreateModal from '../components/CampaignCreateModal';
 import { useCampaignFeed } from '../hooks/useCampaignFeed';
@@ -9,6 +10,7 @@ import { Button, Modal } from '@/shared/ui';
 import { formatETB } from '@/shared/utils';
 
 export default function FeedPage() {
+  const navigate = useNavigate();
   const { campaigns, loading, error, refetch } = useCampaignFeed();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -144,11 +146,12 @@ export default function FeedPage() {
               </Button>
               <Button
                 onClick={() => {
-                  showToast('Redirecting to anti-cheat quiz session...', 'info');
+                  const campId = activeSession.campaign.id;
                   setActiveSession(null);
+                  navigate(`/watch/${campId}`);
                 }}
               >
-                Start Verification Quiz
+                Start Verification Quiz →
               </Button>
             </div>
           </div>

@@ -3,12 +3,13 @@
 declare(strict_types=1);
 
 namespace App\Modules\AntiCheatQuiz\Controllers;
-use App\Modules\AntiCheatQuiz\DTOs\TelemetryVerificationDTO;
 
 use App\Http\Controllers\Controller;
 use App\Modules\AntiCheatQuiz\Actions\InitiatePlaybackSessionAction;
 use App\Modules\AntiCheatQuiz\Actions\ValidateAntiScrubTelemetryAction;
+use App\Modules\AntiCheatQuiz\DTOs\TelemetryVerificationDTO;
 use App\Modules\AntiCheatQuiz\Requests\PlaybackTelemetryRequest;
+use App\Modules\AntiCheatQuiz\Resources\PlaybackSessionResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -27,7 +28,7 @@ class PlaybackSessionController extends Controller
 
         return response()->json([
             'message' => trans('Session started successfully.'),
-            'data'    => $session,
+            'data'    => new PlaybackSessionResource($session),
         ], 201);
     }
 
