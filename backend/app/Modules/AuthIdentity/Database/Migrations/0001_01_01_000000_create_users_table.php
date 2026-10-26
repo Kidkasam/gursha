@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('role')->default('viewer');
             $table->string('company_name')->nullable();
             $table->enum('gender', ['male', 'female'])->nullable();
-            $table->enum('age_bracket', ['18-24', '25-34', '35-44', '45+'])->nullable();
+            $table->date('birth_date')->nullable();
             $table->string('city')->nullable();
             $table->rememberToken();
             $table->timestamps();

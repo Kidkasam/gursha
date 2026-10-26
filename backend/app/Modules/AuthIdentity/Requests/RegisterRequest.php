@@ -21,8 +21,15 @@ class RegisterRequest extends FormRequest
             'password' => ['required', 'string', 'min:8'],
             'company_name' => ['nullable', 'string'],
             'city' => ['nullable', 'string'],
-            'age_bracket' => ['required', 'string', 'in:18-24,25-34,35-44,45+'],
+            'birth_date' => ['required', 'date', 'before:-18 years'],
             'gender' => ['required', 'string', 'in:male,female'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'birth_date.before' => 'You must be at least 18 years old to register.',
         ];
     }
 }

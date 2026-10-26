@@ -22,7 +22,7 @@ class RegisterViewerAction
             'password' => $data['password'],
             'role' => UserRole::VIEWER,
             'gender' => $data['gender'] ?? null,
-            'age_bracket' => $data['age_bracket'] ?? null,
+            'birth_date' => $data['birth_date'] ?? null,
             'city' => $data['city'] ?? null,
             'phone_verified_at' => null,
         ]);

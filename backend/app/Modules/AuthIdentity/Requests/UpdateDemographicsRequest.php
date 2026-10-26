@@ -16,9 +16,9 @@ class UpdateDemographicsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'age_bracket' => ['nullable', 'string'],
-            'gender' => ['nullable', 'string'],
-            'city' => ['nullable', 'string'],
+            'birth_date' => ['nullable', 'date', 'before:-18 years'],
+            'gender' => ['nullable', 'string', 'in:male,female'],
+            'city' => ['nullable', 'string', 'max:100'],
         ];
     }
 }

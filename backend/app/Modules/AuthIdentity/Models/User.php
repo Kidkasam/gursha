@@ -28,7 +28,7 @@ class User extends Authenticatable
         'role',
         'company_name',
         'gender',
-        'age_bracket',
+        'birth_date',
         'city',
     ];
 
@@ -43,7 +43,33 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'password' => 'hashed',
             'phone_verified_at' => 'datetime',
+            'birth_date' => 'date',
         ];
+    }
+
+    public function getAgeAttribute(): ?int
+    {
+        return $this->birth_date?->age;
+    }
+
+    public function getAgeBracketAttribute(): ?string
+    {
+        $age = $this->age;
+        if ($age === null) {
+            return null;
+        }
+
+        if ($age <= 24) {
+            return '18-24';
+        }
+        if ($age <= 34) {
+            return '25-34';
+        }
+        if ($age <= 44) {
+            return '35-44';
+        }
+
+        return '45+';
     }
 
     public function isViewer(): bool
