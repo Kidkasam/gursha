@@ -4,12 +4,6 @@ import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
 import PhoneOtpInput from './PhoneOtpInput';
 
-const AGE_BRACKET_OPTIONS = [
-  { value: '18-24', label: '18 - 24 years old' },
-  { value: '25-34', label: '25 - 34 years old' },
-  { value: '35-44', label: '35 - 44 years old' },
-  { value: '45+', label: '45+ years old' },
-];
 
 const GENDER_OPTIONS = [
   { value: 'male', label: 'Male' },
@@ -39,7 +33,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
-  const [ageBracket, setAgeBracket] = useState('');
+  const [birthDate, setBirthDate] = useState('');
   const [gender, setGender] = useState('');
   const [city, setCity] = useState('Addis Ababa');
   const [password, setPassword] = useState('');
@@ -61,7 +55,18 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     if (!firstName.trim()) errs.first_name = 'First name is required';
     if (!lastName.trim()) errs.last_name = 'Last name is required';
     if (!phone.trim()) errs.phone = 'Phone number is required';
-    if (!ageBracket) errs.age_bracket = 'Please select your age bracket';
+    if (!birthDate) {
+      errs.birth_date = 'Date of birth is required';
+    } else {
+      const dob = new Date(birthDate);
+      const today = new Date();
+      let age = today.getFullYear() - dob.getFullYear();
+      const m = today.getMonth() - dob.getMonth();
+      if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+      if (age < 18) {
+        errs.birth_date = 'You must be at least 18 years old to register';
+      }
+    }
     if (!gender) errs.gender = 'Please select your gender';
     if (password.length < 8) errs.password = 'Password must be at least 8 characters';
     if (password !== passwordConfirmation) errs.password_confirmation = 'Passwords do not match';
@@ -76,7 +81,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       const res = await register({
         name: fullName,
         phone: phone.trim(),
-        age_bracket: ageBracket,
+        birth_date: birthDate,
         gender,
         city,
         password,
@@ -270,14 +275,13 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Age Bracket */}
-          <Dropdown
-            label="Age Bracket *"
-            placeholder="Select your age"
-            value={ageBracket}
-            onChange={(e) => setAgeBracket(e.target.value)}
-            options={AGE_BRACKET_OPTIONS}
-            error={fieldErrors.age_bracket}
+          {/* Date of Birth */}
+          <TextInput
+            type="date"
+            label="Date of Birth *"
+            value={birthDate}
+            onChange={(e) => setBirthDate(e.target.value)}
+            error={fieldErrors.birth_date}
           />
 
           {/* Gender */}
