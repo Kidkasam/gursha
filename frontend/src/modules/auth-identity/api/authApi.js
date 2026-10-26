@@ -29,3 +29,8 @@ export async function logoutApi() {
   const response = await apiClient.post('/auth/logout');
   return response.data;
 }
+
+export async function updateDemographicsApi(payload) {
+  const response = await apiClient.put('/auth/demographics', payload);
+  return response.data;
+}
