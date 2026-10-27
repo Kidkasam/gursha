@@ -341,7 +341,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       <div className="pt-2">
         <Button
           type="submit"
-          disabled={loading}
+          disabled={loading} loading={loading}
           className="w-full py-3 text-base shadow-lg shadow-emerald-600/20"
         >
           {loading ? 'Creating Account...' : 'Continue to Phone Verification →'}
@@ -367,3 +367,4 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     </form>
   );
 }
+

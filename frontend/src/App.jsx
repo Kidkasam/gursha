@@ -1,8 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AuthenticatedLayout, GuestLayout } from '@/shared/layouts';
-import { LoginPage, RegisterPage, ProfileSettingsPage } from '@/modules/auth-identity';
-import { useAuth } from '@/modules/auth-identity/hooks/useAuth';
+import { LoginPage, RegisterPage, ProfileSettingsPage, AuthProvider, useAuth } from '@/modules/auth-identity';
 import { FeedPage } from '@/modules/campaign-media';
 import { PlaybackSessionPage } from '@/modules/anti-cheat-quiz';
 import { WalletPage } from '@/modules/ledger-wallet';
@@ -80,9 +79,11 @@ function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <ToastProvider>
-        <AppRoutes />
-      </ToastProvider>
+      <AuthProvider>
+        <ToastProvider>
+          <AppRoutes />
+        </ToastProvider>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

@@ -8,7 +8,7 @@ export { default as LoginPage } from './pages/LoginPage';
 export { default as RegisterPage } from './pages/RegisterPage';
 export { default as ProfileSettingsPage } from './pages/ProfileSettingsPage';
 
-export { useAuth } from './hooks/useAuth';
+export { useAuth, AuthProvider } from './hooks/useAuth';
 export { useDeviceFingerprint } from './hooks/useDeviceFingerprint';
 
 export * from './api/authApi';

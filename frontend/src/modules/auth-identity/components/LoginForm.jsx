@@ -101,7 +101,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
       <div className="pt-2">
         <Button
           type="submit"
-          disabled={loading}
+          disabled={loading} loading={loading}
           className="w-full py-3 text-base shadow-lg shadow-emerald-600/20"
         >
           {loading ? 'Signing In...' : 'Sign In to Gursha'}
@@ -123,3 +123,4 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
     </form>
   );
 }
+

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { 
   loginApi, 
   registerApi, 
@@ -8,7 +8,9 @@ import {
   getMeApi
 } from '../api/authApi';
 
-export function useAuth() {
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => {
     return typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
   });
@@ -17,7 +19,6 @@ export function useAuth() {
     try {
       const savedToken = typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
       const savedUser = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
-      // Only consider authenticated if BOTH user and token exist
       if (!savedToken || !savedUser) return null;
       return JSON.parse(savedUser);
     } catch {
@@ -28,7 +29,7 @@ export function useAuth() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const saveSession = (authToken, userData) => {
+  const saveSession = useCallback((authToken, userData) => {
     if (authToken) {
       localStorage.setItem('gursha_token', authToken);
       setToken(authToken);
@@ -37,7 +38,7 @@ export function useAuth() {
       localStorage.setItem('gursha_user', JSON.stringify(userData));
       setUser(userData);
     }
-  };
+  }, []);
 
   const register = async (payload, onSuccess) => {
     setLoading(true);
@@ -65,7 +66,7 @@ export function useAuth() {
       onSuccess?.(data);
       return data;
     } catch (err) {
-      const message = err.response?.data?.message || err.message || 'Login failed';
+      const message = err.response?.data?.message || 'Login failed';
       setError(message);
       throw err;
     } finally {
@@ -97,7 +98,7 @@ export function useAuth() {
     try {
       await logoutApi();
     } catch {
-      // ignore
+      // ignore network errors on logout
     } finally {
       localStorage.removeItem('gursha_token');
       localStorage.removeItem('gursha_user');
@@ -107,7 +108,7 @@ export function useAuth() {
     }
   };
 
-  return {
+  const value = {
     user,
     token,
     isAuthenticated: !!user && !!token,
@@ -118,5 +119,36 @@ export function useAuth() {
     verifyOtp,
     sendOtpApi,
     logout,
+    setUser,
+    setToken,
   };
+
+  return React.createElement(AuthContext.Provider, { value }, children);
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
+    let user = null;
+    try {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
+      if (token && saved) user = JSON.parse(saved);
+    } catch {}
+    return {
+      user,
+      token,
+      isAuthenticated: !!user && !!token,
+      loading: false,
+      error: null,
+      login: async () => {},
+      register: async () => {},
+      verifyOtp: async () => {},
+      sendOtpApi: async () => {},
+      logout: async () => {},
+      setUser: () => {},
+      setToken: () => {},
+    };
+  }
+  return context;
 }

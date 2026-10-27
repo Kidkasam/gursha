@@ -76,7 +76,7 @@ export default function FeedPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <Button variant="secondary" onClick={refetch} disabled={loading}>
+          <Button variant="secondary" onClick={refetch} disabled={loading} loading={loading}>
             Refresh Feed
           </Button>
 
@@ -166,3 +166,4 @@ export default function FeedPage() {
     </div>
   );
 }
+
