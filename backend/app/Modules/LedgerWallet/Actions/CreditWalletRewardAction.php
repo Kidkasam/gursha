@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\LedgerWallet\Actions;
 
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\LedgerWallet\Events\WalletBalanceUpdatedEvent;
 use App\Modules\LedgerWallet\Models\WalletLedger;
 use App\Shared\Enums\LedgerEntryType;
 use App\Shared\ValueObjects\Money;
@@ -24,13 +25,17 @@ class CreditWalletRewardAction
             $currentBalance = $this->calculateBalance->execute($userId)->availableBalance->amount;
             $balanceAfter = $currentBalance + $amount->amount;
 
-            return WalletLedger::create([
+            $ledger = WalletLedger::create([
                 'user_id' => $userId,
                 'amount' => $amount->amount,
                 'type' => LedgerEntryType::CREDIT_REWARD,
                 'reference' => $reference,
                 'balance_after' => $balanceAfter,
             ]);
+
+            WalletBalanceUpdatedEvent::dispatch($ledger);
+
+            return $ledger;
         });
     }
 }

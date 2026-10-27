@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\LedgerWallet\Actions;
 
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\LedgerWallet\Events\WalletBalanceUpdatedEvent;
 use App\Modules\LedgerWallet\Models\WalletLedger;
 use App\Shared\Enums\LedgerEntryType;
 use App\Shared\ValueObjects\Money;
@@ -30,13 +31,17 @@ class DebitWalletForWithdrawalAction
 
             $balanceAfter = $currentBalance - $amount->amount;
 
-            return WalletLedger::create([
+            $ledger = WalletLedger::create([
                 'user_id' => $userId,
                 'amount' => $amount->amount,
                 'type' => LedgerEntryType::DEBIT_WITHDRAWAL,
                 'reference' => $reference,
                 'balance_after' => $balanceAfter,
             ]);
+
+            WalletBalanceUpdatedEvent::dispatch($ledger);
+
+            return $ledger;
         });
     }
 }
