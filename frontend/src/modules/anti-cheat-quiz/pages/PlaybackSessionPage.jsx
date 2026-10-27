@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import AntiScrubPlayer from '../components/AntiScrubPlayer';
 import TimedQuizModal from '../components/TimedQuizModal';
@@ -38,22 +38,10 @@ export default function PlaybackSessionPage() {
     }
   }, [campaignId, startSession]);
 
-  // Video finished playing -> Trigger 15-second anti-cheat quiz
-  const handleVideoCompleted = () => {
-    if (session?.question) {
-      setIsQuizOpen(true);
-      showToast('Video complete! Answer the anti-cheat question to claim reward.', 'info');
-    } else {
-      // Fallback if no question associated
-      showToast('Attention verified! Claiming reward...', 'success');
-      handleQuizSubmit('Yes, I watched it attentively');
-    }
-  };
-
   // User submitted answer
-  const handleQuizSubmit = async (selectedOption) => {
+  const handleQuizSubmit = useCallback(async (selectedOption) => {
     try {
-      const res = await completeSession({
+      await completeSession({
         sessionId: session?.id || session?.session_id,
         questionId: session?.question?.id || 1,
         selectedOption,
@@ -68,19 +56,31 @@ export default function PlaybackSessionPage() {
       setFailReason(msg);
       showToast(msg, 'error');
     }
-  };
+  }, [session, completeSession, showToast]);
+
+  // Video finished playing -> Trigger 15-second anti-cheat quiz
+  const handleVideoCompleted = useCallback(() => {
+    if (session?.question) {
+      setIsQuizOpen(true);
+      showToast('Video complete! Answer the anti-cheat question to claim reward.', 'info');
+    } else {
+      // Fallback if no question associated
+      showToast('Attention verified! Claiming reward...', 'success');
+      handleQuizSubmit('Yes, I watched it attentively');
+    }
+  }, [session, handleQuizSubmit, showToast]);
 
   // Quiz timed out (15s elapsed without answer)
-  const handleQuizExpired = () => {
+  const handleQuizExpired = useCallback(() => {
     setIsQuizOpen(false);
     setVerificationFailed(true);
     setFailReason('Time expired! Attention verification requires answers within 15 seconds.');
     showToast('Time expired! Attention check failed.', 'error');
-  };
+  }, [showToast]);
 
-  const handleTelemetryUpdate = (telemetryData) => {
+  const handleTelemetryUpdate = useCallback((telemetryData) => {
     sendTelemetry(telemetryData);
-  };
+  }, [sendTelemetry]);
 
   const handleRetry = () => {
     setVerificationFailed(false);

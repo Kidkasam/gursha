@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\AntiCheatQuiz\Resources;
 
+use App\Modules\AntiCheatQuiz\Models\Question;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -11,6 +12,20 @@ class PlaybackSessionResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $question = ($this->relationLoaded('question') && $this->question)
+            ? $this->question
+            : ($this->campaign_id ? Question::where('campaign_id', $this->campaign_id)->inRandomOrder()->first() : null);
+
+        // If no question exists yet for this campaign, generate a default attention-check question
+        if (! $question && $this->campaign_id) {
+            $question = Question::create([
+                'campaign_id'    => $this->campaign_id,
+                'question_text'  => 'Did you watch this sponsored video with full attention?',
+                'options'        => ['Yes, I watched it attentively', 'No, I was away', 'I skipped it', 'Not sure'],
+                'correct_option' => 'Yes, I watched it attentively',
+            ]);
+        }
+
         return [
             'id'               => $this->id,
             'session_id'       => $this->id,
@@ -19,9 +34,7 @@ class PlaybackSessionResource extends JsonResource
             'video_url'        => $this->campaign?->video_url,
             'reward_per_view'  => (float) ($this->campaign?->reward_per_view ?? 2.5),
             'duration_seconds' => (int) ($this->campaign?->duration_seconds ?? 30),
-            'question'         => $this->relationLoaded('question') && $this->question
-                ? new QuizQuestionResource($this->question)
-                : null,
+            'question'         => $question ? new QuizQuestionResource($question) : null,
             'completed'        => (bool) $this->completed,
             'quiz_passed'      => (bool) $this->quiz_passed,
         ];

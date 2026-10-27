@@ -18,7 +18,7 @@ export default function FeedPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
 
-  // Playback session preview state
+  // Optional playback token preview modal
   const [activeSession, setActiveSession] = useState(null);
   const [tokenLoading, setTokenLoading] = useState(false);
 
@@ -39,7 +39,13 @@ export default function FeedPage() {
     }
   };
 
-  const handleWatchCampaign = async (campaign) => {
+  // Direct 1-click navigation into playback session
+  const handleWatchCampaign = (campaign) => {
+    navigate(`/watch/${campaign.id}`);
+  };
+
+  // Optional token preview for inspection
+  const handlePreviewToken = async (campaign) => {
     setTokenLoading(true);
     try {
       const res = await fetchVideoPlaybackTokenApi(campaign.id);
@@ -151,7 +157,7 @@ export default function FeedPage() {
                   navigate(`/watch/${campId}`);
                 }}
               >
-                Start Verification Quiz →
+                Launch Stream →
               </Button>
             </div>
           </div>

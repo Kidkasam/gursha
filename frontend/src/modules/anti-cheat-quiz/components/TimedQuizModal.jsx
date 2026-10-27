@@ -42,7 +42,12 @@ export default function TimedQuizModal({
   const options = question?.options || [];
 
   return (
-    <Modal isOpen={isOpen} title="Quick Attention Verification" onClose={() => {}}>
+    <Modal
+      isOpen={isOpen}
+      title="Quick Attention Verification"
+      onClose={() => {}}
+      showCloseButton={false}
+    >
       <div className="flex flex-col gap-5 py-1">
         {/* Urgent Timer Header */}
         <div className="space-y-2">

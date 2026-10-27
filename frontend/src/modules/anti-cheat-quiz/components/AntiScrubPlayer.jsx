@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { useVisibilityDetector } from '../hooks/useVisibilityDetector';
 
 export default function AntiScrubPlayer({
@@ -12,6 +12,7 @@ export default function AntiScrubPlayer({
   const { isTabVisible, blurCount } = useVisibilityDetector();
 
   const [isPlaying, setIsPlaying] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [seekCount, setSeekCount] = useState(0);
   const [videoError, setVideoError] = useState(false);
@@ -20,23 +21,34 @@ export default function AntiScrubPlayer({
   const lastTimeRef = useRef(0);
   const isCompletedRef = useRef(false);
 
-  // Sync isSimulated if videoUrl changes
+  // Reset state whenever a new session starts or retries
   useEffect(() => {
+    setCurrentTime(0);
+    setSeekCount(0);
+    lastTimeRef.current = 0;
+    isCompletedRef.current = false;
+    setIsPlaying(true);
+    setVideoError(false);
     if (!videoUrl) {
       setIsSimulated(true);
     } else {
       setIsSimulated(false);
-      setVideoError(false);
     }
-  }, [videoUrl]);
+    if (videoRef.current) {
+      videoRef.current.currentTime = 0;
+    }
+  }, [sessionId, videoUrl]);
 
-  // Tab visibility enforcement: Auto-pause when user leaves tab
+  // Tab visibility enforcement: Auto-pause on blur, auto-resume on focus
   useEffect(() => {
     if (!isTabVisible) {
       setIsPlaying(false);
       if (videoRef.current) {
         videoRef.current.pause();
       }
+    } else {
+      // Resume when user comes back
+      setIsPlaying(true);
     }
   }, [isTabVisible]);
 
@@ -45,7 +57,7 @@ export default function AntiScrubPlayer({
     if (videoRef.current && !videoError && !isSimulated) {
       if (isPlaying && isTabVisible) {
         videoRef.current.play().catch(() => {
-          // Autoplay policy fallback
+          // Autoplay policy fallback (user must interact first)
           setIsPlaying(false);
         });
       } else {
@@ -103,7 +115,7 @@ export default function AntiScrubPlayer({
     // Detect illegal forward seek (> 1.5s jump forward)
     if (timeDelta > 1.5) {
       setSeekCount((prev) => prev + 1);
-      e.target.currentTime = lastTimeRef.current; // Force back
+      e.target.currentTime = lastTimeRef.current; // Force rewind
       return;
     }
 
@@ -137,6 +149,13 @@ export default function AntiScrubPlayer({
     setIsPlaying((prev) => !prev);
   };
 
+  const toggleMute = () => {
+    if (videoRef.current) {
+      videoRef.current.muted = !isMuted;
+    }
+    setIsMuted((prev) => !prev);
+  };
+
   const progressPercent = Math.min(100, Math.max(0, (currentTime / (duration || 30)) * 100));
   const remainingSeconds = Math.max(0, Math.ceil((duration || 30) - currentTime));
 
@@ -153,7 +172,7 @@ export default function AntiScrubPlayer({
             Gursha protects advertisers from fraud. You must keep this tab visible and active to verify your attention and earn your ETB reward.
           </p>
           <div className="mt-4 px-3 py-1.5 bg-amber-500/10 rounded-lg text-xs font-mono text-amber-200 border border-amber-500/30">
-            Tab blur violations: {blurCount} / 2 allowed
+            Tab blur count: {blurCount} / 2 allowed
           </div>
         </div>
       )}
@@ -166,6 +185,7 @@ export default function AntiScrubPlayer({
             src={videoUrl}
             controls={false}
             playsInline
+            muted={isMuted}
             onContextMenu={(e) => e.preventDefault()}
             onTimeUpdate={handleTimeUpdate}
             onEnded={handleVideoEnded}
@@ -212,6 +232,21 @@ export default function AntiScrubPlayer({
           </div>
         )}
 
+        {/* Start Playback Click Overlay (For browser autoplay policy) */}
+        {!isPlaying && currentTime === 0 && isTabVisible && (
+          <div
+            onClick={togglePlay}
+            className="absolute inset-0 z-30 bg-black/50 backdrop-blur-[2px] flex flex-col items-center justify-center cursor-pointer group transition"
+          >
+            <div className="w-20 h-20 rounded-full bg-emerald-500 text-white flex items-center justify-center text-3xl shadow-xl group-hover:scale-110 transition duration-200">
+              ▶
+            </div>
+            <span className="text-white text-sm font-bold mt-3 group-hover:text-emerald-300 transition">
+              Click to Start Watching
+            </span>
+          </div>
+        )}
+
         {/* Security Watermark Badge */}
         <div className="absolute top-4 left-4 z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-xs text-white">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
@@ -237,12 +272,23 @@ export default function AntiScrubPlayer({
         <div className="flex items-center justify-between text-xs text-gray-400">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={togglePlay}
               disabled={!isTabVisible}
               className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-750 text-white font-medium flex items-center gap-1.5 transition border border-gray-700 hover:border-gray-600 disabled:opacity-50"
             >
               {isPlaying ? '⏸ Pause' : '▶ Play'}
             </button>
+
+            <button
+              type="button"
+              onClick={toggleMute}
+              className="px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-750 text-white transition border border-gray-700 hover:border-gray-600 text-xs"
+              title={isMuted ? 'Unmute' : 'Mute'}
+            >
+              {isMuted ? '🔇' : '🔊'}
+            </button>
+
             <span className="font-mono text-gray-300">
               {Math.floor(currentTime)}s / {duration}s
             </span>
