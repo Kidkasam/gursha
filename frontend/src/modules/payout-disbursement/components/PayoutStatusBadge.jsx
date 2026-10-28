@@ -7,7 +7,22 @@ export default function PayoutStatusBadge({ status = 'pending' }) {
     processing: 'info',
     completed: 'success',
     rejected: 'danger',
+    failed: 'danger',
   };
 
-  return <Badge variant={variants[status] || 'default'}>{status}</Badge>;
+  const labels = {
+    pending: 'Pending Approval',
+    processing: 'Processing',
+    completed: 'Disbursed',
+    rejected: 'Rejected & Refunded',
+    failed: 'Failed',
+  };
+
+  const normalized = (status || 'pending').toLowerCase();
+
+  return (
+    <Badge variant={variants[normalized] || 'default'} className="capitalize font-medium tracking-wide">
+      {labels[normalized] || normalized}
+    </Badge>
+  );
 }

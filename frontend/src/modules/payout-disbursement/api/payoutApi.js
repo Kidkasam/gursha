@@ -1,21 +1,45 @@
 import { apiClient } from '@/shared/utils';
 
+/**
+ * Submit viewer cashout request
+ * @param {{ amount: number|string, method: string, account_number: string }} payload
+ */
 export async function requestWithdrawalApi(payload) {
-  const response = await apiClient.post('/payouts/withdraw', payload);
+  const response = await apiClient.post('/payouts/withdraw', {
+    amount: Number(payload.amount),
+    method: payload.method,
+    account_number: payload.account_number,
+  });
   return response.data;
 }
 
-export async function fetchPayoutQueueApi() {
-  const response = await apiClient.get('/payouts/admin/queue');
+/**
+ * Fetch admin payout queue with optional status filter
+ * @param {string} [status]
+ */
+export async function fetchPayoutQueueApi(status) {
+  const params = status && status !== 'all' ? { status } : {};
+  const response = await apiClient.get('/payouts/admin/queue', { params });
   return response.data;
 }
 
+/**
+ * Admin approve and disburse withdrawal
+ * @param {number|string} id
+ */
 export async function approvePayoutApi(id) {
   const response = await apiClient.post(`/payouts/admin/${id}/approve`);
   return response.data;
 }
 
-export async function rejectPayoutApi(id) {
-  const response = await apiClient.post(`/payouts/admin/${id}/reject`);
+/**
+ * Admin reject withdrawal request with reason and refund ledger
+ * @param {number|string} id
+ * @param {string} [reason]
+ */
+export async function rejectPayoutApi(id, reason) {
+  const response = await apiClient.post(`/payouts/admin/${id}/reject`, {
+    reason: reason || 'Rejected by administrator.',
+  });
   return response.data;
 }

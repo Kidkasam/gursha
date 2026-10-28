@@ -6,6 +6,7 @@ import { FeedPage } from '@/modules/campaign-media';
 import { PlaybackSessionPage } from '@/modules/anti-cheat-quiz';
 import { WalletPage } from '@/modules/ledger-wallet';
 import { AdvertiserDashboard, AdminDashboard } from '@/modules/analytics-reporting';
+import { PayoutQueuePage } from '@/modules/payout-disbursement';
 import { ToastProvider, useToast } from '@/shared/hooks';
 
 function AppRoutes() {
@@ -67,6 +68,7 @@ function AppRoutes() {
         <Route path="/settings" element={<ProfileSettingsPage />} />
         <Route path="/advertiser" element={<AdvertiserDashboard />} />
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/admin/payouts" element={<PayoutQueuePage />} />
         <Route path="/" element={<Navigate to="/feed" replace />} />
         <Route path="/login" element={<Navigate to="/feed" replace />} />
         <Route path="/register" element={<Navigate to="/feed" replace />} />

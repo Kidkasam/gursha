@@ -33,9 +33,14 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               </NavLink>
             )}
             {isAdmin && (
-              <NavLink to="/admin" className={navLinkClass}>
-                Admin Portal
-              </NavLink>
+              <>
+                <NavLink to="/admin" className={navLinkClass}>
+                  Admin Portal
+                </NavLink>
+                <NavLink to="/admin/payouts" className={navLinkClass}>
+                  Payout Queue
+                </NavLink>
+              </>
             )}
           </nav>
         </div>
