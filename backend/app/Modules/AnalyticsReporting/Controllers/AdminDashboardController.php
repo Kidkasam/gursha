@@ -10,9 +10,16 @@ use Illuminate\Http\JsonResponse;
 
 class AdminDashboardController extends Controller
 {
+    /**
+     * GET /api/analytics/admin/overview
+     * Returns platform margins, ad escrow totals, cashout metrics, and antifraud controls.
+     */
     public function index(CompilePlatformFinancialsAction $action): JsonResponse
     {
-        // TODO: Return admin overview stats
-        return response()->json([]);
+        $overview = $action->execute();
+
+        return response()->json([
+            'data' => $overview,
+        ]);
     }
 }
