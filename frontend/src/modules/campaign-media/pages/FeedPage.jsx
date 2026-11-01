@@ -3,11 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import CampaignFeedList from '../components/CampaignFeedList';
 import CampaignCreateModal from '../components/CampaignCreateModal';
 import { useCampaignFeed } from '../hooks/useCampaignFeed';
-import { createCampaignApi, fetchVideoPlaybackTokenApi } from '../api/campaignApi';
+import { createCampaignApi } from '../api/campaignApi';
 import { useAuth } from '@/modules/auth-identity';
 import { useToast } from '@/shared/hooks';
-import { Button, Modal } from '@/shared/ui';
-import { formatETB } from '@/shared/utils';
+import { Button } from '@/shared/ui';
 
 export default function FeedPage() {
   const navigate = useNavigate();
@@ -17,10 +16,7 @@ export default function FeedPage() {
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
-
-  // Optional playback token preview modal
-  const [activeSession, setActiveSession] = useState(null);
-  const [tokenLoading, setTokenLoading] = useState(false);
+  const [activeFilter, setActiveFilter] = useState('all');
 
   const isAdvertiser = user?.role === 'advertiser' || user?.role === 'admin';
 
@@ -39,58 +35,119 @@ export default function FeedPage() {
     }
   };
 
-  // Direct 1-click navigation into playback session
   const handleWatchCampaign = (campaign) => {
     navigate(`/watch/${campaign.id}`);
   };
 
-  // Optional token preview for inspection
-  const handlePreviewToken = async (campaign) => {
-    setTokenLoading(true);
-    try {
-      const res = await fetchVideoPlaybackTokenApi(campaign.id);
-      const tokenData = res?.data || res;
-      setActiveSession({
-        campaign,
-        token: tokenData.token,
-        videoUrl: tokenData.video_url || campaign.video_url,
-      });
-      showToast('Signed video token generated!', 'success');
-    } catch (err) {
-      console.error('Failed to get playback token:', err);
-      showToast(err?.response?.data?.message || 'Failed to authorize video playback.', 'error');
-    } finally {
-      setTokenLoading(false);
+  const filteredCampaigns = campaigns.filter((c) => {
+    if (activeFilter === 'all') return true;
+    if (activeFilter === 'high') {
+      const reward = Number(c.reward_per_view ?? c.reward_amount ?? 0);
+      return reward >= 5.0;
     }
-  };
+    return true;
+  });
 
   return (
-    <div className="space-y-6">
-      {/* Header section */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-5">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Sponsored Ad Campaigns</h1>
-          <p className="text-sm text-gray-500">
-            Watch verified video ads, answer anti-cheat questions, and earn instant ETB rewards.
-          </p>
+    <div className="space-y-8">
+      {/* Authentic Ethiopian Welcome Hero Banner */}
+      <div className="relative rounded-3xl bg-gradient-to-r from-emerald-950 via-teal-900 to-slate-900 text-white p-6 sm:p-8 overflow-hidden shadow-lg border border-emerald-800/40">
+        <div className="absolute right-0 top-0 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -left-10 -bottom-10 w-60 h-60 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
+
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="max-w-xl space-y-2">
+            <div className="inline-flex items-center gap-2 bg-emerald-500/20 text-emerald-300 text-xs font-bold px-3 py-1 rounded-full border border-emerald-400/30">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>የሚከፍሉ ማስታወቂያዎች • Rewarded Ads</span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Turn 30 Seconds of Attention Into Real ETB
+            </h1>
+
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Watch verified brand videos, answer a quick 15-second recall quiz, and receive instant payouts directly to your Telebirr or CBE Birr account.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <Button
+              variant="secondary"
+              onClick={refetch}
+              disabled={loading}
+              loading={loading}
+              className="bg-white/10 hover:bg-white/20 text-white border border-white/20"
+            >
+              ↻ Refresh Feed
+            </Button>
+
+            {isAdvertiser && (
+              <Button
+                variant="primary"
+                onClick={() => setIsCreateModalOpen(true)}
+                className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold"
+              >
+                + New Campaign
+              </Button>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button variant="secondary" onClick={refetch} disabled={loading} loading={loading}>
-            Refresh Feed
-          </Button>
-
-          {isAdvertiser && (
-            <Button onClick={() => setIsCreateModalOpen(true)}>
-              + Create Campaign
-            </Button>
-          )}
+        {/* Feature Highlights Ticker */}
+        <div className="relative z-10 mt-6 pt-5 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+          <div>
+            <span className="text-slate-400 block text-[10px] uppercase font-semibold">Verification</span>
+            <span className="font-bold text-amber-300">15s Timed Quiz</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block text-[10px] uppercase font-semibold">Min Cashout</span>
+            <span className="font-bold text-emerald-300">100 ETB Gate</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block text-[10px] uppercase font-semibold">Supported Payouts</span>
+            <span className="font-bold text-white">ቴሌብር &bull; CBE Birr</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block text-[10px] uppercase font-semibold">Financial Security</span>
+            <span className="font-bold text-teal-300">Double-Entry Ledger</span>
+          </div>
         </div>
       </div>
 
-      {/* Error alert */}
+      {/* Filter Tabs & Counter */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setActiveFilter('all')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+              activeFilter === 'all'
+                ? 'bg-emerald-700 text-white shadow-xs'
+                : 'bg-white text-gray-600 hover:bg-gray-100 border border-slate-200'
+            }`}
+          >
+            All Campaigns ({campaigns.length})
+          </button>
+          <button
+            onClick={() => setActiveFilter('high')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+              activeFilter === 'high'
+                ? 'bg-amber-600 text-white shadow-xs'
+                : 'bg-white text-gray-600 hover:bg-gray-100 border border-slate-200'
+            }`}
+          >
+            High Reward (&ge; 5 ETB)
+          </button>
+        </div>
+
+        <span className="text-xs font-semibold text-gray-500">
+          Showing {filteredCampaigns.length} verified {filteredCampaigns.length === 1 ? 'campaign' : 'campaigns'}
+        </span>
+      </div>
+
+      {/* Error Alert */}
       {error && (
-        <div className="p-4 bg-red-50 text-red-700 rounded-xl text-sm border border-red-200 flex justify-between items-center">
+        <div className="p-4 bg-red-50 text-red-700 rounded-2xl text-sm border border-red-200 flex justify-between items-center">
           <span>{error}</span>
           <Button variant="outline" size="sm" onClick={refetch}>
             Try Again
@@ -98,72 +155,20 @@ export default function FeedPage() {
         </div>
       )}
 
-      {/* Feed list */}
+      {/* Campaign Grid List */}
       <CampaignFeedList
-        campaigns={campaigns}
+        campaigns={filteredCampaigns}
         loading={loading}
         onSelectCampaign={handleWatchCampaign}
       />
 
-      {/* Create campaign modal for advertisers */}
+      {/* Create Campaign Modal (For Advertisers) */}
       <CampaignCreateModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onCreate={handleCreateCampaign}
         loading={createLoading}
       />
-
-      {/* Playback authorization preview modal */}
-      {activeSession && (
-        <Modal
-          isOpen={true}
-          onClose={() => setActiveSession(null)}
-          title={`Watch: ${activeSession.campaign.title}`}
-        >
-          <div className="space-y-4">
-            <div className="p-4 bg-emerald-50 rounded-xl text-xs text-emerald-900 space-y-2 border border-emerald-200">
-              <div className="font-bold text-sm text-emerald-950 flex items-center gap-1.5">
-                <span>🛡️</span> Security Playback Token Authorized
-              </div>
-              <div className="font-mono break-all text-[11px] text-gray-800 bg-white p-2.5 rounded-lg border border-emerald-200 shadow-inner">
-                Token: <span className="text-emerald-700 font-bold">{activeSession.token}</span>
-              </div>
-              <div className="text-emerald-900 font-medium">
-                Reward on completion:{' '}
-                <strong className="text-emerald-950 text-sm font-bold">
-                  {formatETB(activeSession.campaign.reward_per_view || 2.5)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="aspect-video bg-gray-900 rounded-xl overflow-hidden flex items-center justify-center text-white text-center p-6 border border-gray-800">
-              <div className="space-y-2">
-                <div className="text-4xl mb-1">▶️</div>
-                <p className="text-base font-bold text-white">Stream Ready to Play</p>
-                <p className="text-xs text-gray-300 max-w-xs mx-auto leading-relaxed">
-                  The anti-scrub player will stream this video and verify your attention for 30s before unlocking the reward quiz.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-3 pt-3 border-t">
-              <Button variant="secondary" onClick={() => setActiveSession(null)}>
-                Close
-              </Button>
-              <Button
-                onClick={() => {
-                  const campId = activeSession.campaign.id;
-                  setActiveSession(null);
-                  navigate(`/watch/${campId}`);
-                }}
-              >
-                Launch Stream →
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }
-
