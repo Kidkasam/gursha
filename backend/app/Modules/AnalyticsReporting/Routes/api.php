@@ -2,13 +2,18 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Route;
-use App\Modules\AnalyticsReporting\Controllers\AdvertiserAnalyticsController;
 use App\Modules\AnalyticsReporting\Controllers\AdminDashboardController;
+use App\Modules\AnalyticsReporting\Controllers\AdvertiserAnalyticsController;
 use App\Modules\AnalyticsReporting\Controllers\LeadsExportController;
+use Illuminate\Support\Facades\Route;
 
-Route::prefix('api/analytics')->name('api.analytics.')->group(function () {
+Route::prefix('api/analytics')->name('api.analytics.')->middleware('auth:sanctum')->group(function () {
+    // Authenticated advertiser analytics & leads export
     Route::get('/campaign/{id}', [AdvertiserAnalyticsController::class, 'show'])->name('campaign');
-    Route::get('/admin/overview', [AdminDashboardController::class, 'index'])->name('admin.overview');
     Route::get('/campaign/{id}/leads/csv', [LeadsExportController::class, 'export'])->name('leads.csv');
+
+    // Admin-only platform metrics overview
+    Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
+        Route::get('/overview', [AdminDashboardController::class, 'index'])->name('overview');
+    });
 });

@@ -12,9 +12,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/auth')->name('api.auth.')->group(function () {
     Route::post('/register', RegisterController::class)->name('register');
-    Route::post('/login', LoginController::class)->name('login');
-    Route::post('/otp/send', [PhoneOtpController::class, 'send'])->name('otp.send');
-    Route::post('/otp/verify', [PhoneOtpController::class, 'verify'])->name('otp.verify');
+    Route::post('/login', LoginController::class)->middleware('throttle:10,1')->name('login');
+    Route::post('/otp/send', [PhoneOtpController::class, 'send'])->middleware('throttle:5,1')->name('otp.send');
+    Route::post('/otp/verify', [PhoneOtpController::class, 'verify'])->middleware('throttle:5,1')->name('otp.verify');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', function (Request $request) {
@@ -34,4 +34,3 @@ Route::prefix('api/auth')->name('api.auth.')->group(function () {
         Route::put('/demographics', [ProfileDemographicsController::class, 'update'])->name('demographics.update');
     });
 });
-
