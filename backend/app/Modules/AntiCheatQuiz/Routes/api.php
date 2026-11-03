@@ -7,7 +7,7 @@ use App\Modules\AntiCheatQuiz\Controllers\PlaybackSessionController;
 use App\Modules\AntiCheatQuiz\Controllers\QuizVerificationController;
 
 Route::prefix('api/sessions')->name('api.sessions.')->middleware('auth:sanctum')->group(function () {
-    Route::post('/start', [PlaybackSessionController::class, 'start'])->name('start');
+    Route::post('/start', [PlaybackSessionController::class, 'start'])->middleware('ad.cap')->name('start');
     Route::post('/telemetry', [PlaybackSessionController::class, 'telemetry'])->name('telemetry');
     Route::post('/verify', [QuizVerificationController::class, 'verify'])->name('verify');
 });
