@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Middleware\EnforceDailyAdCap;
+use App\Http\Middleware\EnsureIdempotency;
+use App\Http\Middleware\EnsureUserIsAdmin;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -14,7 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'ad.cap' => EnforceDailyAdCap::class,
+            'admin'      => EnsureUserIsAdmin::class,
+            'ad.cap'     => EnforceDailyAdCap::class,
+            'idempotent' => EnsureIdempotency::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

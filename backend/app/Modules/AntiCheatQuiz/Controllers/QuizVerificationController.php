@@ -9,6 +9,8 @@ use App\Modules\AntiCheatQuiz\Actions\GradeQuizAnswersAction;
 use App\Modules\AntiCheatQuiz\Actions\VerifyAndRewardSessionAction;
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Requests\SubmitQuizAnswersRequest;
+use App\Modules\CampaignMedia\Models\Campaign;
+use App\Shared\Enums\CampaignStatus;
 use Illuminate\Http\JsonResponse;
 
 class QuizVerificationController extends Controller
@@ -44,6 +46,22 @@ class QuizVerificationController extends Controller
         $session->save();
 
         if (! $isCorrect) {
+            // Release the reserved budget back to campaign immediately if user fails the attention check
+            $flags = $session->telemetry_flags ?? [];
+            if (! empty($flags['budget_reserved'])) {
+                $campaign = Campaign::where('id', $session->campaign_id)->lockForUpdate()->first();
+                if ($campaign) {
+                    $campaign->remaining_budget += (float) ($session->campaign?->reward_per_view ?? 0);
+                    if ($campaign->status === CampaignStatus::DEPLETED && $campaign->remaining_budget > 0) {
+                        $campaign->status = CampaignStatus::ACTIVE;
+                    }
+                    $campaign->save();
+                }
+                $flags['budget_reserved'] = false;
+                $session->telemetry_flags = $flags;
+                $session->save();
+            }
+
             return response()->json([
                 'message'     => 'Incorrect answer. Attention check failed.',
                 'quiz_passed' => false,
