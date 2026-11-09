@@ -9,6 +9,7 @@ use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\CampaignMedia\Actions\DeductCampaignBudgetAction;
 use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
 use App\Shared\ValueObjects\Money;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class VerifyAndRewardSessionAction
@@ -62,6 +63,13 @@ class VerifyAndRewardSessionAction
 
             $session->completed = true;
             $session->save();
+
+            // Increment user's daily completed ad count in Redis
+            $today = today()->toDateString();
+            $cacheKey = "user:{$session->user_id}:completed_ads:{$today}";
+            if (Cache::has($cacheKey)) {
+                Cache::increment($cacheKey);
+            }
 
           
             AdVerifiedSuccessfully::dispatch($session);

@@ -1,0 +1,85 @@
+services:
+  # 1. PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: gursha_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gursha
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: secretpassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgsql_data:/var/lib/postgresql/data
+    networks:
+      - gursha_network
+
+  # 2. Redis Cache (For Daily Ad Cap!)
+  redis:
+    image: redis:7-alpine
+    container_name: gursha_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - gursha_network
+
+  # 3. Laravel Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gursha_backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/var/www/html
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: gursha
+      DB_USERNAME: postgres
+      DB_PASSWORD: secretpassword
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_STORE: redis
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - gursha_network
+
+  # 4. React Frontend (Vite)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: gursha_frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_PROXY_TARGET=http://backend:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - gursha_network
+
+# Permanent Storage Boxes
+volumes:
+  pgsql_data:
+  redis_data:
+
+# Private Network connecting all containers
+networks:
+  gursha_network:
+    driver: bridge

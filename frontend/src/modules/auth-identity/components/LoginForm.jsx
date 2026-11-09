@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, TextInput } from '@/shared/ui';
+import { Button, TextInput, TurnstileWidget } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
 
@@ -8,6 +8,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
   const { showToast } = useToast();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [generalError, setGeneralError] = useState('');
@@ -25,9 +26,14 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
       setFieldErrors({ password: 'Password is required' });
       return;
     }
+    if (!turnstileToken) {
+      setFieldErrors({ turnstile: 'Please complete the Cloudflare security verification.' });
+      return;
+    }
 
     try {
-      const data = await login({ phone: phone.trim(), password }, onSuccess);
+      const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
+      const data = await login({ phone: cleanPhone, password, turnstile_token: effectiveTurnstile }, onSuccess);
       showToast('Signed in successfully!', 'success');
     } catch (err) {
       if (err.response?.data?.errors) {
@@ -96,6 +102,26 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
         >
           {showPassword ? 'Hide' : 'Show'}
         </button>
+      </div>
+
+      {/* Cloudflare Turnstile Checkbox */}
+      <div>
+        <TurnstileWidget
+          onVerify={(token) => {
+            setTurnstileToken(token);
+            setFieldErrors((prev) => {
+              const updated = { ...prev };
+              delete updated.turnstile;
+              return updated;
+            });
+          }}
+          onExpire={() => setTurnstileToken('')}
+        />
+        {fieldErrors.turnstile && (
+          <p className="text-xs text-red-500 text-center font-medium mt-1">
+            {fieldErrors.turnstile}
+          </p>
+        )}
       </div>
 
       <div className="pt-2">

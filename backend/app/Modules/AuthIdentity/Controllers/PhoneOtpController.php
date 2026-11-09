@@ -13,13 +13,30 @@ use Illuminate\Support\Facades\Cache;
 
 class PhoneOtpController extends Controller
 {
+    private function normalizePhone(?string $phone): string
+    {
+        $phone = preg_replace('/[\s\-\(\)]+/', '', trim((string) $phone));
+        if (str_starts_with($phone, '+251')) {
+            return '0' . substr($phone, 4);
+        }
+        if (str_starts_with($phone, '251')) {
+            return '0' . substr($phone, 3);
+        }
+        if (preg_match('/^[79]\d{8}$/', $phone)) {
+            return '0' . $phone;
+        }
+        return $phone;
+    }
+
     public function send(Request $request, SendPhoneOtpAction $action): JsonResponse
     {
+        $phone = $this->normalizePhone($request->input('phone'));
+        $request->merge(['phone' => $phone]);
+
         $request->validate([
-            'phone' => ['required', 'string', 'regex:/^(\+251|0)[79]\d{8}$/'],
+            'phone' => ['required', 'string', 'regex:/^0[79]\d{8}$/'],
         ]);
 
-        $phone = $request->input('phone');
         $otp = $action->execute($phone);
 
         return response()->json([
@@ -30,8 +47,11 @@ class PhoneOtpController extends Controller
 
     public function verify(Request $request): JsonResponse
     {
+        $phone = $this->normalizePhone($request->input('phone'));
+        $request->merge(['phone' => $phone]);
+
         $request->validate([
-            'phone' => ['required', 'string', 'regex:/^(\+251|0)[79]\d{8}$/'],
+            'phone' => ['required', 'string', 'regex:/^0[79]\d{8}$/'],
             'code'  => ['required', 'string', 'size:6'],
         ]);
 

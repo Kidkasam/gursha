@@ -95,16 +95,18 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async (onSuccess) => {
+    // Optimistic signout: immediately clear local state & redirect so UI responds instantly
+    localStorage.removeItem('gursha_token');
+    localStorage.removeItem('gursha_user');
+    setToken(null);
+    setUser(null);
+    onSuccess?.();
+
+    // Inform backend asynchronously to revoke access token
     try {
       await logoutApi();
     } catch {
-      // ignore network errors on logout
-    } finally {
-      localStorage.removeItem('gursha_token');
-      localStorage.removeItem('gursha_user');
-      setToken(null);
-      setUser(null);
-      onSuccess?.();
+      // ignore network errors or already-revoked tokens
     }
   };
 

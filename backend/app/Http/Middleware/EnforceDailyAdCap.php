@@ -8,6 +8,7 @@ use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnforceDailyAdCap
@@ -36,11 +37,21 @@ class EnforceDailyAdCap
             ? (int) $customCap
             : (int) config('services.ads.daily_cap', self::DEFAULT_DAILY_CAP);
 
-        $completedCountToday = AdInteraction::query()
-            ->where('user_id', $user->id)
-            ->where('completed', true)
-            ->whereDate('created_at', today())
-            ->count();
+        // Redis cache key per user per date: e.g. "user:42:completed_ads:2026-11-04"
+        $today = today()->toDateString();
+        $cacheKey = "user:{$user->id}:completed_ads:{$today}";
+
+        // Calculate TTL in seconds until midnight
+        $secondsUntilMidnight = (int) now()->diffInSeconds(now()->endOfDay()->addSecond());
+
+        // Cache-Aside: Read from Redis in memory; fallback to indexed SQL query on first daily hit
+        $completedCountToday = (int) Cache::remember($cacheKey, $secondsUntilMidnight, function () use ($user) {
+            return AdInteraction::query()
+                ->where('user_id', $user->id)
+                ->where('completed', true)
+                ->where('created_at', '>=', today())
+                ->count();
+        });
 
         if ($completedCountToday >= $dailyCap) {
             $resetsAt = now()->endOfDay()->addSecond();

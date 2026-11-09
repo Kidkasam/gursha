@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, TextInput, Dropdown } from '@/shared/ui';
+import { Button, TextInput, Dropdown, TurnstileWidget } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
 import PhoneOtpInput from './PhoneOtpInput';
@@ -39,6 +39,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
 
   // Errors & Dev OTP
   const [fieldErrors, setFieldErrors] = useState({});
@@ -54,7 +55,19 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     const errs = {};
     if (!firstName.trim()) errs.first_name = 'First name is required';
     if (!lastName.trim()) errs.last_name = 'Last name is required';
-    if (!phone.trim()) errs.phone = 'Phone number is required';
+    let cleanPhone = phone.trim().replace(/[\s\-\(\)]+/g, '');
+    if (cleanPhone.startsWith('+251')) {
+      cleanPhone = '0' + cleanPhone.slice(4);
+    } else if (cleanPhone.startsWith('251')) {
+      cleanPhone = '0' + cleanPhone.slice(3);
+    } else if (/^[79]\d{8}$/.test(cleanPhone)) {
+      cleanPhone = '0' + cleanPhone;
+    }
+    if (!cleanPhone) {
+      errs.phone = 'Phone number is required';
+    } else if (!/^0[79]\d{8}$/.test(cleanPhone)) {
+      errs.phone = 'Enter a valid Ethiopian phone number (e.g. 0911223344 or 911223344)';
+    }
     if (!birthDate) {
       errs.birth_date = 'Date of birth is required';
     } else {
@@ -70,6 +83,8 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     if (!gender) errs.gender = 'Please select your gender';
     if (password.length < 8) errs.password = 'Password must be at least 8 characters';
     if (password !== passwordConfirmation) errs.password_confirmation = 'Passwords do not match';
+    const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
+    if (!effectiveTurnstile) errs.turnstile = 'Please complete the Cloudflare security verification';
 
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs);
@@ -80,12 +95,13 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       const fullName = `${firstName.trim()} ${lastName.trim()}`;
       const res = await register({
         name: fullName,
-        phone: phone.trim(),
+        phone: cleanPhone,
         birth_date: birthDate,
         gender,
         city,
         password,
         password_confirmation: passwordConfirmation,
+        turnstile_token: effectiveTurnstile,
       });
 
       // Capture dev OTP if returned in local environment
@@ -93,11 +109,11 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         setDevOtp(res.dev_otp);
       } else {
         // Trigger dev OTP send fallback
-        const otpRes = await sendOtpApi(phone.trim());
+        const otpRes = await sendOtpApi(cleanPhone);
         if (otpRes.dev_otp) setDevOtp(otpRes.dev_otp);
       }
 
-      showToast(`Account created! A verification code was sent to ${phone.trim()}`, 'success');
+      showToast(`Account created! A verification code was sent to ${cleanPhone}`, 'success');
       setStep('otp');
     } catch (err) {
       if (err.response?.data?.errors) {
@@ -130,7 +146,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
 
   const handleResendOtp = async () => {
     try {
-      const res = await sendOtpApi(phone.trim());
+      const res = await sendOtpApi(cleanPhone);
       if (res.dev_otp) {
         setDevOtp(res.dev_otp);
       }
@@ -335,6 +351,26 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
           error={fieldErrors.password_confirmation}
           required
         />
+      </div>
+
+      {/* Cloudflare Turnstile Checkbox */}
+      <div>
+        <TurnstileWidget
+          onVerify={(token) => {
+            setTurnstileToken(token);
+            setFieldErrors((prev) => {
+              const updated = { ...prev };
+              delete updated.turnstile;
+              return updated;
+            });
+          }}
+          onExpire={() => setTurnstileToken('')}
+        />
+        {fieldErrors.turnstile && (
+          <p className="text-xs text-red-500 text-center font-medium mt-1">
+            {fieldErrors.turnstile}
+          </p>
+        )}
       </div>
 
       {/* Terms & Submit */}

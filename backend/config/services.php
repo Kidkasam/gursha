@@ -37,6 +37,9 @@ return [
     'cloudflare' => [
         'stream_key_id' => env('CLOUDFLARE_STREAM_KEY_ID'),
         'stream_private_key' => env('CLOUDFLARE_STREAM_PRIVATE_KEY'),
+        'turnstile_secret_key' => env('CLOUDFLARE_TURNSTILE_SECRET_KEY', '1x0000000000000000000000000000000AA'),
+        'turnstile_site_key' => env('CLOUDFLARE_TURNSTILE_SITE_KEY', '1x00000000000000000000AA'),
+        'turnstile_enabled' => env('CLOUDFLARE_TURNSTILE_ENABLED', true),
     ],
 
 ];

@@ -24,7 +24,10 @@ Route::prefix('api/auth')->name('api.auth.')->group(function () {
         })->name('me');
 
         Route::post('/logout', function (Request $request) {
-            $request->user()->currentAccessToken()->delete();
+            $user = $request->user();
+            if ($user && method_exists($user, 'currentAccessToken') && $user->currentAccessToken()) {
+                $user->currentAccessToken()->delete();
+            }
 
             return response()->json([
                 'message' => 'Logged out successfully.',
