@@ -34,12 +34,38 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+
     'cloudflare' => [
         'stream_key_id' => env('CLOUDFLARE_STREAM_KEY_ID'),
         'stream_private_key' => env('CLOUDFLARE_STREAM_PRIVATE_KEY'),
         'turnstile_secret_key' => env('CLOUDFLARE_TURNSTILE_SECRET_KEY', '1x0000000000000000000000000000000AA'),
         'turnstile_site_key' => env('CLOUDFLARE_TURNSTILE_SITE_KEY', '1x00000000000000000000AA'),
         'turnstile_enabled' => env('CLOUDFLARE_TURNSTILE_ENABLED', true),
+    ],
+
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'afromessage'),
+        'afromessage_token' => env('AFROMESSAGE_TOKEN'),
+        'afromessage_sender_id' => env('AFROMESSAGE_SENDER_ID', 'Gursha'),
+    ],
+
+    'chapa' => [
+        'secret_key' => env('CHAPA_SECRET_KEY'),
+        'public_key' => env('CHAPA_PUBLIC_KEY'),
+        'webhook_secret' => env('CHAPA_WEBHOOK_SECRET'),
+        'base_url' => env('CHAPA_BASE_URL', 'https://api.chapa.co/v1'),
+    ],
+
+    'santimpay' => [
+        'token' => env('SANTIMPAY_TOKEN'),
+        'merchant_id' => env('SANTIMPAY_MERCHANT_ID'),
+        'private_key' => env('SANTIMPAY_PRIVATE_KEY'),
+        'base_url' => env('SANTIMPAY_BASE_URL', 'https://services.santimpay.com/api/v1'),
+    ],
+
+    'airtime' => [
+        'provider' => env('AIRTIME_PROVIDER', 'mock'),
+        'api_key' => env('AIRTIME_API_KEY'),
     ],
 
 ];

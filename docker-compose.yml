@@ -15,7 +15,7 @@ services:
     networks:
       - gursha_network
 
-  # 2. Redis Cache (For Daily Ad Cap!)
+  # 2. Redis Cache & Queue Broker
   redis:
     image: redis:7-alpine
     container_name: gursha_redis
@@ -49,13 +49,72 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       CACHE_STORE: redis
+      QUEUE_CONNECTION: redis
     depends_on:
       - postgres
       - redis
     networks:
       - gursha_network
 
-  # 4. React Frontend (Vite)
+  # 4. Asynchronous Queue Worker (Payouts, Ledger, SMS)
+  queue:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gursha_queue
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=90"]
+    volumes:
+      - ./backend:/var/www/html
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: gursha
+      DB_USERNAME: postgres
+      DB_PASSWORD: secretpassword
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_STORE: redis
+      QUEUE_CONNECTION: redis
+    depends_on:
+      - backend
+      - postgres
+      - redis
+    networks:
+      - gursha_network
+
+  # 5. Background Scheduler (Stale hold cleanup & daily payout batches)
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gursha_scheduler
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+    volumes:
+      - ./backend:/var/www/html
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: gursha
+      DB_USERNAME: postgres
+      DB_PASSWORD: secretpassword
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_STORE: redis
+      QUEUE_CONNECTION: redis
+    depends_on:
+      - backend
+      - postgres
+      - redis
+    networks:
+      - gursha_network
+
+  # 6. React Frontend (Vite)
   frontend:
     build:
       context: ./frontend
@@ -74,7 +133,7 @@ services:
     networks:
       - gursha_network
 
-# Permanent Storage Boxes
+# Permanent Storage
 volumes:
   pgsql_data:
   redis_data:
