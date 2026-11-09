@@ -12,8 +12,7 @@ Route::prefix('api/campaigns')->name('api.campaigns.')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/', [CampaignManagementController::class, 'store'])->name('store');
-        Route::post('/top-up', [CampaignManagementController::class, 'topUp'])->name('topUp');
+        Route::post('/top-up', [CampaignManagementController::class, 'topUp'])->middleware('idempotent')->name('topUp');
         Route::post('/{id}/token', [VideoPlaybackTokenController::class, 'generate'])->name('token');
     });
 });
-
