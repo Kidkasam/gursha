@@ -36,7 +36,17 @@ class VerifyAndRewardSessionAction
             }
 
             $flags = $session->telemetry_flags ?? [];
-            if (! empty($flags['seek_violation']) || ! empty($flags['excessive_blur'])) {
+            if (! empty($flags['seek_violation']) || ! empty($flags['excessive_blur']) || ! empty($flags['speed_hack_detected'])) {
+                return false;
+            }
+
+            // Server-side elapsed time verification (anti-bot playback verification)
+            $minDuration = (int) ($session->campaign?->duration_seconds ?? 30);
+            $elapsedSeconds = (int) now()->diffInSeconds($session->created_at);
+            if ($elapsedSeconds < max(5, $minDuration - 2)) {
+                $flags['speed_hack_detected'] = true;
+                $session->telemetry_flags = $flags;
+                $session->save();
                 return false;
             }
 

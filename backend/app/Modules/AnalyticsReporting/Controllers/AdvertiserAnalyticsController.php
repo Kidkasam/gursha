@@ -12,6 +12,7 @@ use App\Modules\AnalyticsReporting\Resources\AnalyticsReportResource;
 use App\Modules\AntiCheatQuiz\Models\SurveyResponse;
 use App\Modules\CampaignMedia\Models\Campaign;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class AdvertiserAnalyticsController extends Controller
 {
@@ -20,11 +21,20 @@ class AdvertiserAnalyticsController extends Controller
      * Returns recall rates, sentiment pie breakdowns, attention telemetry, and viewer demographics.
      */
     public function show(
+        Request $request,
         int $campaignId,
         CalculateBrandRecallRateAction $recallAction,
         AggregateSurveySentimentAction $sentimentAction
     ): JsonResponse {
         $campaign = Campaign::findOrFail($campaignId);
+        $user = $request->user();
+
+        // BOLA check: Only the owning advertiser or system administrator can inspect campaign analytics
+        if (! $user->isAdmin() && $campaign->advertiser_id !== $user->id) {
+            return response()->json([
+                'message' => 'Unauthorized access to campaign analytics.',
+            ], 403);
+        }
 
         $detailed = $recallAction->getDetailedMetrics($campaign->id);
         $sentiment = $sentimentAction->execute($campaign->id);

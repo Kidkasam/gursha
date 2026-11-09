@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\AntiCheatQuiz\Actions\InitiatePlaybackSessionAction;
 use App\Modules\AntiCheatQuiz\Actions\ValidateAntiScrubTelemetryAction;
 use App\Modules\AntiCheatQuiz\DTOs\TelemetryVerificationDTO;
+use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Requests\PlaybackTelemetryRequest;
 use App\Modules\AntiCheatQuiz\Resources\PlaybackSessionResource;
 use Illuminate\Http\JsonResponse;
@@ -17,12 +18,26 @@ class PlaybackSessionController extends Controller
 {
     public function start(Request $request, InitiatePlaybackSessionAction $action): JsonResponse
     {
+        $user = $request->user();
+
+        if (! $user->isViewer()) {
+            return response()->json([
+                'message' => 'Only viewers can start rewarded playback sessions.',
+            ], 403);
+        }
+
+        if (! $user->isPhoneVerified()) {
+            return response()->json([
+                'message' => 'Please verify your phone number before watching rewarded ads.',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
         ]);
 
         $session = $action->execute(
-            (int) $request->user()->id,
+            (int) $user->id,
             (int) $validated['campaign_id']
         );
 
@@ -32,16 +47,22 @@ class PlaybackSessionController extends Controller
         ], 201);
     }
 
-
     public function telemetry(Request $request, ValidateAntiScrubTelemetryAction $action): JsonResponse
     {
+        $user = $request->user();
+
         $validated = $request->validate([
-            'session_id' => ['required', 'integer', 'exists:ad_interactions,id'],
-            'duration' => ['required', 'numeric', 'min:0'],
+            'session_id'       => ['required', 'integer', 'exists:ad_interactions,id'],
+            'duration'         => ['required', 'numeric', 'min:0'],
             'watched_duration' => ['required', 'numeric', 'min:0'],
-            'blur_count' => ['required', 'integer', 'min:0'],
-            'seek_count' => ['required', 'integer', 'min:0'],
+            'blur_count'       => ['required', 'integer', 'min:0'],
+            'seek_count'       => ['required', 'integer', 'min:0'],
         ]);
+
+        // IDOR protection: Verify session belongs to authenticated user
+        AdInteraction::where('id', $validated['session_id'])
+            ->where('user_id', $user->id)
+            ->firstOrFail();
 
         $dto = new TelemetryVerificationDTO(
             (int) $validated['session_id'],
@@ -51,7 +72,7 @@ class PlaybackSessionController extends Controller
             (int) $validated['seek_count']
         );
 
-        $isValid = $action->execute($dto);
+        $isValid = $action->execute($dto, (int) $user->id);
 
         return response()->json([
             'message' => $isValid ? 'Telemetry validated successfully.' : 'Telemetry validation failed.',

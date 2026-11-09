@@ -18,9 +18,23 @@ class QuizVerificationController extends Controller
         GradeQuizAnswersAction $gradeAction,
         VerifyAndRewardSessionAction $rewardAction
     ): JsonResponse {
-        $session = AdInteraction::with('campaign')->findOrFail($request->validated('session_id'));
+        $user = $request->user();
 
-       
+        // Enforce IDOR protection: Session must belong to authenticated user
+        $session = AdInteraction::with('campaign')
+            ->where('id', $request->validated('session_id'))
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        // Reject if session is already completed to avoid duplicate submissions
+        if ($session->completed) {
+            return response()->json([
+                'message'     => 'This session has already been verified and rewarded.',
+                'quiz_passed' => (bool) $session->quiz_passed,
+                'rewarded'    => true,
+            ], 409);
+        }
+
         $isCorrect = $gradeAction->execute(
             (int) $request->validated('question_id'),
             (string) $request->validated('selected_option')
@@ -37,7 +51,6 @@ class QuizVerificationController extends Controller
             ], 422);
         }
 
-       
         $rewarded = $rewardAction->execute($session->id);
 
         if (! $rewarded) {
