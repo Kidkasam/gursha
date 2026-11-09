@@ -6,12 +6,9 @@ namespace App\Modules\PayoutDisbursement\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
-use App\Modules\PayoutDisbursement\Actions\DisburseAirtimePayoutAction;
-use App\Modules\PayoutDisbursement\Actions\DisburseCbeBirrPayoutAction;
-use App\Modules\PayoutDisbursement\Actions\DisburseTelebirrPayoutAction;
+use App\Modules\PayoutDisbursement\Jobs\ProcessPayoutDisbursementJob;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Modules\PayoutDisbursement\Resources\WithdrawalRequestResource;
-use App\Shared\Enums\PayoutMethod;
 use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Http\JsonResponse;
@@ -42,56 +39,42 @@ class AdminPayoutApprovalController extends Controller
 
     /**
      * POST /api/payouts/admin/{id}/approve
-     * Atomically locks status to PROCESSING to prevent double-payouts.
+     * Atomically locks status to PROCESSING and dispatches async disbursement job.
      */
-    public function approve(
-        int $id,
-        DisburseTelebirrPayoutAction $telebirrAction,
-        DisburseCbeBirrPayoutAction $cbeAction,
-        DisburseAirtimePayoutAction $airtimeAction
-    ): JsonResponse {
-      
+    public function approve(int $id): JsonResponse
+    {
         $locked = WithdrawalRequest::query()
             ->where('id', $id)
             ->where('status', WithdrawalStatus::PENDING)
             ->update(['status' => WithdrawalStatus::PROCESSING]);
 
-        if (!$locked) {
+        if (! $locked) {
             return response()->json([
                 'message' => 'Withdrawal request is already processing or has been finalized.',
-            ], 409); 
+            ], 409);
         }
 
         $withdrawal = WithdrawalRequest::findOrFail($id);
 
-       
-        $disbursed = match ($withdrawal->method) {
-            PayoutMethod::TELEBIRR => $telebirrAction->execute($withdrawal),
-            PayoutMethod::CBE_BIRR => $cbeAction->execute($withdrawal),
-            PayoutMethod::AIRTIME  => $airtimeAction->execute($withdrawal),
-        };
-
-        if (!$disbursed) {
-            return response()->json([
-                'message' => 'Disbursement failed: ' . ($withdrawal->failure_reason ?? 'Gateway error'),
-                'data' => new WithdrawalRequestResource($withdrawal->fresh()),
-            ], 502);
-        }
+        // Dispatch background disbursement job to decouple external gateway latency from the HTTP response
+        ProcessPayoutDisbursementJob::dispatch($withdrawal->id);
 
         return response()->json([
-            'message' => 'Payout approved and disbursed successfully.',
-            'data' => new WithdrawalRequestResource($withdrawal->fresh()),
-        ]);
+            'message' => 'Payout approved and queued for disbursement.',
+            'data'    => new WithdrawalRequestResource($withdrawal->fresh()),
+        ], 200);
     }
 
- 
+    /**
+     * POST /api/payouts/admin/{id}/reject
+     * Rejects request and refunds the debited amount back to user's wallet.
+     */
     public function reject(
         int $id,
         Request $request,
         WalletBalanceInterface $walletBalance
     ): JsonResponse {
         return DB::transaction(function () use ($id, $request, $walletBalance) {
-          
             $withdrawal = WithdrawalRequest::query()
                 ->where('id', $id)
                 ->lockForUpdate()
@@ -105,25 +88,23 @@ class AdminPayoutApprovalController extends Controller
 
             $reason = (string) $request->input('reason', 'Rejected by administrator.');
 
-           
             $withdrawal->update([
-                'status' => WithdrawalStatus::REJECTED,
+                'status'         => WithdrawalStatus::REJECTED,
                 'failure_reason' => $reason,
-                'processed_at' => now(),
+                'processed_at'   => now(),
             ]);
 
-           
             $refundReference = 'REF-' . $withdrawal->reference;
             $amount = Money::fromETB((float) $withdrawal->amount);
             $credited = $walletBalance->credit($withdrawal->user_id, $amount, $refundReference);
 
-            if (!$credited) {
+            if (! $credited) {
                 throw new RuntimeException('Failed to refund funds to user wallet.');
             }
 
             return response()->json([
                 'message' => 'Withdrawal request rejected and funds refunded to user wallet.',
-                'data' => new WithdrawalRequestResource($withdrawal->fresh()),
+                'data'    => new WithdrawalRequestResource($withdrawal->fresh()),
             ]);
         });
     }
