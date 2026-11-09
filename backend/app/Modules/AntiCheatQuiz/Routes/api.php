@@ -10,5 +10,4 @@ Route::prefix('api/sessions')->name('api.sessions.')->middleware('auth:sanctum')
     Route::post('/start', [PlaybackSessionController::class, 'start'])->middleware('ad.cap')->name('start');
     Route::post('/telemetry', [PlaybackSessionController::class, 'telemetry'])->name('telemetry');
     Route::post('/verify', [QuizVerificationController::class, 'verify'])->name('verify');
-});
-
+});     

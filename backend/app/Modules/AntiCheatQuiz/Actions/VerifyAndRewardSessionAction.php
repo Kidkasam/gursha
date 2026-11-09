@@ -9,6 +9,7 @@ use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\CampaignMedia\Actions\DeductCampaignBudgetAction;
 use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
 use App\Shared\ValueObjects\Money;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class VerifyAndRewardSessionAction
@@ -35,7 +36,17 @@ class VerifyAndRewardSessionAction
             }
 
             $flags = $session->telemetry_flags ?? [];
-            if (! empty($flags['seek_violation']) || ! empty($flags['excessive_blur'])) {
+            if (! empty($flags['seek_violation']) || ! empty($flags['excessive_blur']) || ! empty($flags['speed_hack_detected'])) {
+                return false;
+            }
+
+            // Server-side elapsed time verification (anti-bot playback verification)
+            $minDuration = (int) ($session->campaign?->duration_seconds ?? 30);
+            $elapsedSeconds = (int) now()->diffInSeconds($session->created_at);
+            if ($elapsedSeconds < max(5, $minDuration - 2)) {
+                $flags['speed_hack_detected'] = true;
+                $session->telemetry_flags = $flags;
+                $session->save();
                 return false;
             }
 
@@ -59,10 +70,16 @@ class VerifyAndRewardSessionAction
             $session->completed = true;
             $session->save();
 
+            // Increment user's daily completed ad count in Redis
+            $today = today()->toDateString();
+            $cacheKey = "user:{$session->user_id}:completed_ads:{$today}";
+            if (Cache::has($cacheKey)) {
+                Cache::increment($cacheKey);
+            }
+
             AdVerifiedSuccessfully::dispatch($session);
 
             return true;
         });
     }
 }
-
