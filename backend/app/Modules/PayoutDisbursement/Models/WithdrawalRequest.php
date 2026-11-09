@@ -17,10 +17,13 @@ class WithdrawalRequest extends Model
 
     protected $fillable = [
         'user_id',
+        'reference',
         'amount',
         'method',
         'account_number',
         'status',
+        'gateway_reference',
+        'failure_reason',
         'processed_at',
     ];
 

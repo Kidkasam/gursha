@@ -6,14 +6,16 @@ namespace App\Modules\LedgerWallet\Actions;
 
 use App\Modules\LedgerWallet\DTOs\WalletBalanceDTO;
 use App\Modules\LedgerWallet\Models\WalletLedger;
+use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\LedgerEntryType;
+use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\ValueObjects\Money;
 
 class CalculateAvailableBalanceAction
 {
     public function execute(int $userId): WalletBalanceDTO
     {
-        
+        // 1. Calculate net ledger balance from finalized transactions
         $netBalance = (float) WalletLedger::query()
             ->where('user_id', $userId)
             ->selectRaw("
@@ -30,11 +32,20 @@ class CalculateAvailableBalanceAction
             ])
             ->value('balance');
 
+        // 2. Calculate locked balance from in-flight pending or processing withdrawal requests
+        $lockedAmount = (float) WithdrawalRequest::query()
+            ->where('user_id', $userId)
+            ->whereIn('status', [
+                WithdrawalStatus::PENDING->value,
+                WithdrawalStatus::PROCESSING->value,
+            ])
+            ->sum('amount');
+
         $availableBalance = max(0.0, $netBalance);
 
         return new WalletBalanceDTO(
             availableBalance: Money::fromETB($availableBalance),
-            lockedBalance: Money::fromETB(0.0)
+            lockedBalance: Money::fromETB($lockedAmount)
         );
     }
 }
