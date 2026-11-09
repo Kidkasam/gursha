@@ -3,8 +3,13 @@
 declare(strict_types=1);
 
 use App\Modules\PayoutDisbursement\Controllers\AdminPayoutApprovalController;
+use App\Modules\PayoutDisbursement\Controllers\PayoutWebhookController;
 use App\Modules\PayoutDisbursement\Controllers\WithdrawalRequestController;
 use Illuminate\Support\Facades\Route;
+
+// Public payment gateway status callbacks (signed by HMAC)
+Route::post('api/payouts/webhooks/{gateway}', [PayoutWebhookController::class, 'handle'])
+    ->name('api.payouts.webhooks');
 
 Route::prefix('api/payouts')->name('api.payouts.')->middleware('auth:sanctum')->group(function () {
     // Viewer cashout request (enforces 100 ETB gate and idempotency)
