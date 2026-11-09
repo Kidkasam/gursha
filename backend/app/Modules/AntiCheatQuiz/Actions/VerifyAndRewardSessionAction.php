@@ -21,29 +21,27 @@ class VerifyAndRewardSessionAction
 
     public function execute(int $sessionId): bool
     {
-        $session = AdInteraction::with('campaign')->findOrFail($sessionId);
+        return DB::transaction(function () use ($sessionId): bool {
+            $session = AdInteraction::where('id', $sessionId)
+                ->lockForUpdate()
+                ->with('campaign')
+                ->firstOrFail();
 
-        
-        if ($session->completed) {
-            return false;
-        }
+            if ($session->completed) {
+                return false;
+            }
 
-       
-        if (! $session->quiz_passed) {
-            return false;
-        }
+            if (! $session->quiz_passed) {
+                return false;
+            }
 
-       
-        $flags = $session->telemetry_flags ?? [];
-        if (! empty($flags['seek_violation']) || ! empty($flags['excessive_blur'])) {
-            return false;
-        }
+            $flags = $session->telemetry_flags ?? [];
+            if (! empty($flags['seek_violation']) || ! empty($flags['excessive_blur'])) {
+                return false;
+            }
 
-       
-        return DB::transaction(function () use ($session): bool {
             $reward = Money::fromETB((float) $session->campaign->reward_per_view);
 
-           
             $deducted = $this->deductBudgetAction->execute(
                 $session->campaign_id,
                 $reward
@@ -53,13 +51,11 @@ class VerifyAndRewardSessionAction
                 return false;
             }
 
-           
             $this->walletBalance?->credit(
                 $session->user_id,
                 $reward,
                 "ad_reward_session_{$session->id}"
             );
-
 
             $session->completed = true;
             $session->save();
@@ -71,11 +67,9 @@ class VerifyAndRewardSessionAction
                 Cache::increment($cacheKey);
             }
 
-          
             AdVerifiedSuccessfully::dispatch($session);
 
             return true;
         });
     }
 }
-
