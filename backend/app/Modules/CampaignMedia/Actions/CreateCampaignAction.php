@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia\Actions;
 
+use App\Modules\AntiCheatQuiz\Models\Question;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\CampaignMedia\Services\ChapaCheckoutService;
@@ -39,7 +40,17 @@ class CreateCampaignAction
             'completed_at'     => $data['completed_at'] ?? null,
         ]);
 
-        // 2. Initialize Chapa payment session for the initial budget
+        // 2. Persist custom anti-cheat attention verification question if provided
+        if (! empty($data['quiz_question']) && ! empty($data['quiz_options']) && ! empty($data['quiz_correct_option'])) {
+            Question::create([
+                'campaign_id'    => $campaign->id,
+                'question_text'  => (string) $data['quiz_question'],
+                'options'        => (array) $data['quiz_options'],
+                'correct_option' => (string) $data['quiz_correct_option'],
+            ]);
+        }
+
+        // 3. Initialize Chapa payment session for the initial budget
         $deposit = $this->checkoutService->initializeDeposit(
             $campaign,
             $advertiser,
