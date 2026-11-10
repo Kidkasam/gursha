@@ -227,10 +227,10 @@ PHASE 1: CRITICAL SECURITY & EXPLOIT FIXES (P0)
 [x] 1.5 Add role-based ProtectedRoute guards in frontend App.jsx
 
 PHASE 2: FINTECH & REAL MONEY INTEGRITY (P0)
-[ ] 2.1 Implement Advertiser Deposit/Checkout flow (Chapa/SantimPay) before campaign goes live
-[ ] 2.2 Replace stub BulkAirtimeAdapter with real telecom VAS airtime API
-[ ] 2.3 Implement scheduled payouts:reconcile command for stuck in-flight withdrawals
-[ ] 2.4 Replace synthetic fallback numbers in Analytics dashboards with clean empty states
+[x] 2.1 Implement Advertiser Deposit/Checkout flow (Chapa/SantimPay) before campaign goes live
+[x] 2.2 Replace stub BulkAirtimeAdapter with real telecom VAS airtime API
+[x] 2.3 Implement scheduled payouts:reconcile command for stuck in-flight withdrawals
+[x] 2.4 Replace synthetic fallback numbers in Analytics dashboards with clean empty states
 
 PHASE 3: PRODUCTION CONTAINERIZATION & DEVOPS (P1)
 [ ] 3.1 Migrate backend Dockerfile from 'artisan serve' to FrankenPHP or Nginx + PHP-FPM
