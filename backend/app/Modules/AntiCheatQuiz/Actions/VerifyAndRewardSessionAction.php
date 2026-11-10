@@ -66,7 +66,7 @@ class VerifyAndRewardSessionAction
 
             // 2. Server-side elapsed time verification (anti-bot speed check)
             $minDuration = (int) ($session->campaign?->duration_seconds ?? 30);
-            $elapsedSeconds = (int) now()->diffInSeconds($session->created_at);
+            $elapsedSeconds = abs((int) now()->diffInSeconds($session->created_at));
             if ($elapsedSeconds < max(5, $minDuration - 2)) {
                 $flags['speed_hack_detected'] = true;
                 if ($budgetReserved) {
