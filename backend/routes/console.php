@@ -10,4 +10,5 @@ Artisan::command('inspire', function () {
 
 // Schedule background tasks
 Schedule::command('campaigns:release-stale-holds')->everyFiveMinutes();
+Schedule::command('payouts:reconcile --minutes=15')->everyFifteenMinutes();
 Schedule::command('payouts:process-batch --limit=100')->dailyAt('02:00');
