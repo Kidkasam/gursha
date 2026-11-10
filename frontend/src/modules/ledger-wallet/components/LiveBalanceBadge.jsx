@@ -9,19 +9,14 @@ export default function LiveBalanceBadge() {
   return (
     <Link
       to="/wallet"
-      title="View Financial Ledger & Cashout"
-      className="group relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-50 via-teal-50 to-amber-50/60 border border-emerald-200/80 hover:border-emerald-300 text-emerald-950 text-xs sm:text-sm font-bold shadow-xs hover:shadow-sm transition-all duration-200 active:scale-95"
+      title="View Ledger & Cashout"
+      className="group inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-900 text-xs sm:text-sm font-semibold shadow-xs hover:border-slate-300 transition-all duration-150 active:scale-95"
     >
-      <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center text-[10px] text-amber-950 font-black shadow-xs ring-1 ring-amber-300">
-        ብር
-      </div>
-      <div className="flex items-center gap-1.5">
-        <span className="font-extrabold tracking-tight text-gray-900 group-hover:text-emerald-700 transition-colors">
-          {formatETB(balance)}
-        </span>
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-      </div>
-      <span className="hidden md:inline-block text-[10px] uppercase font-semibold text-emerald-700/80 bg-emerald-100/60 px-1.5 py-0.5 rounded-md">
+      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+      <span className="font-extrabold tracking-tight text-slate-950">
+        {formatETB(balance)}
+      </span>
+      <span className="text-[10px] font-bold uppercase text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 font-amharic">
         ጉርሻ
       </span>
     </Link>
