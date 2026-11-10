@@ -233,10 +233,10 @@ PHASE 2: FINTECH & REAL MONEY INTEGRITY (P0)
 [x] 2.4 Replace synthetic fallback numbers in Analytics dashboards with clean empty states
 
 PHASE 3: PRODUCTION CONTAINERIZATION & DEVOPS (P1)
-[ ] 3.1 Migrate backend Dockerfile from 'artisan serve' to FrankenPHP or Nginx + PHP-FPM
-[ ] 3.2 Migrate frontend Dockerfile from 'vite dev' to multi-stage Nginx static build
-[ ] 3.3 Configure production CORS whitelist in backend
-[ ] 3.4 Wire production environment secrets & automated database backup cron
+[x] 3.1 Migrate backend Dockerfile from 'artisan serve' to FrankenPHP or Nginx + PHP-FPM
+[x] 3.2 Migrate frontend Dockerfile from 'vite dev' to multi-stage Nginx static build
+[x] 3.3 Configure production CORS whitelist in backend
+[x] 3.4 Wire production environment secrets & automated database backup cron
 
 PHASE 4: TESTING & CORE FEATURE COMPLETION (P1 & P2)
 [ ] 4.1 Write integration test suite for LedgerWallet (concurrency, overdraft, refunds)
