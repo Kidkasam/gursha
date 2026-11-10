@@ -17,10 +17,13 @@ class CampaignManagementController extends Controller
 {
     public function store(CreateCampaignRequest $request, CreateCampaignAction $action): JsonResponse
     {
-        $campaign = $action->execute($request->validated(), $request->user()->id);
+        $result = $action->execute($request->validated(), $request->user()->id);
+
         return response()->json([
-            'message' => "Campaign created successfully",
-            'data' => new CampaignResource($campaign),
+            'message'      => 'Campaign created in Draft status. Complete payment to activate.',
+            'data'         => new CampaignResource($result['campaign']),
+            'checkout_url' => $result['checkout_url'],
+            'deposit_id'   => $result['deposit']->id,
         ], 201);
     }
 
@@ -29,11 +32,13 @@ class CampaignManagementController extends Controller
         $money = new Money((float) $request->validated('amount'));
         $advertiserId = $request->user()->isAdmin() ? null : (int) $request->user()->id;
 
-        $campaign = $action->execute((int) $request->validated('campaign_id'), $money, $advertiserId);
+        $result = $action->execute((int) $request->validated('campaign_id'), $money, $advertiserId);
 
         return response()->json([
-            'message' => "Campaign budget topped up successfully",
-            'data' => new CampaignResource($campaign),
+            'message'      => 'Top-up checkout session created. Complete payment to credit budget.',
+            'data'         => new CampaignResource($result['campaign']),
+            'checkout_url' => $result['checkout_url'],
+            'deposit_id'   => $result['deposit']->id,
         ], 200);
     }
 }

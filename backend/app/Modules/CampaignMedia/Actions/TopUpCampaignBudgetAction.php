@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia\Actions;
 
+use App\Modules\AuthIdentity\Models\User;
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Services\ChapaCheckoutService;
 use App\Shared\ValueObjects\Money;
-use App\Shared\Enums\CampaignStatus;
 
 class TopUpCampaignBudgetAction
 {
-    public function execute(int $campaignId, Money $amount, ?int $advertiserId = null): Campaign
+    public function __construct(
+        protected ChapaCheckoutService $checkoutService
+    ) {}
+
+    public function execute(int $campaignId, Money $amount, ?int $advertiserId = null): array
     {
         $query = Campaign::query()->where('id', $campaignId);
 
@@ -19,13 +24,19 @@ class TopUpCampaignBudgetAction
         }
 
         $campaign = $query->firstOrFail();
-        $campaign->budget += $amount->amount;
-        $campaign->remaining_budget += $amount->amount;
-        if ($campaign->status === CampaignStatus::COMPLETED || $campaign->status === CampaignStatus::DEPLETED) {
-            $campaign->status = CampaignStatus::ACTIVE;
-        }
+        $advertiser = User::findOrFail($campaign->advertiser_id);
 
-        $campaign->save();
-        return $campaign;
+        // Initialize a payment session for this top-up
+        $deposit = $this->checkoutService->initializeDeposit(
+            $campaign,
+            $advertiser,
+            $amount
+        );
+
+        return [
+            'campaign'     => $campaign,
+            'deposit'      => $deposit,
+            'checkout_url' => $deposit->checkout_url,
+        ];
     }
 }
