@@ -239,10 +239,10 @@ PHASE 3: PRODUCTION CONTAINERIZATION & DEVOPS (P1)
 [x] 3.4 Wire production environment secrets & automated database backup cron
 
 PHASE 4: TESTING & CORE FEATURE COMPLETION (P1 & P2)
-[ ] 4.1 Write integration test suite for LedgerWallet (concurrency, overdraft, refunds)
-[ ] 4.2 Write integration test suite for AntiCheatQuiz (speed-hack, questions, blurs)
-[ ] 4.3 Write webhook signature verification test suite for Chapa & SantimPay
-[ ] 4.4 Hook up MarketSurveyStep.jsx into PlaybackSessionPage.jsx
-[ ] 4.5 Add quiz question & demographic inputs to CampaignCreateModal.jsx
+[x] 4.1 Write integration test suite for LedgerWallet (concurrency, overdraft, refunds)
+[x] 4.2 Write integration test suite for AntiCheatQuiz (speed-hack, questions, blurs)
+[x] 4.3 Write webhook signature verification test suite for Chapa & SantimPay
+[x] 4.4 Hook up MarketSurveyStep.jsx into PlaybackSessionPage.jsx
+[x] 4.5 Add quiz question & demographic inputs to CampaignCreateModal.jsx
 [ ] 4.6 Add Amharic / English localization toggle
 ```
