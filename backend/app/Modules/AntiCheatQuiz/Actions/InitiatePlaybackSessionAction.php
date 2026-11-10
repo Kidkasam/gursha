@@ -29,7 +29,7 @@ class InitiatePlaybackSessionAction
                 ->first();
 
             if ($activeSession !== null) {
-                $secondsSinceStart = (int) now()->diffInSeconds($activeSession->created_at);
+                $secondsSinceStart = abs((int) now()->diffInSeconds($activeSession->created_at));
 
                 if ($secondsSinceStart < self::ACTIVE_SESSION_COOLDOWN_SECONDS) {
                     abort(409, 'You already have an active ad session in progress. Please finish your active session or wait before starting a new one.');
