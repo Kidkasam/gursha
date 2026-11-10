@@ -1,15 +1,25 @@
-FROM node:20-alpine
+# ═══ STAGE 1: Build React Production Assets ═══
+FROM node:20-alpine AS build
 
 WORKDIR /app
 
-# Copy dependency files first (for layer caching)
+# Install dependencies using clean lockfile
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 
-# Copy the rest of the React code
+# Copy source code and compile Vite production bundle
 COPY . .
+RUN npm run build
 
-EXPOSE 5173
+# ═══ STAGE 2: Ultra-Lightweight Production Nginx Server ═══
+FROM nginx:alpine
 
-# Start Vite dev server with --host flag so Windows can open it
-CMD ["npm", "run", "dev", "--", "--host"]
+# Copy compiled static assets from build stage
+COPY --from=build /app/dist /usr/share/nginx/html
+
+# Copy custom production Nginx configuration with SPA fallback & API proxy
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]
