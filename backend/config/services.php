@@ -64,8 +64,10 @@ return [
     ],
 
     'airtime' => [
-        'provider' => env('AIRTIME_PROVIDER', 'mock'),
-        'api_key' => env('AIRTIME_API_KEY'),
+        'driver'            => env('AIRTIME_DRIVER', 'afromessage'),
+        'afromessage_token' => env('AFROMESSAGE_AIRTIME_TOKEN', env('AFROMESSAGE_TOKEN')),
+        'afromessage_url'   => env('AFROMESSAGE_AIRTIME_URL', 'https://api.afromessage.com/api/airtime'),
+        'santimpay_token'   => env('SANTIMPAY_AIRTIME_TOKEN', env('SANTIMPAY_TOKEN')),
     ],
 
 ];
