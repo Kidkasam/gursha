@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\AntiCheatQuiz\Actions\GradeQuizAnswersAction;
 use App\Modules\AntiCheatQuiz\Actions\VerifyAndRewardSessionAction;
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
+use App\Modules\AntiCheatQuiz\Models\Question;
 use App\Modules\AntiCheatQuiz\Requests\SubmitQuizAnswersRequest;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\CampaignStatus;
@@ -37,8 +38,27 @@ class QuizVerificationController extends Controller
             ], 409);
         }
 
+        $questionId = (int) $request->validated('question_id');
+        $flags = $session->telemetry_flags ?? [];
+
+        // 1. Verify question belongs to the campaign being watched
+        $questionBelongsToCampaign = Question::where('id', $questionId)
+            ->where('campaign_id', $session->campaign_id)
+            ->exists();
+
+        // 2. If an assigned question was bound to the session at start, strictly enforce matching ID
+        $matchesAssigned = empty($flags['assigned_question_id']) || (int) $flags['assigned_question_id'] === $questionId;
+
+        if (! $questionBelongsToCampaign || ! $matchesAssigned) {
+            return response()->json([
+                'message'     => 'Invalid question submitted for this verification session.',
+                'quiz_passed' => false,
+                'rewarded'    => false,
+            ], 422);
+        }
+
         $isCorrect = $gradeAction->execute(
-            (int) $request->validated('question_id'),
+            $questionId,
             (string) $request->validated('selected_option')
         );
 
@@ -47,7 +67,6 @@ class QuizVerificationController extends Controller
 
         if (! $isCorrect) {
             // Release the reserved budget back to campaign immediately if user fails the attention check
-            $flags = $session->telemetry_flags ?? [];
             if (! empty($flags['budget_reserved'])) {
                 $campaign = Campaign::where('id', $session->campaign_id)->lockForUpdate()->first();
                 if ($campaign) {
@@ -58,9 +77,11 @@ class QuizVerificationController extends Controller
                     $campaign->save();
                 }
                 $flags['budget_reserved'] = false;
-                $session->telemetry_flags = $flags;
-                $session->save();
             }
+
+            $session->completed = true;
+            $session->telemetry_flags = $flags;
+            $session->save();
 
             return response()->json([
                 'message'     => 'Incorrect answer. Attention check failed.',
