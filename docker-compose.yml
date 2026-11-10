@@ -5,9 +5,9 @@ services:
     container_name: gursha_db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: gursha
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: secretpassword
+      POSTGRES_DB: ${DB_DATABASE:-gursha}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secretpassword}
     ports:
       - "5432:5432"
     volumes:
@@ -15,11 +15,12 @@ services:
     networks:
       - gursha_network
 
-  # 2. Redis Cache & Queue Broker
+  # 2. Redis Cache, Sessions & Queue Broker (with AOF persistence)
   redis:
     image: redis:7-alpine
     container_name: gursha_redis
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
     volumes:
@@ -27,7 +28,7 @@ services:
     networks:
       - gursha_network
 
-  # 3. Laravel Backend API
+  # 3. Laravel Backend API (FrankenPHP Production Server)
   backend:
     build:
       context: ./backend
@@ -36,20 +37,23 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"
-    volumes:
-      - ./backend:/var/www/html
     environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_KEY: ${APP_KEY:-base64:D3oLJ2G1la3il5/Q8vzOqwXucka6xq5emYCa8Vjv0B8=}
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_DATABASE: gursha
-      DB_USERNAME: postgres
-      DB_PASSWORD: secretpassword
+      DB_DATABASE: ${DB_DATABASE:-gursha}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-secretpassword}
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
       CACHE_STORE: redis
       QUEUE_CONNECTION: redis
+      SESSION_DRIVER: redis
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:80,http://localhost}
     depends_on:
       - postgres
       - redis
@@ -64,15 +68,15 @@ services:
     container_name: gursha_queue
     restart: unless-stopped
     command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=90"]
-    volumes:
-      - ./backend:/var/www/html
     environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_KEY: ${APP_KEY:-base64:D3oLJ2G1la3il5/Q8vzOqwXucka6xq5emYCa8Vjv0B8=}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_DATABASE: gursha
-      DB_USERNAME: postgres
-      DB_PASSWORD: secretpassword
+      DB_DATABASE: ${DB_DATABASE:-gursha}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-secretpassword}
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -85,7 +89,7 @@ services:
     networks:
       - gursha_network
 
-  # 5. Background Scheduler (Stale hold cleanup & daily payout batches)
+  # 5. Background Scheduler (Stale hold cleanup, daily payout batches & reconciliation)
   scheduler:
     build:
       context: ./backend
@@ -93,15 +97,15 @@ services:
     container_name: gursha_scheduler
     restart: unless-stopped
     command: ["php", "artisan", "schedule:work"]
-    volumes:
-      - ./backend:/var/www/html
     environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_KEY: ${APP_KEY:-base64:D3oLJ2G1la3il5/Q8vzOqwXucka6xq5emYCa8Vjv0B8=}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_DATABASE: gursha
-      DB_USERNAME: postgres
-      DB_PASSWORD: secretpassword
+      DB_DATABASE: ${DB_DATABASE:-gursha}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-secretpassword}
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -114,7 +118,29 @@ services:
     networks:
       - gursha_network
 
-  # 6. React Frontend (Vite)
+  # 6. Automated PostgreSQL Daily Backup Sidecar
+  db_backup:
+    image: prodrigestivill/postgres-backup-local:16-alpine
+    container_name: gursha_db_backup
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${DB_DATABASE:-gursha}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secretpassword}
+      SCHEDULE: "@daily"
+      BACKUP_KEEP_DAYS: 14
+      BACKUP_KEEP_WEEKS: 4
+      BACKUP_KEEP_MONTHS: 6
+      BACKUP_SUFFIX: .sql.gz
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      - postgres
+    networks:
+      - gursha_network
+
+  # 7. React Frontend (Nginx Production Server & API Reverse Proxy)
   frontend:
     build:
       context: ./frontend
@@ -122,12 +148,8 @@ services:
     container_name: gursha_frontend
     restart: unless-stopped
     ports:
-      - "5173:5173"
-    environment:
-      - VITE_PROXY_TARGET=http://backend:8000
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
+      - "5173:80"
+      - "80:80"
     depends_on:
       - backend
     networks:
