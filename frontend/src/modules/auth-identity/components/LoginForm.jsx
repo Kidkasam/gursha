@@ -26,9 +26,14 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
       setFieldErrors({ password: 'Password is required' });
       return;
     }
-    if (!turnstileToken) {
-      setFieldErrors({ turnstile: 'Please complete the Cloudflare security verification.' });
+    if (!turnstileToken && !import.meta.env.DEV) {
+      setFieldErrors({ turnstile: 'Please complete the security verification.' });
       return;
+    }
+
+    let cleanPhone = phone.trim().replace(/[\s\-\(\)]+/g, '');
+    if (cleanPhone.startsWith('09') || cleanPhone.startsWith('07')) {
+      cleanPhone = '+251' + cleanPhone.slice(1);
     }
 
     try {
