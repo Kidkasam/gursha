@@ -26,8 +26,11 @@ class CampaignManagementController extends Controller
 
     public function topUp(TopUpCampaignBudgetRequest $request, TopUpCampaignBudgetAction $action): JsonResponse
     {
-        $money = new Money($request->validated('amount'));
-        $campaign = $action->execute($request->validated('campaign_id'), $money);
+        $money = new Money((float) $request->validated('amount'));
+        $advertiserId = $request->user()->isAdmin() ? null : (int) $request->user()->id;
+
+        $campaign = $action->execute((int) $request->validated('campaign_id'), $money, $advertiserId);
+
         return response()->json([
             'message' => "Campaign budget topped up successfully",
             'data' => new CampaignResource($campaign),
