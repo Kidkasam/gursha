@@ -23,10 +23,17 @@ export default function FeedPage() {
   const handleCreateCampaign = async (payload) => {
     setCreateLoading(true);
     try {
-      await createCampaignApi(payload);
-      showToast('Campaign launched successfully!', 'success');
+      const res = await createCampaignApi(payload);
+      const checkoutUrl = res?.checkout_url || res?.data?.checkout_url;
       setIsCreateModalOpen(false);
       refetch();
+
+      if (checkoutUrl) {
+        showToast('Campaign drafted! Opening checkout to fund escrow...', 'info');
+        window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        showToast('Campaign launched successfully!', 'success');
+      }
     } catch (err) {
       console.error('Failed to create campaign:', err);
       showToast(err?.response?.data?.message || 'Failed to create campaign.', 'error');

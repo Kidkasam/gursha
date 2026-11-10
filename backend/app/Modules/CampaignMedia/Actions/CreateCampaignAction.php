@@ -4,28 +4,52 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia\Actions;
 
+use App\Modules\AuthIdentity\Models\User;
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Services\ChapaCheckoutService;
 use App\Shared\Enums\CampaignStatus;
+use App\Shared\ValueObjects\Money;
 
 class CreateCampaignAction
 {
-    public function execute(array $data, int $advertiserId): Campaign
+    public function __construct(
+        protected ChapaCheckoutService $checkoutService
+    ) {}
+
+    public function execute(array $data, int $advertiserId): array
     {
-        return Campaign::create([
+        $advertiser = User::findOrFail($advertiserId);
+        $initialBudget = (float) $data['budget'];
+
+        // 1. Create campaign in DRAFT status with 0 remaining budget until escrow deposit is paid
+        $campaign = Campaign::create([
             'advertiser_id'    => $advertiserId,
             'title'            => $data['title'],
             'video_url'        => $data['video_url'],
-            'budget'           => $data['budget'],
-            'remaining_budget' => $data['budget'],
+            'budget'           => $initialBudget,
+            'remaining_budget' => 0.00,
             'reward_per_view'  => $data['reward_per_view'],
             'target_cities'    => $data['target_cities'] ?? null,
             'target_genders'   => $data['target_genders'] ?? null,
             'min_age'          => $data['min_age'] ?? null,
             'max_age'          => $data['max_age'] ?? null,
             'duration_seconds' => $data['duration_seconds'] ?? 30,
-            'status'           => $data['status'] ?? CampaignStatus::ACTIVE,
+            'status'           => CampaignStatus::DRAFT,
             'started_at'       => $data['started_at'] ?? now(),
             'completed_at'     => $data['completed_at'] ?? null,
         ]);
+
+        // 2. Initialize Chapa payment session for the initial budget
+        $deposit = $this->checkoutService->initializeDeposit(
+            $campaign,
+            $advertiser,
+            Money::fromETB($initialBudget)
+        );
+
+        return [
+            'campaign'     => $campaign,
+            'deposit'      => $deposit,
+            'checkout_url' => $deposit->checkout_url,
+        ];
     }
 }
