@@ -14,3 +14,8 @@ export async function submitQuizAndVerifyApi(payload) {
   const response = await apiClient.post('/sessions/verify', payload);
   return response.data;
 }
+
+export async function submitSurveyApi(payload) {
+  const response = await apiClient.post('/sessions/survey', payload);
+  return response.data;
+}

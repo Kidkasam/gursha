@@ -35,6 +35,15 @@ class PlaybackSessionResource extends JsonResource
             'reward_per_view'  => (float) ($this->campaign?->reward_per_view ?? 2.5),
             'duration_seconds' => (int) ($this->campaign?->duration_seconds ?? 30),
             'question'         => $question ? new QuizQuestionResource($question) : null,
+            'survey'           => [
+                'question' => 'How likely are you to recommend ' . ($this->campaign?->title ?? 'this product') . ' to a friend or colleague?',
+                'options'  => [
+                    'Definitely (Highly Interested)',
+                    'Likely to Try',
+                    'Neutral / Need more info',
+                    'Not interested at this time',
+                ],
+            ],
             'completed'        => (bool) $this->completed,
             'quiz_passed'      => (bool) $this->quiz_passed,
         ];
