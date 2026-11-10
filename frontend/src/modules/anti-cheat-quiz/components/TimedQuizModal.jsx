@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Button } from '@/shared/ui';
+import { Modal, Button, IconClock, IconCheck, IconAlertCircle } from '@/shared/ui';
 import { useCountdownTimer } from '../hooks/useCountdownTimer';
 
 export default function TimedQuizModal({
@@ -53,7 +53,8 @@ export default function TimedQuizModal({
         <div className="space-y-2">
           <div className="flex justify-between items-center text-xs">
             <span className="text-gray-500 font-medium flex items-center gap-1.5">
-              <span>⏱️</span> Answer before timeout:
+              <IconClock className="w-3.5 h-3.5 text-slate-500" />
+              <span>Answer before timeout:</span>
             </span>
             <div
               className={`px-2.5 py-1 rounded-full font-mono font-bold text-sm border flex items-center gap-1 ${getTimerColorClass()}`}
@@ -108,7 +109,7 @@ export default function TimedQuizModal({
                       : 'border-gray-300'
                   }`}
                 >
-                  {isSelected && '✓'}
+                  {isSelected && <IconCheck className="w-2.5 h-2.5" />}
                 </span>
               </button>
             );
@@ -117,8 +118,9 @@ export default function TimedQuizModal({
 
         {/* Expiration Alert */}
         {isExpired && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 text-center font-medium">
-            ⏰ Time expired! Attention check failed. You must watch the video again to earn rewards.
+          <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-center gap-1.5 font-medium">
+            <IconAlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>Time expired! Attention check failed. You must watch the video again to earn rewards.</span>
           </div>
         )}
 

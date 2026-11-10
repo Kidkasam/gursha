@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Button, TextInput } from '@/shared/ui';
+import { Modal, Button, TextInput, IconPlay, IconFilter, IconShieldCheck, IconAlertCircle } from '@/shared/ui';
 
 const ETHIOPIAN_CITIES = [
   'Addis Ababa',
@@ -164,23 +164,25 @@ export default function CampaignCreateModal({ isOpen, onClose, onCreate, loading
     <Modal isOpen={isOpen} onClose={handleClose} title="Create New Ad Campaign">
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         {formError && (
-          <div className="p-3 bg-red-50 text-red-600 rounded-xl text-xs font-semibold border border-red-200 animate-fade-in">
-            {formError}
+          <div className="p-3 bg-red-50 text-red-600 rounded-xl text-xs font-semibold border border-red-200 flex items-center gap-2 animate-fade-in">
+            <IconAlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>{formError}</span>
           </div>
         )}
 
         {/* Section Navigation Tabs */}
-        <div className="flex border-b border-gray-200">
+        <div className="flex border-b border-slate-200 gap-1">
           <button
             type="button"
             onClick={() => setActiveTab('general')}
             className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
               activeTab === 'general'
                 ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-gray-500 hover:text-gray-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <span>📹</span> 1. Video & Budget
+            <IconPlay className="w-3.5 h-3.5 text-current" />
+            <span>1. Video & Budget</span>
           </button>
           <button
             type="button"
@@ -188,10 +190,11 @@ export default function CampaignCreateModal({ isOpen, onClose, onCreate, loading
             className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
               activeTab === 'targeting'
                 ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-gray-500 hover:text-gray-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <span>🎯</span> 2. Targeting
+            <IconFilter className="w-3.5 h-3.5 text-current" />
+            <span>2. Targeting</span>
           </button>
           <button
             type="button"
@@ -199,10 +202,11 @@ export default function CampaignCreateModal({ isOpen, onClose, onCreate, loading
             className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
               activeTab === 'quiz'
                 ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-gray-500 hover:text-gray-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <span>🛡️</span> 3. Anti-Cheat Quiz
+            <IconShieldCheck className="w-3.5 h-3.5 text-current" />
+            <span>3. Anti-Cheat Quiz</span>
           </button>
         </div>
 

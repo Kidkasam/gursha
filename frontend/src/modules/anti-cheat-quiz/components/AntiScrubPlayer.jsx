@@ -1,5 +1,13 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { useVisibilityDetector } from '../hooks/useVisibilityDetector';
+import {
+  IconPlay,
+  IconPause,
+  IconVolume,
+  IconVolumeX,
+  IconShield,
+  IconShieldCheck,
+} from '@/shared/ui';
 
 export default function AntiScrubPlayer({
   videoUrl,
@@ -236,69 +244,69 @@ export default function AntiScrubPlayer({
         {!isPlaying && currentTime === 0 && isTabVisible && (
           <div
             onClick={togglePlay}
-            className="absolute inset-0 z-30 bg-black/50 backdrop-blur-[2px] flex flex-col items-center justify-center cursor-pointer group transition"
+            className="absolute inset-0 z-30 bg-black/60 backdrop-blur-[2px] flex flex-col items-center justify-center cursor-pointer group transition"
           >
-            <div className="w-20 h-20 rounded-full bg-emerald-500 text-white flex items-center justify-center text-3xl shadow-xl group-hover:scale-110 transition duration-200">
-              ▶
+            <div className="w-16 h-16 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-xl group-hover:scale-110 transition duration-200">
+              <IconPlay className="w-7 h-7 text-white fill-current ml-0.5" />
             </div>
-            <span className="text-white text-sm font-bold mt-3 group-hover:text-emerald-300 transition">
+            <span className="text-white text-xs font-bold mt-3 group-hover:text-emerald-300 transition uppercase tracking-wider">
               Click to Start Watching
             </span>
           </div>
         )}
 
         {/* Security Watermark Badge */}
-        <div className="absolute top-4 left-4 z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-xs text-white">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+        <div className="absolute top-4 left-4 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-xs text-white">
+          <IconShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
           <span className="font-semibold text-[11px] tracking-wide">Anti-Scrub Active</span>
         </div>
 
         {/* Remaining Time Badge */}
-        <div className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 font-mono text-xs font-bold text-emerald-400">
+        <div className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 font-mono text-xs font-bold text-emerald-400">
           {remainingSeconds}s remaining
         </div>
       </div>
 
       {/* Non-Scrubbable Progress & Controls Bar */}
-      <div className="p-4 bg-gray-900 border-t border-gray-800 space-y-3">
+      <div className="p-4 bg-slate-950 border-t border-slate-800 space-y-3">
         {/* Anti-Scrub View-Only Progress Bar */}
-        <div className="relative w-full h-2 rounded-full bg-gray-800 overflow-hidden cursor-not-allowed">
+        <div className="relative w-full h-1.5 rounded-full bg-slate-800 overflow-hidden cursor-not-allowed">
           <div
             className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-200 ease-linear rounded-full"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
 
-        <div className="flex items-center justify-between text-xs text-gray-400">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={togglePlay}
               disabled={!isTabVisible}
-              className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-750 text-white font-medium flex items-center gap-1.5 transition border border-gray-700 hover:border-gray-600 disabled:opacity-50"
+              className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-medium flex items-center gap-1.5 transition border border-slate-700 disabled:opacity-50 text-xs"
             >
-              {isPlaying ? '⏸ Pause' : '▶ Play'}
+              {isPlaying ? <><IconPause className="w-3.5 h-3.5" /> Pause</> : <><IconPlay className="w-3.5 h-3.5 fill-current" /> Play</>}
             </button>
 
             <button
               type="button"
               onClick={toggleMute}
-              className="px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-750 text-white transition border border-gray-700 hover:border-gray-600 text-xs"
+              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition border border-slate-700"
               title={isMuted ? 'Unmute' : 'Mute'}
             >
-              {isMuted ? '🔇' : '🔊'}
+              {isMuted ? <IconVolumeX className="w-3.5 h-3.5" /> : <IconVolume className="w-3.5 h-3.5" />}
             </button>
 
-            <span className="font-mono text-gray-300">
+            <span className="font-mono text-slate-300 text-xs">
               {Math.floor(currentTime)}s / {duration}s
             </span>
           </div>
 
-          <div className="flex items-center gap-4 text-[11px]">
-            <span className={blurCount > 0 ? 'text-amber-400 font-medium' : 'text-gray-400'}>
+          <div className="flex items-center gap-3 text-[11px]">
+            <span className={blurCount > 0 ? 'text-amber-400 font-medium' : 'text-slate-400'}>
               Tab Blurs: {blurCount}/2
             </span>
-            <span className={seekCount > 0 ? 'text-red-400 font-medium' : 'text-gray-400'}>
+            <span className={seekCount > 0 ? 'text-red-400 font-medium' : 'text-slate-400'}>
               Seek attempts: {seekCount}
             </span>
           </div>

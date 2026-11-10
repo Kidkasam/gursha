@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, TextInput, Dropdown, TurnstileWidget } from '@/shared/ui';
+import { Button, TextInput, Dropdown, TurnstileWidget, IconEye, IconEyeOff } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
 import PhoneOtpInput from './PhoneOtpInput';
@@ -336,9 +336,14 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-8 text-xs text-slate-400 hover:text-slate-600 font-medium"
+            className="absolute right-3 top-8 p-1 text-slate-400 hover:text-slate-600 rounded-md transition"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
           >
-            {showPassword ? 'Hide' : 'Show'}
+            {showPassword ? (
+              <IconEyeOff className="w-4 h-4 text-slate-500" />
+            ) : (
+              <IconEye className="w-4 h-4 text-slate-400" />
+            )}
           </button>
         </div>
 

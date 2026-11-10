@@ -1,6 +1,6 @@
 import React from 'react';
 import { formatETB } from '@/shared/utils';
-import { Button } from '@/shared/ui';
+import { Button, IconPlay } from '@/shared/ui';
 
 export default function CampaignCard({ campaign, onWatch }) {
   if (!campaign) return null;
@@ -34,7 +34,7 @@ export default function CampaignCard({ campaign, onWatch }) {
         {/* Centered Play Button */}
         <div className="relative z-10 flex items-center justify-center my-auto">
           <div className="w-11 h-11 rounded-full bg-white/15 backdrop-blur-md border border-white/30 flex items-center justify-center text-white text-base group-hover:scale-110 group-hover:bg-emerald-600 group-hover:border-emerald-500 transition-all duration-200 shadow-sm">
-            ▶
+            <IconPlay className="w-5 h-5 text-white ml-0.5" />
           </div>
         </div>
 

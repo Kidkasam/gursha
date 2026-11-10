@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, TextInput, TurnstileWidget } from '@/shared/ui';
+import { Button, TextInput, TurnstileWidget, IconEye, IconEyeOff, IconUser } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
 
@@ -12,6 +12,13 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [generalError, setGeneralError] = useState('');
+
+  const handleQuickFill = (rolePhone, rolePass) => {
+    setPhone(rolePhone);
+    setPassword(rolePass);
+    setFieldErrors({});
+    setGeneralError('');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -38,7 +45,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
 
     try {
       const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
-      const data = await login({ phone: cleanPhone, password, turnstile_token: effectiveTurnstile }, onSuccess);
+      await login({ phone: cleanPhone, password, turnstile_token: effectiveTurnstile }, onSuccess);
       showToast('Signed in successfully!', 'success');
     } catch (err) {
       if (err.response?.data?.errors) {
@@ -58,6 +65,40 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {/* Quick Demo Test Accounts Bar */}
+      <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+            <IconUser className="w-3.5 h-3.5 text-slate-400" />
+            Quick Demo Accounts
+          </span>
+          <span className="text-[10px] text-slate-400">1-click fill</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleQuickFill('0911223344', 'password123')}
+            className="px-2 py-1.5 text-xs font-medium rounded-lg bg-white border border-slate-200 hover:border-emerald-500 hover:text-emerald-700 hover:shadow-xs transition text-center"
+          >
+            Viewer
+          </button>
+          <button
+            type="button"
+            onClick={() => handleQuickFill('0922334455', 'password123')}
+            className="px-2 py-1.5 text-xs font-medium rounded-lg bg-white border border-slate-200 hover:border-emerald-500 hover:text-emerald-700 hover:shadow-xs transition text-center"
+          >
+            Advertiser
+          </button>
+          <button
+            type="button"
+            onClick={() => handleQuickFill('0933445566', 'password123')}
+            className="px-2 py-1.5 text-xs font-medium rounded-lg bg-white border border-slate-200 hover:border-emerald-500 hover:text-emerald-700 hover:shadow-xs transition text-center"
+          >
+            Admin
+          </button>
+        </div>
+      </div>
+
       {generalError && (
         <div className="p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-xl text-center">
           {generalError}
@@ -89,7 +130,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
         )}
       </div>
 
-      {/* Password with Show/Hide toggle */}
+      {/* Password with Eye icon toggle */}
       <div className="relative">
         <TextInput
           type={showPassword ? 'text' : 'password'}
@@ -103,9 +144,14 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
         <button
           type="button"
           onClick={() => setShowPassword(!showPassword)}
-          className="absolute right-3 top-8 text-xs text-slate-400 hover:text-slate-600 font-medium"
+          className="absolute right-3 top-8 p-1 text-slate-400 hover:text-slate-600 rounded-md transition"
+          aria-label={showPassword ? 'Hide password' : 'Show password'}
         >
-          {showPassword ? 'Hide' : 'Show'}
+          {showPassword ? (
+            <IconEyeOff className="w-4 h-4 text-slate-500" />
+          ) : (
+            <IconEye className="w-4 h-4 text-slate-400" />
+          )}
         </button>
       </div>
 
@@ -132,7 +178,8 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
       <div className="pt-2">
         <Button
           type="submit"
-          disabled={loading} loading={loading}
+          disabled={loading}
+          loading={loading}
           className="w-full py-3 text-base shadow-lg shadow-emerald-600/20"
         >
           {loading ? 'Signing In...' : 'Sign In to Gursha'}
@@ -154,4 +201,3 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
     </form>
   );
 }
-

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from '@/shared/ui';
+import { Button, IconCheck, IconSparkles } from '@/shared/ui';
 import { formatETB } from '@/shared/utils';
 
 export default function RewardCelebration({
@@ -12,11 +12,11 @@ export default function RewardCelebration({
     <div className="flex flex-col items-center justify-center p-8 bg-gradient-to-b from-emerald-50 to-teal-50/40 rounded-3xl border border-emerald-200/80 shadow-lg text-center animate-fade-in max-w-lg mx-auto">
       {/* Animated Success Badge */}
       <div className="relative mb-4">
-        <div className="w-20 h-20 rounded-full bg-emerald-500 text-white flex items-center justify-center text-3xl font-bold shadow-lg shadow-emerald-500/30 animate-bounce">
-          ✓
+        <div className="w-20 h-20 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30 animate-bounce">
+          <IconCheck className="w-10 h-10 text-white stroke-[3]" />
         </div>
-        <div className="absolute -top-1 -right-1 text-2xl animate-spin-slow">
-          ✨
+        <div className="absolute -top-1 -right-1 animate-spin-slow">
+          <IconSparkles className="w-6 h-6 text-amber-500" />
         </div>
       </div>
 
