@@ -87,19 +87,39 @@ class PayoutWebhookController extends Controller
 
     private function validateSignature(string $gateway, Request $request): bool
     {
-        if (app()->environment('local', 'testing')) {
-            return true;
-        }
-
         if ($gateway === 'chapa') {
             $secret = config('services.chapa.webhook_secret');
-            if (empty($secret)) {
+            if (empty($secret) && app()->environment('local', 'testing')) {
                 return true;
+            }
+            if (empty($secret)) {
+                return false;
             }
 
             $signature = $request->header('x-chapa-signature');
-            $expected = hash_hmac('sha256', $request->getContent(), $secret);
+            if (empty($signature)) {
+                return false;
+            }
 
+            $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
+            return hash_equals($expected, (string) $signature);
+        }
+
+        if ($gateway === 'santimpay') {
+            $secret = config('services.santimpay.token') ?? config('services.santimpay.private_key');
+            if (empty($secret) && app()->environment('local', 'testing')) {
+                return true;
+            }
+            if (empty($secret)) {
+                return false;
+            }
+
+            $signature = $request->header('signed-token') ?? $request->header('x-santimpay-signature');
+            if (empty($signature)) {
+                return false;
+            }
+
+            $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
             return hash_equals($expected, (string) $signature);
         }
 
