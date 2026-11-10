@@ -9,6 +9,25 @@ import { AdvertiserDashboard, AdminDashboard } from '@/modules/analytics-reporti
 import { PayoutQueuePage } from '@/modules/payout-disbursement';
 import { ToastProvider, useToast } from '@/shared/hooks';
 
+function ProtectedRoute({ allowedRoles = [], fallback = '/feed', children }) {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const userRole = user?.role || 'viewer';
+  const isAllowed = allowedRoles.includes(userRole);
+
+  React.useEffect(() => {
+    if (!isAllowed) {
+      showToast('Access denied: You do not have permission to view that page.', 'error');
+    }
+  }, [isAllowed, showToast]);
+
+  if (!isAllowed) {
+    return <Navigate to={fallback} replace />;
+  }
+
+  return children;
+}
+
 function AppRoutes() {
   const { user, isAuthenticated, logout } = useAuth();
   const { showToast } = useToast();
@@ -57,7 +76,7 @@ function AppRoutes() {
     );
   }
 
-  // Authenticated routes
+  // Authenticated routes with role-based guards
   return (
     <AuthenticatedLayout user={user} onLogout={handleLogout}>
       <Routes>
@@ -66,9 +85,35 @@ function AppRoutes() {
         <Route path="/session/:campaignId" element={<PlaybackSessionPage />} />
         <Route path="/wallet" element={<WalletPage />} />
         <Route path="/settings" element={<ProfileSettingsPage />} />
-        <Route path="/advertiser" element={<AdvertiserDashboard />} />
-        <Route path="/admin" element={<AdminDashboard />} />
-        <Route path="/admin/payouts" element={<PayoutQueuePage />} />
+
+        {/* Advertiser Portal (Advertisers & Admins only) */}
+        <Route
+          path="/advertiser"
+          element={
+            <ProtectedRoute allowedRoles={['advertiser', 'admin']}>
+              <AdvertiserDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Platform Control Room & Payout Queue (Admins only) */}
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/payouts"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <PayoutQueuePage />
+            </ProtectedRoute>
+          }
+        />
+
         <Route path="/" element={<Navigate to="/feed" replace />} />
         <Route path="/login" element={<Navigate to="/feed" replace />} />
         <Route path="/register" element={<Navigate to="/feed" replace />} />
