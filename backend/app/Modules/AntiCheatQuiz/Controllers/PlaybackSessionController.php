@@ -6,6 +6,7 @@ namespace App\Modules\AntiCheatQuiz\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\AntiCheatQuiz\Actions\InitiatePlaybackSessionAction;
+use App\Modules\AntiCheatQuiz\Actions\RecordSurveyResponseAction;
 use App\Modules\AntiCheatQuiz\Actions\ValidateAntiScrubTelemetryAction;
 use App\Modules\AntiCheatQuiz\DTOs\TelemetryVerificationDTO;
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
@@ -78,5 +79,33 @@ class PlaybackSessionController extends Controller
             'message' => $isValid ? 'Telemetry validated successfully.' : 'Telemetry validation failed.',
             'data'    => $isValid,
         ]);
+    }
+
+    public function survey(Request $request, RecordSurveyResponseAction $action): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'session_id'      => ['required', 'integer', 'exists:ad_interactions,id'],
+            'campaign_id'     => ['required', 'integer', 'exists:campaigns,id'],
+            'question'        => ['required', 'string', 'max:500'],
+            'selected_answer' => ['required', 'string', 'max:255'],
+        ]);
+
+        AdInteraction::where('id', $validated['session_id'])
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $record = $action->execute(
+            (int) $user->id,
+            (int) $validated['campaign_id'],
+            (string) $validated['question'],
+            (string) $validated['selected_answer']
+        );
+
+        return response()->json([
+            'message' => 'Survey response recorded successfully.',
+            'data'    => $record,
+        ], 201);
     }
 }

@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import AntiScrubPlayer from '../components/AntiScrubPlayer';
 import TimedQuizModal from '../components/TimedQuizModal';
 import RewardCelebration from '../components/RewardCelebration';
+import MarketSurveyStep from '../components/MarketSurveyStep';
+import { submitSurveyApi } from '../api/verificationApi';
 import { useVerificationSession } from '../hooks/useVerificationSession';
 import { useToast } from '@/shared/hooks';
 import { Button, Spinner } from '@/shared/ui';
@@ -28,6 +30,8 @@ export default function PlaybackSessionPage() {
   const [isQuizOpen, setIsQuizOpen] = useState(false);
   const [verificationFailed, setVerificationFailed] = useState(false);
   const [failReason, setFailReason] = useState('');
+  const [surveyCompleted, setSurveyCompleted] = useState(false);
+  const [submittingSurvey, setSubmittingSurvey] = useState(false);
 
   // Start playback session on mount
   useEffect(() => {
@@ -48,7 +52,7 @@ export default function PlaybackSessionPage() {
       });
 
       setIsQuizOpen(false);
-      showToast('🎉 Reward credited to your verified wallet balance!', 'success');
+      showToast('🎉 Attention check passed! Reward unlocked.', 'success');
     } catch (err) {
       setIsQuizOpen(false);
       setVerificationFailed(true);
@@ -85,9 +89,36 @@ export default function PlaybackSessionPage() {
   const handleRetry = () => {
     setVerificationFailed(false);
     setFailReason('');
+    setSurveyCompleted(false);
     if (campaignId) {
       startSession(Number(campaignId));
     }
+  };
+
+  // Submit survey feedback response
+  const handleSurveySubmit = async (selectedAnswer) => {
+    if (!session) return;
+    setSubmittingSurvey(true);
+    try {
+      await submitSurveyApi({
+        session_id: session?.id || session?.session_id,
+        campaign_id: session?.campaign_id || Number(campaignId),
+        question: session?.survey?.question || `How likely are you to recommend ${session?.campaign_title || 'this brand'}?`,
+        selected_answer: selectedAnswer,
+      });
+      showToast('🙌 Thank you for your feedback! Here is your reward celebration.', 'success');
+      setSurveyCompleted(true);
+    } catch (err) {
+      console.warn('Survey submission warning:', err);
+      // Even if survey network glitch occurs, allow user to view celebration
+      setSurveyCompleted(true);
+    } finally {
+      setSubmittingSurvey(false);
+    }
+  };
+
+  const handleSurveySkip = () => {
+    setSurveyCompleted(true);
   };
 
   // Loading state
@@ -126,6 +157,10 @@ export default function PlaybackSessionPage() {
     );
   }
 
+  // Determine if survey should be shown
+  const shouldShowSurvey = verified && Boolean(session?.survey) && !surveyCompleted;
+  const shouldShowCelebration = verified && (!session?.survey || surveyCompleted);
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header bar */}
@@ -152,7 +187,7 @@ export default function PlaybackSessionPage() {
         </div>
       </div>
 
-      {/* Main Content Area */}
+      {/* Main Video Stream Area (before verification) */}
       {!verified && !verificationFailed && (
         <div className="space-y-4">
           <AntiScrubPlayer
@@ -195,8 +230,19 @@ export default function PlaybackSessionPage() {
         </div>
       )}
 
+      {/* Market Research Survey Feedback Step */}
+      {shouldShowSurvey && (
+        <MarketSurveyStep
+          survey={session?.survey}
+          campaignTitle={session?.campaign_title}
+          onSubmit={handleSurveySubmit}
+          onSkip={handleSurveySkip}
+          submitting={submittingSurvey}
+        />
+      )}
+
       {/* Success / Reward Celebration */}
-      {verified && (
+      {shouldShowCelebration && (
         <RewardCelebration
           amount={rewardData?.reward_amount || session?.reward_per_view || 2.5}
           sessionId={session?.id || session?.session_id}
