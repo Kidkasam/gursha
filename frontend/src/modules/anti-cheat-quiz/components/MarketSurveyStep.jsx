@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Spinner } from '@/shared/ui';
+import { Button, Spinner, IconCheck, IconSparkles } from '@/shared/ui';
 
 export default function MarketSurveyStep({ survey, campaignTitle, onSubmit, onSkip, submitting = false }) {
   const [selected, setSelected] = useState('');
@@ -14,8 +14,8 @@ export default function MarketSurveyStep({ survey, campaignTitle, onSubmit, onSk
   return (
     <div className="max-w-xl mx-auto p-6 bg-white border border-slate-200/90 rounded-3xl shadow-sm space-y-6 animate-fade-in">
       <div className="text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center text-xl font-black mx-auto shadow-sm shadow-emerald-500/20">
-          📊
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center mx-auto shadow-sm shadow-emerald-500/20">
+          <IconSparkles className="w-6 h-6 text-white" />
         </div>
         <div className="inline-block px-2.5 py-0.5 bg-emerald-50 text-emerald-800 text-[11px] font-bold rounded-full uppercase tracking-wider">
           Market Feedback • Optional
@@ -53,8 +53,8 @@ export default function MarketSurveyStep({ survey, campaignTitle, onSubmit, onSk
                 </span>
                 <span>{opt}</span>
               </span>
-              <span className={`text-base transition-opacity ${isSelected ? 'opacity-100 text-emerald-600' : 'opacity-0'}`}>
-                ✓
+              <span className={`transition-opacity ${isSelected ? 'opacity-100 text-emerald-600' : 'opacity-0'}`}>
+                <IconCheck className="w-4 h-4 text-emerald-600" />
               </span>
             </button>
           );
