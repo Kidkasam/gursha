@@ -9,26 +9,39 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
-// Deep infrastructure health probe
-Route::get('/health', function () {
+// Deep infrastructure health probe (accessible via /api/health and /api/healthz)
+Route::match(['GET', 'HEAD'], '/health', $healthHandler = function () {
     $dbOk = false;
+    $dbMessage = 'connected';
     try {
         DB::connection()->getPdo();
         $dbOk = true;
-    } catch (\Throwable) {}
+    } catch (\Throwable $e) {
+        $dbMessage = 'unreachable: ' . $e->getMessage();
+    }
 
     $cacheOk = false;
+    $cacheMessage = 'operational';
     try {
         Cache::put('health_probe', true, 10);
         $cacheOk = (bool) Cache::get('health_probe');
-    } catch (\Throwable) {}
+        if (!$cacheOk) {
+            $cacheMessage = 'cache write/read failed';
+        }
+    } catch (\Throwable) {
+        $cacheMessage = 'unreachable';
+    }
 
     $healthy = $dbOk && $cacheOk;
 
     return response()->json([
         'status'    => $healthy ? 'healthy' : 'degraded',
-        'database'  => $dbOk ? 'connected' : 'unreachable',
-        'cache'     => $cacheOk ? 'operational' : 'unreachable',
+        'services'  => [
+            'database' => $dbMessage,
+            'cache'    => $cacheMessage,
+        ],
         'timestamp' => now()->toIso8601String(),
     ], $healthy ? 200 : 503);
-});
+})->name('api.health');
+
+Route::match(['GET', 'HEAD'], '/healthz', $healthHandler)->name('api.healthz');

@@ -9,14 +9,24 @@ use App\Modules\CampaignMedia\Controllers\VideoPlaybackTokenController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/campaigns')->name('api.campaigns.')->group(function () {
-    Route::get('/feed', [CampaignFeedController::class, 'index'])->name('feed');
+    Route::get('/feed', [CampaignFeedController::class, 'index'])
+        ->middleware('throttle:campaign-feed')
+        ->name('feed');
 
     // Public payment webhook for campaign escrow funding (Chapa / SantimPay)
-    Route::post('/webhooks/deposit/{gateway}', [CampaignDepositWebhookController::class, 'handle'])->name('webhooks.deposit');
+    Route::post('/webhooks/deposit/{gateway}', [CampaignDepositWebhookController::class, 'handle'])
+        ->middleware('throttle:webhooks')
+        ->name('webhooks.deposit');
 
     Route::middleware('auth:sanctum')->group(function () {
-        Route::post('/', [CampaignManagementController::class, 'store'])->name('store');
-        Route::post('/top-up', [CampaignManagementController::class, 'topUp'])->middleware('idempotent')->name('topUp');
-        Route::post('/{id}/token', [VideoPlaybackTokenController::class, 'generate'])->name('token');
+        Route::post('/', [CampaignManagementController::class, 'store'])
+            ->middleware('throttle:campaign-mutations')
+            ->name('store');
+        Route::post('/top-up', [CampaignManagementController::class, 'topUp'])
+            ->middleware(['idempotent', 'throttle:campaign-mutations'])
+            ->name('topUp');
+        Route::post('/{id}/token', [VideoPlaybackTokenController::class, 'generate'])
+            ->middleware('throttle:20,1')
+            ->name('token');
     });
 });

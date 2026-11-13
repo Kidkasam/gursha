@@ -1,5 +1,8 @@
 FROM dunglas/frankenphp:1-php8.2-alpine
 
+# Install curl for container healthchecks
+RUN apk add --no-cache curl
+
 # Install PostgreSQL, Redis, Zip, BCMath, PCNTL, and OPcache extensions
 RUN install-php-extensions pdo_pgsql redis zip bcmath pcntl opcache
 

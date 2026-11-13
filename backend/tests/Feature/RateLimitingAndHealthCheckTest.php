@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Modules\AuthIdentity\Models\User;
+use App\Modules\CampaignMedia\Models\Campaign;
+use App\Shared\Enums\CampaignStatus;
+use App\Shared\Enums\UserRole;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\RateLimiter;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class RateLimitingAndHealthCheckTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $viewer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        RateLimiter::clear('sessions');
+        RateLimiter::clear('payouts');
+        RateLimiter::clear('campaign-feed');
+
+        $this->viewer = User::create([
+            'name'              => 'Selamawit Desta',
+            'phone'             => '+251922334455',
+            'password'          => bcrypt('secret123'),
+            'role'              => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+    }
+
+    public function test_healthz_endpoint_returns_healthy_status_and_services(): void
+    {
+        $response = $this->getJson('/healthz');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status'   => 'healthy',
+                'services' => [
+                    'database' => 'connected',
+                    'cache'    => 'operational',
+                ],
+            ]);
+    }
+
+    public function test_api_health_endpoint_returns_healthy_status(): void
+    {
+        $response = $this->getJson('/api/health');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status'   => 'healthy',
+                'services' => [
+                    'database' => 'connected',
+                    'cache'    => 'operational',
+                ],
+            ]);
+    }
+
+    public function test_api_healthz_alias_returns_healthy_status(): void
+    {
+        $response = $this->getJson('/api/healthz');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status'   => 'healthy',
+                'services' => [
+                    'database' => 'connected',
+                    'cache'    => 'operational',
+                ],
+            ]);
+    }
+
+    public function test_up_endpoint_returns_up_status(): void
+    {
+        $response = $this->getJson('/up');
+
+        $response->assertStatus(200)
+            ->assertJson(['status' => 'up']);
+    }
+
+    public function test_payout_withdrawal_is_rate_limited_to_3_attempts_per_minute(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        // Attempt 1, 2, 3 should pass through rate limiter (may fail validation if invalid payload, but not 429)
+        for ($i = 0; $i < 3; $i++) {
+            $res = $this->withHeaders(['X-Idempotency-Key' => 'req-' . $i])
+                ->postJson('/api/payouts/withdraw', [
+                    'amount'             => 150,
+                    'payout_method'      => 'telebirr',
+                    'account_identifier' => '0922334455',
+                ]);
+
+            $this->assertNotEquals(429, $res->status(), "Request {$i} should not be throttled");
+        }
+
+        // 4th request must be throttled with HTTP 429
+        $throttled = $this->withHeaders(['X-Idempotency-Key' => 'req-blocked'])
+            ->postJson('/api/payouts/withdraw', [
+                'amount'             => 150,
+                'payout_method'      => 'telebirr',
+                'account_identifier' => '0922334455',
+            ]);
+
+        $throttled->assertStatus(429);
+        $this->assertStringContainsString('limit exceeded', $throttled->json('message'));
+    }
+
+    public function test_playback_sessions_start_is_rate_limited_to_10_attempts_per_minute(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $campaign = Campaign::create([
+            'advertiser_id'    => $this->viewer->id,
+            'title'            => 'Rate Limit Test Campaign',
+            'video_url'        => 'https://stream.example.com/ad.mp4',
+            'total_budget'     => 1000.00,
+            'remaining_budget' => 1000.00,
+            'reward_per_view'  => 2.50,
+            'duration_seconds' => 30,
+            'status'           => CampaignStatus::ACTIVE,
+        ]);
+
+        // First 10 requests pass throttle
+        for ($i = 0; $i < 10; $i++) {
+            $res = $this->postJson('/api/sessions/start', [
+                'campaign_id' => $campaign->id,
+            ]);
+
+            $this->assertNotEquals(429, $res->status(), "Session request {$i} should not be throttled");
+        }
+
+        // 11th request must be rejected with 429 Too Many Requests
+        $throttled = $this->postJson('/api/sessions/start', [
+            'campaign_id' => $campaign->id,
+        ]);
+
+        $throttled->assertStatus(429);
+        $this->assertStringContainsString('Too many playback requests', $throttled->json('message'));
+    }
+}

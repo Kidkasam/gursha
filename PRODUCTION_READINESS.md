@@ -245,4 +245,9 @@ PHASE 4: TESTING & CORE FEATURE COMPLETION (P1 & P2)
 [x] 4.4 Hook up MarketSurveyStep.jsx into PlaybackSessionPage.jsx
 [x] 4.5 Add quiz question & demographic inputs to CampaignCreateModal.jsx
 [ ] 4.6 Add Amharic / English localization toggle
+
+PHASE 5: PRODUCTION HARDENING & RELIABILITY (P0 & P1)
+[x] 5.1 Implement application-wide API rate-limiting & Anti-DDoS throttling across all sensitive routes
+[x] 5.2 Implement deep infrastructure health check probes (/healthz, /up, /api/health) & Docker container healthchecks
+[x] 5.3 Write comprehensive feature test suite for rate-limiting and health check probes
 ```

@@ -9,8 +9,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/analytics')->name('api.analytics.')->middleware('auth:sanctum')->group(function () {
     // Authenticated advertiser analytics & leads export
-    Route::get('/campaign/{id}', [AdvertiserAnalyticsController::class, 'show'])->name('campaign');
-    Route::get('/campaign/{id}/leads/csv', [LeadsExportController::class, 'export'])->name('leads.csv');
+    Route::get('/campaign/{id}', [AdvertiserAnalyticsController::class, 'show'])
+        ->middleware('throttle:analytics')
+        ->name('campaign');
+    Route::get('/campaign/{id}/leads/csv', [LeadsExportController::class, 'export'])
+        ->middleware('throttle:10,1')
+        ->name('leads.csv');
 
     // Admin-only platform metrics overview
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
