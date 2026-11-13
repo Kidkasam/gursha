@@ -223,7 +223,7 @@ PHASE 1: CRITICAL SECURITY & EXPLOIT FIXES (P0)
 [x] 1.1 Patch Question ID ownership validation in QuizVerificationController.php
 [x] 1.2 Add advertiser campaign ownership authorization to TopUpCampaignBudgetRequest.php
 [x] 1.3 Add single concurrent playback session lock in InitiatePlaybackSessionAction.php
-[ ] 1.4 Implement browser/hardware fingerprint binding in VerifyDeviceFingerprint.php
+[x] 1.4 Implement browser/hardware fingerprint binding in VerifyDeviceFingerprint.php
 [x] 1.5 Add role-based ProtectedRoute guards in frontend App.jsx
 
 PHASE 2: FINTECH & REAL MONEY INTEGRITY (P0)
@@ -250,4 +250,11 @@ PHASE 5: PRODUCTION HARDENING & RELIABILITY (P0 & P1)
 [x] 5.1 Implement application-wide API rate-limiting & Anti-DDoS throttling across all sensitive routes
 [x] 5.2 Implement deep infrastructure health check probes (/healthz, /up, /api/health) & Docker container healthchecks
 [x] 5.3 Write comprehensive feature test suite for rate-limiting and health check probes
+
+PHASE 6: ANTI-FRAUD, NBE COMPLIANCE & AUDIT LOGGING (P0 & P1)
+[x] 6.1 Implement hardware device fingerprinting binding with max 2 accounts per physical device limit
+[x] 6.2 Enforce National Bank of Ethiopia (NBE) 5,000 ETB daily & 30,000 ETB monthly cashout ceilings
+[x] 6.3 Implement webhook timestamp replay defense (5-min window) and IP whitelist validation
+[x] 6.4 Implement immutable financial and administrative audit logging table and service
+[x] 6.5 Write comprehensive feature test suite covering anti-fraud, NBE ceilings, and audit logs
 ```

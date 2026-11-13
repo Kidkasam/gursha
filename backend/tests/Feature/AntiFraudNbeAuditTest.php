@@ -1,0 +1,295 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Modules\AuthIdentity\Actions\VerifyDeviceFingerprintAction;
+use App\Modules\AuthIdentity\Models\DeviceFingerprint;
+use App\Modules\AuthIdentity\Models\User;
+use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\LedgerWallet\Actions\CreditWalletRewardAction;
+use App\Modules\PayoutDisbursement\Actions\RequestWithdrawalAction;
+use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
+use App\Shared\Enums\CampaignStatus;
+use App\Shared\Enums\PayoutMethod;
+use App\Shared\Enums\UserRole;
+use App\Shared\Enums\WithdrawalStatus;
+use App\Shared\Models\AuditLog;
+use App\Shared\ValueObjects\Money;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use InvalidArgumentException;
+use Laravel\Sanctum\Sanctum;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+class AntiFraudNbeAuditTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+    private User $viewer1;
+    private User $viewer2;
+    private User $viewer3;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::create([
+            'name'              => 'Admin User',
+            'phone'             => '+251911000000',
+            'password'          => bcrypt('admin123'),
+            'role'              => UserRole::ADMIN,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->viewer1 = User::create([
+            'name'              => 'Viewer One',
+            'phone'             => '+251911111111',
+            'password'          => bcrypt('secret123'),
+            'role'              => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->viewer2 = User::create([
+            'name'              => 'Viewer Two',
+            'phone'             => '+251922222222',
+            'password'          => bcrypt('secret123'),
+            'role'              => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->viewer3 = User::create([
+            'name'              => 'Viewer Three (Scammer)',
+            'phone'             => '+251933333333',
+            'password'          => bcrypt('secret123'),
+            'role'              => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+    }
+
+    // ==========================================
+    // STEP 3: DEVICE FINGERPRINTING TESTS
+    // ==========================================
+
+    public function test_device_fingerprint_permits_up_to_two_accounts_per_hardware_hash(): void
+    {
+        $action = app(VerifyDeviceFingerprintAction::class);
+        $hardwareHash = 'fp_hardware_snapdragon_778g_test';
+
+        // Account 1 binds
+        $res1 = $action->execute($this->viewer1, $hardwareHash, '196.188.0.1', 'Mozilla/5.0');
+        $this->assertTrue($res1);
+
+        // Account 2 binds to same device
+        $res2 = $action->execute($this->viewer2, $hardwareHash, '196.188.0.2', 'Mozilla/5.0');
+        $this->assertTrue($res2);
+
+        // Verify database counts
+        $count = DeviceFingerprint::where('fingerprint_hash', $hardwareHash)->count();
+        $this->assertEquals(2, $count);
+
+        // Account 3 attempts to bind to the same phone -> must be blocked with HTTP 403
+        $this->expectException(HttpException::class);
+        $this->expectExceptionMessage('Device limit reached');
+
+        $action->execute($this->viewer3, $hardwareHash, '196.188.0.3', 'Mozilla/5.0');
+    }
+
+    public function test_playback_session_start_enforces_device_fingerprint_middleware(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id'    => $this->admin->id,
+            'title'            => 'Fingerprint Test Ad',
+            'video_url'        => 'https://stream.example.com/ad.mp4',
+            'total_budget'     => 1000.00,
+            'remaining_budget' => 1000.00,
+            'reward_per_view'  => 2.50,
+            'duration_seconds' => 30,
+            'status'           => CampaignStatus::ACTIVE,
+        ]);
+
+        $hardwareHash = 'fp_single_phone_test_hash';
+
+        // Pre-bind 2 accounts to this device
+        DeviceFingerprint::create([
+            'user_id'          => $this->viewer1->id,
+            'fingerprint_hash' => $hardwareHash,
+            'last_seen_at'     => now(),
+        ]);
+        DeviceFingerprint::create([
+            'user_id'          => $this->viewer2->id,
+            'fingerprint_hash' => $hardwareHash,
+            'last_seen_at'     => now(),
+        ]);
+
+        // Account 3 tries to start an ad session on this device
+        Sanctum::actingAs($this->viewer3);
+
+        $response = $this->withHeaders([
+            'X-Device-Fingerprint' => $hardwareHash,
+        ])->postJson('/api/sessions/start', [
+            'campaign_id' => $campaign->id,
+        ]);
+
+        $response->assertStatus(403)
+            ->assertJsonPath('message', fn ($msg) => str_contains($msg, 'Device limit reached'));
+    }
+
+    // ==========================================
+    // STEP 4: NBE CASHOUT CEILING TESTS
+    // ==========================================
+
+    public function test_nbe_rejects_cashouts_exceeding_5000_etb_daily_ceiling(): void
+    {
+        // Credit 10,000 ETB to viewer1's wallet
+        $creditAction = app(CreditWalletRewardAction::class);
+        $creditAction->execute($this->viewer1->id, Money::fromETB(10000.00), 'DEP-TEST-001');
+
+        $withdrawAction = app(RequestWithdrawalAction::class);
+
+        // Attempt to withdraw 5,500 ETB in a single request -> Must throw InvalidArgumentException
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Daily cashout limit of 5000.00 ETB exceeded');
+
+        $withdrawAction->execute($this->viewer1->id, Money::fromETB(5500.00), PayoutMethod::TELEBIRR, '0911111111');
+    }
+
+    public function test_nbe_daily_ceiling_accounts_for_cumulative_withdrawals_in_past_24_hours(): void
+    {
+        // Credit 10,000 ETB
+        $creditAction = app(CreditWalletRewardAction::class);
+        $creditAction->execute($this->viewer1->id, Money::fromETB(10000.00), 'DEP-TEST-002');
+
+        $withdrawAction = app(RequestWithdrawalAction::class);
+
+        // 1. Withdraw 4,000 ETB (succeeds)
+        $req1 = $withdrawAction->execute($this->viewer1->id, Money::fromETB(4000.00), PayoutMethod::TELEBIRR, '0911111111');
+        $this->assertEquals(4000.00, $req1->amount);
+
+        // 2. Try to withdraw another 1,500 ETB (4000 + 1500 = 5500 > 5000) -> Fails
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('You can withdraw at most 1000.00 ETB in the next 24 hours');
+
+        $withdrawAction->execute($this->viewer1->id, Money::fromETB(1500.00), PayoutMethod::TELEBIRR, '0911111111');
+    }
+
+    // ==========================================
+    // STEP 5: WEBHOOK REPLAY WINDOW TESTS
+    // ==========================================
+
+    public function test_webhook_rejects_stale_replayed_timestamp(): void
+    {
+        config(['services.chapa.webhook_secret' => 'test_chapa_secret']);
+
+        // Create a pending withdrawal
+        $withdrawal = WithdrawalRequest::create([
+            'user_id'        => $this->viewer1->id,
+            'reference'      => 'WD-REPLAY-TEST-001',
+            'amount'         => 250.00,
+            'method'         => PayoutMethod::TELEBIRR,
+            'account_number' => '0911111111',
+            'status'         => WithdrawalStatus::PROCESSING,
+        ]);
+
+        $payload = [
+            'reference'         => $withdrawal->reference,
+            'status'            => 'success',
+            'gateway_reference' => 'CHAPA-TXN-REPLAY-999',
+        ];
+
+        $rawBody = json_encode($payload);
+        $signature = hash_hmac('sha256', $rawBody, 'test_chapa_secret');
+
+        // Stale timestamp (15 minutes ago, out of 300-second window)
+        $staleTimestamp = now()->subMinutes(15)->timestamp;
+
+        $response = $this->call(
+            'POST',
+            '/api/payouts/webhooks/chapa',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE'                     => 'application/json',
+                'HTTP_x-chapa-signature'           => $signature,
+                'HTTP_X-Chapa-Signature-Timestamp' => (string) $staleTimestamp,
+            ],
+            $rawBody
+        );
+
+        $response->assertStatus(400)
+            ->assertJson(['message' => 'Webhook timestamp expired or out of permitted replay window.']);
+    }
+
+    // ==========================================
+    // STEP 6: IMMUTABLE AUDIT LOGGING TESTS
+    // ==========================================
+
+    public function test_admin_approving_payout_creates_immutable_audit_log(): void
+    {
+        Queue::fake();
+        Sanctum::actingAs($this->admin);
+
+        $withdrawal = WithdrawalRequest::create([
+            'user_id'        => $this->viewer1->id,
+            'reference'      => 'WD-AUDIT-APPROVE-001',
+            'amount'         => 350.00,
+            'method'         => PayoutMethod::TELEBIRR,
+            'account_number' => '0911111111',
+            'status'         => WithdrawalStatus::PENDING,
+        ]);
+
+        $response = $this->postJson("/api/payouts/admin/{$withdrawal->id}/approve");
+
+        $response->assertStatus(200);
+
+        // Verify audit_logs table has the record
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id'     => $this->admin->id,
+            'action'      => 'PAYOUT_APPROVED',
+            'target_type' => WithdrawalRequest::class,
+            'target_id'   => (string) $withdrawal->id,
+        ]);
+
+        $log = AuditLog::where('target_id', (string) $withdrawal->id)->first();
+        $this->assertNotNull($log);
+        $this->assertEquals(350.00, $log->payload['amount']);
+        $this->assertEquals('telebirr', $log->payload['method']);
+    }
+
+    public function test_admin_rejecting_payout_creates_immutable_audit_log_and_refunds_wallet(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        $withdrawal = WithdrawalRequest::create([
+            'user_id'        => $this->viewer1->id,
+            'reference'      => 'WD-AUDIT-REJECT-001',
+            'amount'         => 500.00,
+            'method'         => PayoutMethod::CBE_BIRR,
+            'account_number' => '1000123456789',
+            'status'         => WithdrawalStatus::PENDING,
+        ]);
+
+        $response = $this->postJson("/api/payouts/admin/{$withdrawal->id}/reject", [
+            'reason' => 'Suspected synthetic account farming.',
+        ]);
+
+        $response->assertStatus(200);
+
+        // Verify audit log
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id'     => $this->admin->id,
+            'action'      => 'PAYOUT_REJECTED',
+            'target_type' => WithdrawalRequest::class,
+            'target_id'   => (string) $withdrawal->id,
+        ]);
+
+        $log = AuditLog::where('target_id', (string) $withdrawal->id)->first();
+        $this->assertNotNull($log);
+        $this->assertEquals('Suspected synthetic account farming.', $log->payload['reason']);
+        $this->assertEquals(500.00, $log->payload['amount']);
+    }
+}

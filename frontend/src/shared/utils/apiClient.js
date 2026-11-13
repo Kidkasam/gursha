@@ -10,12 +10,18 @@ const apiClient = axios.create({
   withCredentials: true,
 });
 
-// Attach Bearer token from localStorage if available
+// Attach Bearer token and Device Fingerprint header
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('gursha_token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+
+  const fingerprint = localStorage.getItem('gursha_device_fingerprint');
+  if (fingerprint) {
+    config.headers['X-Device-Fingerprint'] = fingerprint;
+  }
+
   return config;
 });
 

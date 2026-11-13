@@ -24,7 +24,19 @@ class PayoutWebhookController extends Controller
     ): JsonResponse {
         Log::info("Incoming Payout Webhook [{$gateway}]: " . $request->getContent());
 
-        // 1. Signature validation
+        // 1. Source IP Whitelist validation
+        if (! $this->validateSourceIp($request)) {
+            Log::warning("Forbidden Webhook source IP [{$request->ip()}] for gateway [{$gateway}]");
+            return response()->json(['message' => 'Forbidden webhook source IP address.'], 403);
+        }
+
+        // 2. Replay Attack Window validation
+        if (! $this->validateReplayWindow($request)) {
+            Log::warning("Expired or out-of-bounds webhook timestamp for gateway [{$gateway}]");
+            return response()->json(['message' => 'Webhook timestamp expired or out of permitted replay window.'], 400);
+        }
+
+        // 3. Signature validation
         if (! $this->validateSignature($gateway, $request)) {
             Log::warning("Unauthorized Webhook signature for [{$gateway}]");
             return response()->json(['message' => 'Invalid webhook signature.'], 401);
@@ -124,5 +136,40 @@ class PayoutWebhookController extends Controller
         }
 
         return true;
+    }
+
+    protected function validateSourceIp(Request $request): bool
+    {
+        if (app()->environment('local', 'testing')) {
+            return true;
+        }
+
+        $allowedIps = config('services.webhooks.allowed_ips', []);
+        if (empty($allowedIps)) {
+            return true;
+        }
+
+        return in_array($request->ip(), $allowedIps, true);
+    }
+
+    protected function validateReplayWindow(Request $request): bool
+    {
+        $timestamp = $request->header('X-Chapa-Signature-Timestamp')
+            ?? $request->header('X-Webhook-Timestamp')
+            ?? $request->input('timestamp')
+            ?? $request->input('created_at');
+
+        if (! $timestamp) {
+            return true; // No explicit timestamp header supplied
+        }
+
+        $unixTime = is_numeric($timestamp) ? (int) $timestamp : strtotime((string) $timestamp);
+        if (! $unixTime) {
+            return true;
+        }
+
+        $window = (int) config('services.webhooks.replay_window_seconds', 300);
+
+        return abs(now()->timestamp - $unixTime) <= $window;
     }
 }

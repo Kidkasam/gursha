@@ -10,6 +10,7 @@ use App\Modules\PayoutDisbursement\Jobs\ProcessPayoutDisbursementJob;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Modules\PayoutDisbursement\Resources\WithdrawalRequestResource;
 use App\Shared\Enums\WithdrawalStatus;
+use App\Shared\Services\AuditLogger;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class AdminPayoutApprovalController extends Controller
      * POST /api/payouts/admin/{id}/approve
      * Atomically locks status to PROCESSING and dispatches async disbursement job.
      */
-    public function approve(int $id): JsonResponse
+    public function approve(int $id, Request $request): JsonResponse
     {
         $locked = WithdrawalRequest::query()
             ->where('id', $id)
@@ -55,6 +56,20 @@ class AdminPayoutApprovalController extends Controller
         }
 
         $withdrawal = WithdrawalRequest::findOrFail($id);
+
+        // Record immutable audit log
+        AuditLogger::record(
+            action: 'PAYOUT_APPROVED',
+            targetType: WithdrawalRequest::class,
+            targetId: $withdrawal->id,
+            payload: [
+                'amount'         => (float) $withdrawal->amount,
+                'method'         => $withdrawal->method?->value ?? (string) $withdrawal->method,
+                'account_number' => $withdrawal->account_number,
+                'recipient_id'   => $withdrawal->user_id,
+            ],
+            request: $request
+        );
 
         // Dispatch background disbursement job to decouple external gateway latency from the HTTP response
         ProcessPayoutDisbursementJob::dispatch($withdrawal->id);
@@ -101,6 +116,20 @@ class AdminPayoutApprovalController extends Controller
             if (! $credited) {
                 throw new RuntimeException('Failed to refund funds to user wallet.');
             }
+
+            // Record immutable audit log of administrative rejection & refund
+            AuditLogger::record(
+                action: 'PAYOUT_REJECTED',
+                targetType: WithdrawalRequest::class,
+                targetId: $withdrawal->id,
+                payload: [
+                    'amount'           => (float) $withdrawal->amount,
+                    'reason'           => $reason,
+                    'recipient_id'     => $withdrawal->user_id,
+                    'refund_reference' => $refundReference,
+                ],
+                request: $request
+            );
 
             return response()->json([
                 'message' => 'Withdrawal request rejected and funds refunded to user wallet.',

@@ -70,4 +70,9 @@ return [
         'santimpay_token'   => env('SANTIMPAY_AIRTIME_TOKEN', env('SANTIMPAY_TOKEN')),
     ],
 
+    'webhooks' => [
+        'allowed_ips'           => env('WEBHOOK_ALLOWED_IPS') ? array_filter(array_map('trim', explode(',', env('WEBHOOK_ALLOWED_IPS')))) : [],
+        'replay_window_seconds' => (int) env('WEBHOOK_REPLAY_WINDOW_SECONDS', 300),
+    ],
+
 ];
