@@ -221,14 +221,40 @@ export default function CampaignCreateModal({ isOpen, onClose, onCreate, loading
               required
             />
 
-            <TextInput
-              label="Video Stream URL (HLS / Cloudflare Stream / MP4)"
-              placeholder="https://customer-xxx.cloudflarestream.com/xxx/manifest/video.m3u8"
-              value={videoUrl}
-              onChange={(e) => setVideoUrl(e.target.value)}
-              type="url"
-              required
-            />
+            <div>
+              <TextInput
+                label="Video Stream URL (HLS / Cloudflare Stream / MP4)"
+                placeholder="https://commondatastorage.googleapis.com/.../sample.mp4"
+                value={videoUrl}
+                onChange={(e) => setVideoUrl(e.target.value)}
+                type="url"
+                required
+              />
+              <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                <span className="text-[10px] text-slate-400 font-medium">Quick Sample Videos:</span>
+                <button
+                  type="button"
+                  onClick={() => setVideoUrl('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4')}
+                  className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                >
+                  Telebirr Ad (30s)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVideoUrl('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4')}
+                  className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                >
+                  Airlines Ad (60s)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVideoUrl('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4')}
+                  className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                >
+                  Ride Hailing (30s)
+                </button>
+              </div>
+            </div>
 
             <div>
               <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
