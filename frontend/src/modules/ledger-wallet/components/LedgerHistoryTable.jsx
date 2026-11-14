@@ -6,6 +6,10 @@ export default function LedgerHistoryTable({ transactions = [] }) {
   const [copiedId, setCopiedId] = useState(null);
   const [filterType, setFilterType] = useState('all'); // 'all' | 'credit' | 'debit' | 'refund'
 
+  const txList = Array.isArray(transactions)
+    ? transactions
+    : (Array.isArray(transactions?.data) ? transactions.data : []);
+
   const handleCopyReference = (ref, id) => {
     navigator.clipboard?.writeText(ref);
     setCopiedId(id);
@@ -14,7 +18,7 @@ export default function LedgerHistoryTable({ transactions = [] }) {
     }, 2000);
   };
 
-  const filteredTransactions = transactions.filter((tx) => {
+  const filteredTransactions = txList.filter((tx) => {
     if (filterType === 'credit') {
       return tx.type?.includes('CREDIT') || tx.amount > 0;
     }

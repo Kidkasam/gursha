@@ -3,8 +3,9 @@ import { formatETB } from '@/shared/utils';
 import { Button } from '@/shared/ui';
 
 export default function WalletBalanceCard({ balance = 0, threshold = 100, onOpenCashout }) {
-  const progress = Math.min(100, (balance / threshold) * 100);
-  const isEligible = balance >= threshold;
+  const numBalance = Number(balance) || 0;
+  const progress = Math.min(100, (numBalance / threshold) * 100);
+  const isEligible = numBalance >= threshold;
 
   return (
     <div className="relative rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-xs overflow-hidden">

@@ -14,7 +14,12 @@ export function usePayoutQueue(initialStatus = WithdrawalStatus.PENDING) {
     setError(null);
     try {
       const response = await fetchPayoutQueueApi(status);
-      setQueue(response.data || []);
+      const list = Array.isArray(response)
+        ? response
+        : (Array.isArray(response?.data)
+            ? response.data
+            : (Array.isArray(response?.data?.data) ? response.data.data : []));
+      setQueue(list);
     } catch (err) {
       const msg = err.response?.data?.message || err.message || 'Failed to fetch payout queue';
       setError(msg);
@@ -61,8 +66,9 @@ export function usePayoutQueue(initialStatus = WithdrawalStatus.PENDING) {
   };
 
   const metrics = useMemo(() => {
-    const pendingItems = queue.filter((item) => item.status === WithdrawalStatus.PENDING);
-    const completedItems = queue.filter((item) => item.status === WithdrawalStatus.COMPLETED);
+    const qList = Array.isArray(queue) ? queue : [];
+    const pendingItems = qList.filter((item) => item.status === WithdrawalStatus.PENDING);
+    const completedItems = qList.filter((item) => item.status === WithdrawalStatus.COMPLETED);
 
     const totalPendingAmount = pendingItems.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
     const totalCompletedAmount = completedItems.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
@@ -72,7 +78,7 @@ export function usePayoutQueue(initialStatus = WithdrawalStatus.PENDING) {
       pendingAmount: totalPendingAmount,
       completedCount: completedItems.length,
       completedAmount: totalCompletedAmount,
-      totalCount: queue.length,
+      totalCount: qList.length,
     };
   }, [queue]);
 

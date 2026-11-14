@@ -16,10 +16,17 @@ export function useWallet() {
     setLoading(true);
     return fetchWalletOverviewApi()
       .then((data) => {
-        setBalance(data.available_balance || 0);
-        setTransactions(data.transactions || []);
+        const rawBalance = data?.balance?.available_balance ?? data?.available_balance ?? 0;
+        const txList = Array.isArray(data?.transactions)
+          ? data.transactions
+          : (Array.isArray(data?.transactions?.data) ? data.transactions.data : []);
+
+        setBalance(Number(rawBalance) || 0);
+        setTransactions(txList);
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.error('Failed to fetch wallet overview:', err);
+      })
       .finally(() => setLoading(false));
   }, []);
 

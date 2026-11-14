@@ -27,7 +27,11 @@ export default function AdminPayoutQueueTable({
     setRejectReason('');
   };
 
-  const filteredQueue = queue.filter((item) => {
+  const qList = Array.isArray(queue)
+    ? queue
+    : (Array.isArray(queue?.data) ? queue.data : []);
+
+  const filteredQueue = qList.filter((item) => {
     if (!searchTerm) return true;
     const term = searchTerm.toLowerCase();
     return (
