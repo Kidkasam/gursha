@@ -7,6 +7,7 @@ import {
   IconLogOut,
   IconChevronDown,
   IconShield,
+  IconShieldCheck,
 } from '@/shared/ui';
 
 export default function AuthenticatedLayout({ user, onLogout, children }) {

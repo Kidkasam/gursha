@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { AuthenticatedLayout, GuestLayout } from '@/shared/layouts';
 import { LoginPage, RegisterPage, ProfileSettingsPage, AuthProvider, useAuth } from '@/modules/auth-identity';
 import { FeedPage } from '@/modules/campaign-media';
@@ -8,8 +8,44 @@ import { WalletPage } from '@/modules/ledger-wallet';
 import { AdvertiserDashboard, AdminDashboard } from '@/modules/analytics-reporting';
 import { PayoutQueuePage } from '@/modules/payout-disbursement';
 import { ToastProvider, useToast } from '@/shared/hooks';
+import { ErrorBoundary } from '@/shared/ui';
+import { NotFoundPage } from '@/shared/pages';
 
-function ProtectedRoute({ allowedRoles = [], fallback = '/feed', children }) {
+/**
+ * Route guard that redirects unauthenticated users to /login,
+ * saving current location so they can be returned after sign-in.
+ */
+function RequireAuth({ children }) {
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  return children;
+}
+
+/**
+ * Route guard for guest-only pages (/login, /register).
+ * Redirects already-authenticated users to their intended destination or /feed.
+ */
+function RequireGuest({ children }) {
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+
+  if (isAuthenticated) {
+    const destination = location.state?.from?.pathname || '/feed';
+    return <Navigate to={destination} replace />;
+  }
+
+  return children;
+}
+
+/**
+ * Role-based access control guard for advertiser / admin sections.
+ */
+function RequireRole({ allowedRoles = [], fallback = '/feed', children }) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const userRole = user?.role || 'viewer';
@@ -17,7 +53,7 @@ function ProtectedRoute({ allowedRoles = [], fallback = '/feed', children }) {
 
   React.useEffect(() => {
     if (!isAllowed) {
-      showToast('Access denied: You do not have permission to view that page.', 'error');
+      showToast('Access denied: You do not have permission to access that area.', 'error');
     }
   }, [isAllowed, showToast]);
 
@@ -29,9 +65,10 @@ function ProtectedRoute({ allowedRoles = [], fallback = '/feed', children }) {
 }
 
 function AppRoutes() {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
     logout(() => {
@@ -40,97 +77,184 @@ function AppRoutes() {
     });
   };
 
-  // Unauthenticated routes (Guest layout)
-  if (!isAuthenticated) {
-    return (
-      <GuestLayout>
-        <Routes>
-          <Route
-            path="/login"
-            element={
+  const handleLoginSuccess = (data) => {
+    const name = data?.data?.name || user?.name || 'Viewer';
+    showToast(`Welcome back, ${name}! Logged in successfully.`, 'success');
+    const destination = location.state?.from?.pathname || '/feed';
+    navigate(destination, { replace: true });
+  };
+
+  const handleRegisterSuccess = () => {
+    showToast('Phone verified! Welcome to Gursha.', 'success');
+    navigate('/feed', { replace: true });
+  };
+
+  return (
+    <Routes>
+      {/* ========================================================
+          PUBLIC / GUEST AUTHENTICATION ROUTES
+          ======================================================== */}
+      <Route
+        path="/login"
+        element={
+          <RequireGuest>
+            <GuestLayout>
               <LoginPage
-                onSuccess={(data) => {
-                  const name = data?.data?.name || user?.name || 'Viewer';
-                  showToast(`Welcome back, ${name}! Logged in successfully.`, 'success');
-                  navigate('/feed');
-                }}
+                onSuccess={handleLoginSuccess}
                 onSwitchToRegister={() => navigate('/register')}
               />
-            }
-          />
-          <Route
-            path="/register"
-            element={
+            </GuestLayout>
+          </RequireGuest>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <RequireGuest>
+            <GuestLayout>
               <RegisterPage
-                onSuccess={() => {
-                  showToast('Phone verified! Welcome to Gursha.', 'success');
-                  navigate('/feed');
-                }}
+                onSuccess={handleRegisterSuccess}
                 onSwitchToLogin={() => navigate('/login')}
               />
-            }
-          />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
-      </GuestLayout>
-    );
-  }
+            </GuestLayout>
+          </RequireGuest>
+        }
+      />
 
-  // Authenticated routes with role-based guards
-  return (
-    <AuthenticatedLayout user={user} onLogout={handleLogout}>
-      <Routes>
-        <Route path="/feed" element={<FeedPage />} />
-        <Route path="/watch/:campaignId" element={<PlaybackSessionPage />} />
-        <Route path="/session/:campaignId" element={<PlaybackSessionPage />} />
-        <Route path="/wallet" element={<WalletPage />} />
-        <Route path="/settings" element={<ProfileSettingsPage />} />
+      {/* ========================================================
+          PROTECTED VIEWER ROUTES
+          ======================================================== */}
+      <Route
+        path="/"
+        element={
+          <RequireAuth>
+            <Navigate to="/feed" replace />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/feed"
+        element={
+          <RequireAuth>
+            <AuthenticatedLayout user={user} onLogout={handleLogout}>
+              <FeedPage />
+            </AuthenticatedLayout>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/watch/:campaignId"
+        element={
+          <RequireAuth>
+            <AuthenticatedLayout user={user} onLogout={handleLogout}>
+              <PlaybackSessionPage />
+            </AuthenticatedLayout>
+          </RequireAuth>
+        }
+      />
+      {/* Backward-compatible alias for /session/:campaignId */}
+      <Route
+        path="/session/:campaignId"
+        element={
+          <RequireAuth>
+            <AuthenticatedLayout user={user} onLogout={handleLogout}>
+              <PlaybackSessionPage />
+            </AuthenticatedLayout>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/wallet"
+        element={
+          <RequireAuth>
+            <AuthenticatedLayout user={user} onLogout={handleLogout}>
+              <WalletPage />
+            </AuthenticatedLayout>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <RequireAuth>
+            <AuthenticatedLayout user={user} onLogout={handleLogout}>
+              <ProfileSettingsPage />
+            </AuthenticatedLayout>
+          </RequireAuth>
+        }
+      />
 
-        {/* Advertiser Portal (Advertisers & Admins only) */}
-        <Route
-          path="/advertiser"
-          element={
-            <ProtectedRoute allowedRoles={['advertiser', 'admin']}>
-              <AdvertiserDashboard />
-            </ProtectedRoute>
-          }
-        />
+      {/* ========================================================
+          ADVERTISER PORTAL (Advertisers & Admins)
+          ======================================================== */}
+      <Route
+        path="/advertiser"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['advertiser', 'admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <AdvertiserDashboard />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
 
-        {/* Platform Control Room & Payout Queue (Admins only) */}
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <AdminDashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/payouts"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <PayoutQueuePage />
-            </ProtectedRoute>
-          }
-        />
+      {/* ========================================================
+          ADMIN PORTAL & OPERATIONS (Platform Admins only)
+          ======================================================== */}
+      <Route
+        path="/admin"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <AdminDashboard />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/payouts"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <PayoutQueuePage />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
 
-        <Route path="/" element={<Navigate to="/feed" replace />} />
-        <Route path="/login" element={<Navigate to="/feed" replace />} />
-        <Route path="/register" element={<Navigate to="/feed" replace />} />
-        <Route path="*" element={<Navigate to="/feed" replace />} />
-      </Routes>
-    </AuthenticatedLayout>
+      {/* ========================================================
+          CATCH-ALL / 404 ROUTE
+          ======================================================== */}
+      <Route
+        path="*"
+        element={
+          <RequireAuth>
+            <AuthenticatedLayout user={user} onLogout={handleLogout}>
+              <NotFoundPage />
+            </AuthenticatedLayout>
+          </RequireAuth>
+        }
+      />
+    </Routes>
   );
 }
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <ToastProvider>
-          <AppRoutes />
-        </ToastProvider>
-      </AuthProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AuthProvider>
+          <ToastProvider>
+            <AppRoutes />
+          </ToastProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }
