@@ -19,3 +19,11 @@ export async function fetchVideoPlaybackTokenApi(campaignId) {
   const response = await apiClient.post(`/campaigns/${campaignId}/token`);
   return response.data;
 }
+
+export async function confirmCampaignDepositApi({ tx_ref, gateway = 'chapa' }) {
+  const response = await apiClient.post(`/campaigns/webhooks/deposit/${gateway}`, {
+    tx_ref,
+    status: 'success',
+  });
+  return response.data;
+}

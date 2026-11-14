@@ -5,18 +5,15 @@ import AntifraudStatsCard from '../components/AntifraudStatsCard';
 import DemographicsMap from '../components/DemographicsMap';
 import CsvExportButton from '../components/CsvExportButton';
 import { useAnalytics } from '../hooks/useAnalytics';
-import { useCampaignFeed, CampaignCreateModal } from '@/modules/campaign-media';
-import { createCampaignApi } from '@/modules/campaign-media/api/campaignApi';
+import { useCampaignFeed, CampaignCreateModal, CampaignTopUpModal } from '@/modules/campaign-media';
 import { formatETB } from '@/shared/utils';
 import { Button } from '@/shared/ui';
-import { useToast } from '@/shared/hooks';
 
 export default function AdvertiserDashboard({ initialCampaignId = null }) {
   const { campaigns, loading: campaignsLoading, refetch: refetchCampaigns } = useCampaignFeed();
   const [selectedCampaignId, setSelectedCampaignId] = useState(initialCampaignId);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [createLoading, setCreateLoading] = useState(false);
-  const { showToast } = useToast();
+  const [isTopUpModalOpen, setIsTopUpModalOpen] = useState(false);
 
   // Auto-select first available campaign if none selected
   useEffect(() => {
@@ -38,28 +35,6 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
 
   const remainingBudget = Number(activeCampaign?.remaining_budget ?? activeCampaign?.budget ?? 0);
   const rewardPerView = Number(activeCampaign?.reward_per_view ?? 2.5);
-
-  const handleCreateCampaign = async (payload) => {
-    setCreateLoading(true);
-    try {
-      const res = await createCampaignApi(payload);
-      const checkoutUrl = res?.checkout_url || res?.data?.checkout_url;
-      setIsCreateModalOpen(false);
-      refetchCampaigns();
-
-      if (checkoutUrl) {
-        showToast('Campaign drafted! Redirecting to escrow checkout...', 'info');
-        window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
-      } else {
-        showToast('Campaign launched successfully!', 'success');
-      }
-    } catch (err) {
-      console.error('Failed to create campaign:', err);
-      showToast(err?.response?.data?.message || 'Failed to create campaign.', 'error');
-    } finally {
-      setCreateLoading(false);
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -140,7 +115,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100">
+          <div className="flex items-center gap-3 text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Escrow Reserve
@@ -149,6 +124,14 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
                 {formatETB(remainingBudget)}
               </span>
             </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsTopUpModalOpen(true)}
+              className="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200"
+            >
+              + Top Up
+            </Button>
             <Button
               variant="secondary"
               size="sm"
@@ -230,9 +213,26 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
       <CampaignCreateModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onCreate={handleCreateCampaign}
-        loading={createLoading}
+        onSuccess={(createdCampaign) => {
+          refetchCampaigns();
+          if (createdCampaign?.id) {
+            setSelectedCampaignId(createdCampaign.id);
+          }
+        }}
       />
+
+      {/* Campaign Top-Up Modal */}
+      {activeCampaign && (
+        <CampaignTopUpModal
+          isOpen={isTopUpModalOpen}
+          onClose={() => setIsTopUpModalOpen(false)}
+          campaign={activeCampaign}
+          onSuccess={() => {
+            refetchCampaigns();
+            refetchMetrics(selectedCampaignId);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -20,10 +20,11 @@ class CampaignManagementController extends Controller
         $result = $action->execute($request->validated(), $request->user()->id);
 
         return response()->json([
-            'message'      => 'Campaign created in Draft status. Complete payment to activate.',
-            'data'         => new CampaignResource($result['campaign']),
-            'checkout_url' => $result['checkout_url'],
-            'deposit_id'   => $result['deposit']->id,
+            'message'           => 'Campaign created in Draft status. Complete payment to activate.',
+            'data'              => new CampaignResource($result['campaign']),
+            'checkout_url'      => $result['checkout_url'],
+            'deposit_id'        => $result['deposit']->id,
+            'deposit_reference' => $result['deposit']->reference,
         ], 201);
     }
 
@@ -35,10 +36,11 @@ class CampaignManagementController extends Controller
         $result = $action->execute((int) $request->validated('campaign_id'), $money, $advertiserId);
 
         return response()->json([
-            'message'      => 'Top-up checkout session created. Complete payment to credit budget.',
-            'data'         => new CampaignResource($result['campaign']),
-            'checkout_url' => $result['checkout_url'],
-            'deposit_id'   => $result['deposit']->id,
+            'message'           => 'Top-up checkout session created. Complete payment to credit budget.',
+            'data'              => new CampaignResource($result['campaign']),
+            'checkout_url'      => $result['checkout_url'],
+            'deposit_id'        => $result['deposit']->id,
+            'deposit_reference' => $result['deposit']->reference,
         ], 200);
     }
 }

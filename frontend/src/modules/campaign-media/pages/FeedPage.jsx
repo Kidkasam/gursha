@@ -4,7 +4,6 @@ import CampaignCard from '../components/CampaignCard';
 import CampaignFeedList from '../components/CampaignFeedList';
 import CampaignCreateModal from '../components/CampaignCreateModal';
 import { useCampaignFeed } from '../hooks/useCampaignFeed';
-import { createCampaignApi } from '../api/campaignApi';
 import { useAuth } from '@/modules/auth-identity';
 import { useToast } from '@/shared/hooks';
 import { Button } from '@/shared/ui';
@@ -17,33 +16,10 @@ export default function FeedPage() {
   const { showToast } = useToast();
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [createLoading, setCreateLoading] = useState(false);
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'high' | 'short'
   const [searchQuery, setSearchQuery] = useState('');
 
   const isAdvertiser = user?.role === 'advertiser' || user?.role === 'admin';
-
-  const handleCreateCampaign = async (payload) => {
-    setCreateLoading(true);
-    try {
-      const res = await createCampaignApi(payload);
-      const checkoutUrl = res?.checkout_url || res?.data?.checkout_url;
-      setIsCreateModalOpen(false);
-      refetch();
-
-      if (checkoutUrl) {
-        showToast('Campaign drafted! Redirecting to escrow checkout...', 'info');
-        window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
-      } else {
-        showToast('Campaign launched successfully!', 'success');
-      }
-    } catch (err) {
-      console.error('Failed to create campaign:', err);
-      showToast(err?.response?.data?.message || 'Failed to create campaign.', 'error');
-    } finally {
-      setCreateLoading(false);
-    }
-  };
 
   const handleWatchCampaign = (campaign) => {
     navigate(`/watch/${campaign.id}`);
@@ -186,8 +162,9 @@ export default function FeedPage() {
       <CampaignCreateModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onCreate={handleCreateCampaign}
-        loading={createLoading}
+        onSuccess={() => {
+          refetch();
+        }}
       />
     </div>
   );
