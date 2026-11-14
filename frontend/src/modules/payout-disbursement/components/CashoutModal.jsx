@@ -12,6 +12,7 @@ import {
 } from '@/shared/ui';
 import { formatETB } from '@/shared/utils';
 import { PayoutMethod, MIN_CASHOUT_ETB } from '../types';
+import { triggerWalletRefresh } from '@/modules/ledger-wallet';
 
 export default function CashoutModal({
   isOpen,
@@ -76,6 +77,7 @@ export default function CashoutModal({
         account_number: account.trim(),
         amount: Number(amount),
       });
+      triggerWalletRefresh();
       onClose();
     } catch (err) {
       setErrors((prev) => ({

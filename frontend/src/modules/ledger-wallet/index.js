@@ -5,7 +5,7 @@ export { default as LiveBalanceBadge } from './components/LiveBalanceBadge';
 
 export { default as WalletPage } from './pages/WalletPage';
 
-export { useWallet } from './hooks/useWallet';
+export { useWallet, triggerWalletRefresh } from './hooks/useWallet';
 
 export * from './api/walletApi';
 export * from './types';

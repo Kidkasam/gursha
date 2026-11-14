@@ -4,6 +4,7 @@ import {
   sendTelemetryApi,
   submitQuizAndVerifyApi,
 } from '../api/verificationApi';
+import { triggerWalletRefresh } from '@/modules/ledger-wallet';
 
 export function useVerificationSession() {
   const [session, setSession] = useState(null);
@@ -54,6 +55,9 @@ export function useVerificationSession() {
       const isRewarded = res?.rewarded ?? res?.data?.rewarded ?? false;
       setVerified(isRewarded);
       setRewardData(res?.data || res);
+      if (isRewarded) {
+        triggerWalletRefresh();
+      }
       return res;
     } catch (err) {
       const msg = err?.response?.data?.message || 'Verification failed.';

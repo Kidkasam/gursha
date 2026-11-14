@@ -1,6 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { fetchWalletOverviewApi } from '../api/walletApi';
 
+export function triggerWalletRefresh() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('gursha:wallet_updated'));
+  }
+}
+
 export function useWallet() {
   const [balance, setBalance] = useState(0);
   const [transactions, setTransactions] = useState([]);
@@ -19,6 +25,18 @@ export function useWallet() {
 
   useEffect(() => {
     refetch();
+  }, [refetch]);
+
+  // Reactive listener for balance updates from quiz completions or withdrawals
+  useEffect(() => {
+    const handleUpdate = () => {
+      refetch();
+    };
+
+    window.addEventListener('gursha:wallet_updated', handleUpdate);
+    return () => {
+      window.removeEventListener('gursha:wallet_updated', handleUpdate);
+    };
   }, [refetch]);
 
   return { balance, transactions, loading, refetch };

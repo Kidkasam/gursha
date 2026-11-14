@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import BrandRecallBarChart from '../components/BrandRecallBarChart';
 import SurveySentimentPie from '../components/SurveySentimentPie';
 import AntifraudStatsCard from '../components/AntifraudStatsCard';
+import DemographicsMap from '../components/DemographicsMap';
 import CsvExportButton from '../components/CsvExportButton';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { useCampaignFeed, CampaignCreateModal } from '@/modules/campaign-media';
@@ -211,7 +212,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
       </div>
 
       {/* Visual Analytics Deep Dive Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <BrandRecallBarChart
           recallRate={recallRate}
           passedCount={quizPassedCount}
@@ -222,6 +223,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
           blockedSkips={blockedSkips}
           attentionScore={attentionScore}
         />
+        <DemographicsMap demographics={metrics?.demographics} />
       </div>
 
       {/* Campaign Create Modal */}

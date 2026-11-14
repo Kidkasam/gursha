@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import AntifraudStatsCard from '../components/AntifraudStatsCard';
 import BrandRecallBarChart from '../components/BrandRecallBarChart';
+import DemographicsMap from '../components/DemographicsMap';
 import { Button, IconShieldCheck } from '@/shared/ui';
 import { useAdminOverview } from '../hooks/useAnalytics';
 import { formatETB } from '@/shared/utils';
@@ -116,7 +117,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Deep Telemetry and Gateway Operations */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <BrandRecallBarChart
           recallRate={comprehension}
           passedCount={completedViews}
@@ -127,6 +128,8 @@ export default function AdminDashboard() {
           blockedSkips={blockedSkips}
           attentionScore={attentionScore}
         />
+
+        <DemographicsMap demographics={telemetry?.demographics} />
 
         {/* Disbursement Operations Card */}
         <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-col justify-between">
