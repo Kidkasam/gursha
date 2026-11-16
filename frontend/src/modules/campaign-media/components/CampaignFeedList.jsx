@@ -12,11 +12,11 @@ export default function CampaignFeedList({
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 animate-pulse">
         {[1, 2, 3, 4, 5, 6].map((i) => (
-          <div key={i} className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-3">
-            <div className="aspect-video bg-slate-200/80 rounded-xl" />
-            <div className="h-4 bg-slate-200/80 rounded-md w-3/4" />
-            <div className="h-3 bg-slate-100 rounded-md w-1/2" />
-            <div className="h-9 bg-slate-200/80 rounded-xl mt-4" />
+          <div key={i} className="rounded-3xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">
+            <div className="aspect-video bg-slate-800/80 rounded-2xl" />
+            <div className="h-4 bg-slate-800 rounded-md w-3/4" />
+            <div className="h-3 bg-slate-800/60 rounded-md w-1/2" />
+            <div className="h-10 bg-slate-800 rounded-xl mt-4" />
           </div>
         ))}
       </div>
@@ -25,16 +25,16 @@ export default function CampaignFeedList({
 
   if (!campaigns || campaigns.length === 0) {
     return (
-      <div className="max-w-md mx-auto text-center py-16 px-4 space-y-3">
-        <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl mx-auto">
+      <div className="max-w-md mx-auto text-center py-16 px-4 space-y-3 bg-slate-900/60 border border-slate-800 rounded-3xl">
+        <div className="w-12 h-12 rounded-2xl bg-slate-800 text-slate-400 flex items-center justify-center text-xl mx-auto">
           📺
         </div>
-        <h3 className="text-base font-bold text-slate-900">No campaigns found</h3>
-        <p className="text-xs text-slate-500">
+        <h3 className="text-base font-bold text-white">No campaigns found</h3>
+        <p className="text-xs text-slate-400">
           There are currently no active ad campaigns matching your filters. Check back shortly for new verified promotions.
         </p>
         {onResetFilter && (
-          <Button variant="secondary" size="sm" onClick={onResetFilter}>
+          <Button variant="secondary" size="sm" onClick={onResetFilter} className="bg-slate-800 border-slate-700 text-slate-200">
             Reset Filters
           </Button>
         )}

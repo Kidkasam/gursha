@@ -162,15 +162,15 @@ export default function PlaybackSessionPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-5 animate-fade-in">
       {/* Header bar */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-200/80">
+      <div className="flex items-center justify-between pb-3 border-b border-slate-800">
         <div>
           <button
             onClick={() => navigate('/feed')}
-            className="text-xs text-slate-500 hover:text-slate-900 flex items-center gap-1 mb-1 transition font-medium"
+            className="text-xs text-slate-400 hover:text-white flex items-center gap-1 mb-1 transition font-medium"
           >
             &larr; Back to Feed
           </button>
-          <h1 className="text-lg font-black text-slate-950 tracking-tight">
+          <h1 className="text-lg font-black text-white tracking-tight">
             {session?.campaign_title || 'Attention Verification Stream'}
           </h1>
         </div>
@@ -179,7 +179,7 @@ export default function PlaybackSessionPage() {
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
             Reward
           </span>
-          <span className="text-base font-black text-emerald-600">
+          <span className="text-base font-black text-amber-300 font-mono">
             +{formatETB(session?.reward_per_view || 2.5)}
           </span>
         </div>
@@ -188,7 +188,7 @@ export default function PlaybackSessionPage() {
       {/* Main Video Stream Area (before verification) */}
       {!verified && !verificationFailed && (
         <div className="space-y-4">
-          <div className="rounded-3xl overflow-hidden border border-slate-200/90 bg-slate-950 shadow-xs">
+          <div className="rounded-3xl overflow-hidden border border-slate-800 bg-slate-950 shadow-xl">
             <AntiScrubPlayer
               videoUrl={session?.video_url}
               duration={session?.duration_seconds || 30}
@@ -198,10 +198,10 @@ export default function PlaybackSessionPage() {
             />
           </div>
 
-          <div className="p-3.5 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex items-start gap-3 text-xs text-slate-600">
+          <div className="p-4 bg-slate-900/90 rounded-2xl border border-slate-800 shadow-xs flex items-start gap-3 text-xs text-slate-300">
             <span className="text-base">ℹ️</span>
             <div>
-              <strong className="text-slate-900">Guidelines:</strong> Watch without switching browser tabs or fast-forwarding. Once complete, a quick 15-second recall check will confirm your attention and credit your wallet.
+              <strong className="text-white">Guidelines:</strong> Watch without switching browser tabs or fast-forwarding. Once complete, a quick 15-second recall check will confirm your attention and credit your wallet.
             </div>
           </div>
         </div>
@@ -209,7 +209,7 @@ export default function PlaybackSessionPage() {
 
       {/* Verification Failed View */}
       {verificationFailed && (
-        <div className="max-w-md mx-auto p-8 bg-white border border-slate-200/90 rounded-3xl text-center space-y-4 shadow-xs animate-fade-in">
+        <div className="max-w-md mx-auto p-8 bg-slate-900 border border-slate-800 rounded-3xl text-center space-y-4 shadow-xl animate-fade-in">
           <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center text-xl font-bold mx-auto border border-red-100">
             ✕
           </div>

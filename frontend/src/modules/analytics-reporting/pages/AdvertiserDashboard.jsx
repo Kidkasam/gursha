@@ -39,20 +39,20 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
   return (
     <div className="space-y-6">
       {/* Header and Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-800">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Advertiser Suite
             </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-950 text-emerald-400 border border-emerald-500/30">
               Verified Attention CPV
             </span>
           </div>
-          <h1 className="text-2xl font-black text-slate-950 tracking-tight">
+          <h1 className="text-2xl font-black text-white tracking-tight">
             Campaign Performance Portal
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             Real-time attention analytics, 15-second comprehension recall, and opt-in consumer intent.
           </p>
         </div>
@@ -61,11 +61,11 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
           {/* Campaign Selector Dropdown */}
           {campaigns && campaigns.length > 0 && (
             <div className="flex items-center gap-1.5">
-              <span className="text-xs text-slate-500 font-medium hidden sm:inline">Campaign:</span>
+              <span className="text-xs text-slate-400 font-medium hidden sm:inline">Campaign:</span>
               <select
                 value={selectedCampaignId || ''}
                 onChange={(e) => setSelectedCampaignId(Number(e.target.value))}
-                className="text-xs font-semibold bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-3 py-2 text-slate-800 shadow-xs focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none transition max-w-[220px] truncate"
+                className="text-xs font-semibold bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl px-3 py-2 text-white shadow-xs focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus:outline-none transition max-w-[220px] truncate"
               >
                 {campaigns.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -87,7 +87,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
             variant="primary"
             size="sm"
             onClick={() => setIsCreateModalOpen(true)}
-            className="font-bold"
+            className="font-bold bg-emerald-600 hover:bg-emerald-500"
           >
             + New Campaign
           </Button>
@@ -96,31 +96,31 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
 
       {/* Campaign Summary Micro-Header Card */}
       {activeCampaign && (
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
+        <div className="bg-slate-900 rounded-3xl border border-slate-800 p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-slate-950 border border-slate-800 text-white flex items-center justify-center font-bold text-base shadow-inner">
               📺
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900 leading-tight">
+              <h2 className="text-sm sm:text-base font-black text-white leading-tight">
                 {activeCampaign.title}
               </h2>
-              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
-                <span>Duration: <strong className="text-slate-700">{activeCampaign.duration_seconds || 30}s</strong></span>
+              <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-400">
+                <span>Duration: <strong className="text-slate-300">{activeCampaign.duration_seconds || 30}s</strong></span>
                 <span>&bull;</span>
-                <span>Reward/View: <strong className="text-emerald-700">{formatETB(rewardPerView)}</strong></span>
+                <span>Reward/View: <strong className="text-amber-400 font-mono font-bold">{formatETB(rewardPerView)}</strong></span>
                 <span>&bull;</span>
-                <span className="capitalize text-emerald-600 font-semibold">{activeCampaign.status || 'Active'}</span>
+                <span className="capitalize text-emerald-400 font-semibold">{activeCampaign.status || 'Active'}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100">
+          <div className="flex items-center gap-3 text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-800">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Escrow Reserve
               </span>
-              <span className="text-sm font-black text-slate-900 font-mono">
+              <span className="text-base font-black text-emerald-400 font-mono">
                 {formatETB(remainingBudget)}
               </span>
             </div>
@@ -128,7 +128,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
               variant="secondary"
               size="sm"
               onClick={() => setIsTopUpModalOpen(true)}
-              className="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200"
+              className="text-xs font-bold text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30"
             >
               + Top Up
             </Button>
@@ -137,7 +137,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
               size="sm"
               onClick={() => refetchMetrics(selectedCampaignId)}
               disabled={metricsLoading}
-              className="text-xs"
+              className="text-xs bg-slate-800 border-slate-700 text-slate-200"
             >
               ↻
             </Button>
@@ -146,48 +146,48 @@ export default function AdvertiserDashboard({ initialCampaignId = null }) {
       )}
 
       {/* Primary KPI Metrics Bar */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-1">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="p-4 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Total Stream Sessions
           </span>
           <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-slate-950">{totalViews}</span>
+            <span className="text-2xl font-black text-white">{totalViews}</span>
             <span className="text-[11px] text-slate-500 font-medium">initiated</span>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-1">
+        <div className="p-4 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Completed 100% Views
           </span>
           <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-emerald-600">{completedViews}</span>
-            <span className="text-[11px] text-emerald-700 font-semibold">
+            <span className="text-2xl font-black text-emerald-400">{completedViews}</span>
+            <span className="text-[11px] text-emerald-300 font-semibold">
               {totalViews > 0 ? `${Math.round((completedViews / totalViews) * 100)}% comp` : '0%'}
             </span>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-1">
+        <div className="p-4 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Comprehension Passes
           </span>
           <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-slate-950">{quizPassedCount}</span>
-            <span className="text-[11px] text-slate-500 font-mono">
+            <span className="text-2xl font-black text-white">{quizPassedCount}</span>
+            <span className="text-[11px] text-slate-400 font-mono">
               {recallRate}% recall
             </span>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-1">
+        <div className="p-4 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Verified Attention CPV
           </span>
           <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-slate-950">{formatETB(rewardPerView)}</span>
-            <span className="text-[10px] font-bold uppercase text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+            <span className="text-2xl font-black text-amber-300 font-mono">{formatETB(rewardPerView)}</span>
+            <span className="text-[10px] font-bold uppercase text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-500/30">
               Guaranteed
             </span>
           </div>

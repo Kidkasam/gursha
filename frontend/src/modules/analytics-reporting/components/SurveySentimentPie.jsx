@@ -16,18 +16,18 @@ export default function SurveySentimentPie({ sentiment = {} }) {
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-col justify-between">
+    <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl flex flex-col justify-between">
       <div className="space-y-1">
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Market Research
           </span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
             Direct Feedback
           </span>
         </div>
-        <h4 className="text-sm font-bold text-slate-900">Audience Sentiment & Intent</h4>
-        <p className="text-[11px] text-slate-500">
+        <h4 className="text-sm font-bold text-white">Audience Sentiment & Intent</h4>
+        <p className="text-[11px] text-slate-400">
           Post-stream survey answers from viewers who completed attention verification.
         </p>
       </div>
@@ -36,8 +36,8 @@ export default function SurveySentimentPie({ sentiment = {} }) {
         {entries.length === 0 ? (
           <div className="py-8 text-center text-xs text-slate-400 space-y-1">
             <span className="text-xl block">💬</span>
-            <p className="font-semibold text-slate-700">No survey feedback yet</p>
-            <p className="text-[11px] text-slate-400">
+            <p className="font-semibold text-slate-300">No survey feedback yet</p>
+            <p className="text-[11px] text-slate-500">
               Responses will appear here as viewers complete post-ad surveys.
             </p>
           </div>
@@ -51,13 +51,13 @@ export default function SurveySentimentPie({ sentiment = {} }) {
               return (
                 <div key={label} className="space-y-1">
                   <div className="flex justify-between items-center text-xs">
-                    <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-200 flex items-center gap-1.5">
                       <span className={`w-2 h-2 rounded-full ${colors.bar}`} />
                       {label}
                     </span>
-                    <span className="font-mono text-xs font-bold text-slate-900">{pct}%</span>
+                    <span className="font-mono text-xs font-bold text-white">{pct}%</span>
                   </div>
-                  <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                  <div className="w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-800">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${colors.bar}`}
                       style={{ width: `${Math.min(100, pct)}%` }}
@@ -70,9 +70,9 @@ export default function SurveySentimentPie({ sentiment = {} }) {
         )}
       </div>
 
-      <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
-        <span className="text-slate-500">Total Survey Sample</span>
-        <span className="font-bold text-slate-900 font-mono">
+      <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-[11px]">
+        <span className="text-slate-400">Total Survey Sample</span>
+        <span className="font-bold text-white font-mono">
           {total > 0 ? `${total} verified viewers` : '0 recorded'}
         </span>
       </div>
