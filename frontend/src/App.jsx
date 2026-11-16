@@ -9,7 +9,7 @@ import { AdvertiserDashboard, AdminDashboard } from '@/modules/analytics-reporti
 import { PayoutQueuePage } from '@/modules/payout-disbursement';
 import { ToastProvider, useToast } from '@/shared/hooks';
 import { ErrorBoundary } from '@/shared/ui';
-import { NotFoundPage } from '@/shared/pages';
+import { NotFoundPage, LandingPage } from '@/shared/pages';
 
 /**
  * Route guard that redirects unauthenticated users to /login,
@@ -122,16 +122,9 @@ function AppRoutes() {
       />
 
       {/* ========================================================
-          PROTECTED VIEWER ROUTES
+          PUBLIC ROOT / HOMEPAGE ROUTE
           ======================================================== */}
-      <Route
-        path="/"
-        element={
-          <RequireAuth>
-            <Navigate to="/feed" replace />
-          </RequireAuth>
-        }
-      />
+      <Route path="/" element={<LandingPage />} />
       <Route
         path="/feed"
         element={
