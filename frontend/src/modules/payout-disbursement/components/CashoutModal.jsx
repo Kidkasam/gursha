@@ -104,8 +104,8 @@ export default function CashoutModal({
       subtitle: 'Instant mobile wallet',
       badge: 'Instant',
       icon: IconSmartphone,
-      activeColor: 'border-amber-500 bg-amber-50/60 text-amber-900',
-      iconColor: 'text-amber-600',
+      activeColor: 'border-amber-500 bg-amber-950/60 text-amber-200',
+      iconColor: 'text-amber-400',
     },
     {
       id: PayoutMethod.CBE_BIRR,
@@ -113,8 +113,8 @@ export default function CashoutModal({
       subtitle: 'Commercial Bank of Ethiopia',
       badge: 'Reliable',
       icon: IconBuilding,
-      activeColor: 'border-purple-500 bg-purple-50/60 text-purple-900',
-      iconColor: 'text-purple-600',
+      activeColor: 'border-purple-500 bg-purple-950/60 text-purple-200',
+      iconColor: 'text-purple-400',
     },
     {
       id: PayoutMethod.AIRTIME,
@@ -122,8 +122,8 @@ export default function CashoutModal({
       subtitle: 'Direct phone top-up',
       badge: 'Zero Fee',
       icon: IconZap,
-      activeColor: 'border-emerald-500 bg-emerald-50/60 text-emerald-900',
-      iconColor: 'text-emerald-600',
+      activeColor: 'border-emerald-500 bg-emerald-950/60 text-emerald-200',
+      iconColor: 'text-emerald-400',
     },
   ];
 
@@ -132,31 +132,31 @@ export default function CashoutModal({
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         {/* Balance Status Banner */}
         <div
-          className={`p-4 rounded-xl border flex items-center justify-between transition-all ${
+          className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${
             canCashout
-              ? 'bg-emerald-50/70 border-emerald-200/80 text-emerald-950'
-              : 'bg-amber-50/70 border-amber-200/80 text-amber-950'
+              ? 'bg-emerald-950/40 border-emerald-800/80 text-emerald-200'
+              : 'bg-amber-950/40 border-amber-800/80 text-amber-200'
           }`}
         >
           <div className="flex items-center gap-3">
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                canCashout ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                canCashout ? 'bg-emerald-900/60 text-emerald-400 border border-emerald-700/60' : 'bg-amber-900/60 text-amber-400 border border-amber-700/60'
               }`}
             >
               <IconWallet className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Available Balance</p>
-              <p className="text-xl font-bold tracking-tight text-slate-900">{formatETB(availableBalance)}</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Available Balance</p>
+              <p className="text-xl font-bold font-mono tracking-tight text-white">{formatETB(availableBalance)}</p>
             </div>
           </div>
           {!canCashout ? (
-            <span className="text-xs font-semibold text-amber-800 bg-amber-100/80 px-2.5 py-1 rounded-full border border-amber-200">
+            <span className="text-xs font-semibold text-amber-300 bg-amber-950/80 px-2.5 py-1 rounded-full border border-amber-800">
               Min {MIN_CASHOUT_ETB} ETB required
             </span>
           ) : (
-            <span className="text-xs font-semibold text-emerald-800 bg-emerald-100/80 px-2.5 py-1 rounded-full border border-emerald-200">
+            <span className="text-xs font-semibold text-emerald-300 bg-emerald-950/80 px-2.5 py-1 rounded-full border border-emerald-800">
               Eligible for cashout
             </span>
           )}
@@ -164,7 +164,7 @@ export default function CashoutModal({
 
         {/* Gateway Selector Cards */}
         <div className="flex flex-col gap-2">
-          <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+          <label className="text-xs font-semibold uppercase tracking-wider text-slate-300">
             Select Disbursement Gateway
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -182,30 +182,30 @@ export default function CashoutModal({
                   className={`p-3 rounded-xl border text-left transition-all relative ${
                     isSelected
                       ? `${opt.activeColor} ring-2 ring-emerald-500 shadow-sm font-semibold`
-                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                      : 'border-slate-800 bg-slate-950/60 hover:bg-slate-850 text-slate-300'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-1.5">
                       <IconComp className={`w-4 h-4 ${opt.iconColor}`} />
-                      <span className="text-sm font-bold">{opt.name}</span>
+                      <span className="text-sm font-bold text-white">{opt.name}</span>
                     </div>
                     {isSelected ? (
                       <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center">
                         <IconCheck className="w-2.5 h-2.5" />
                       </span>
                     ) : (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
                         {opt.badge}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500 line-clamp-1">{opt.subtitle}</p>
+                  <p className="text-xs text-slate-400 line-clamp-1">{opt.subtitle}</p>
                 </button>
               );
             })}
           </div>
-          {errors.method && <p className="text-xs text-red-500">{errors.method}</p>}
+          {errors.method && <p className="text-xs text-red-400">{errors.method}</p>}
         </div>
 
         {/* Account / Phone Number */}
@@ -221,7 +221,7 @@ export default function CashoutModal({
             error={errors.account}
             disabled={loading}
           />
-          <p className="text-[11px] text-slate-400 mt-1">
+          <p className="text-[11px] text-slate-500 mt-1">
             {method === PayoutMethod.TELEBIRR
               ? 'Funds will be transferred directly to your Telebirr registered phone.'
               : method === PayoutMethod.AIRTIME
@@ -255,7 +255,7 @@ export default function CashoutModal({
                   key={val}
                   onClick={() => handleQuickAmount(val)}
                   disabled={availableBalance < val}
-                  className="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 transition"
+                  className="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-800 bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 transition"
                 >
                   {val} ETB
                 </button>
@@ -263,7 +263,7 @@ export default function CashoutModal({
               <button
                 type="button"
                 onClick={() => handleQuickAmount('max')}
-                className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 transition"
+                className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-emerald-800 bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 transition"
               >
                 Max ({Math.floor(availableBalance)} ETB)
               </button>
@@ -272,14 +272,14 @@ export default function CashoutModal({
         </div>
 
         {errors.form && (
-          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-            <IconAlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+          <div className="p-3 rounded-xl bg-red-950/60 border border-red-800 text-red-400 text-xs flex items-center gap-2">
+            <IconAlertCircle className="w-4 h-4 text-red-400 shrink-0" />
             <span>{errors.form}</span>
           </div>
         )}
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+        <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
           <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
             Cancel
           </Button>

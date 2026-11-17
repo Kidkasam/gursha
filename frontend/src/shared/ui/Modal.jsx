@@ -35,23 +35,23 @@ export default function Modal({
         aria-hidden="true"
       />
 
-      <div className={`relative w-full ${maxWidth} rounded-3xl bg-white text-slate-900 shadow-2xl overflow-hidden border border-slate-200/90 animate-scale-in z-10 my-auto`}>
+      <div className={`relative w-full ${maxWidth} rounded-3xl bg-slate-900 text-slate-100 shadow-2xl overflow-hidden border border-slate-800 animate-scale-in z-10 my-auto`}>
         {title && (
-          <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 bg-slate-50/50">
-            <h3 className="text-base font-bold text-slate-950 tracking-tight">{title}</h3>
+          <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4 bg-slate-950/70">
+            <h3 className="text-base font-bold text-white tracking-tight">{title}</h3>
             {showCloseButton && onClose && (
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors focus:outline-none"
               >
                 ✕
               </button>
             )}
           </div>
         )}
-        <div className="px-6 py-5 text-slate-800">{children}</div>
-        {footer && <div className="border-t border-slate-100 bg-slate-50/50 px-6 py-3.5">{footer}</div>}
+        <div className="px-6 py-5 text-slate-200">{children}</div>
+        {footer && <div className="border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">{footer}</div>}
       </div>
     </div>
   );

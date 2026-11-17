@@ -124,28 +124,28 @@ export default function CampaignTopUpModal({
       {phase === 'amount' && (
         <form onSubmit={handleProceedToFund} className="space-y-4">
           {error && (
-            <div className="p-3 bg-red-50 text-red-600 rounded-xl text-xs font-semibold border border-red-200 flex items-center gap-2">
-              <IconAlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <div className="p-3 bg-red-950/60 text-red-400 rounded-xl text-xs font-semibold border border-red-800 flex items-center gap-2">
+              <IconAlertCircle className="w-4 h-4 text-red-400 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
-          <div className="bg-slate-50 rounded-2xl border border-slate-200/90 p-3.5 space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="bg-slate-950/80 rounded-2xl border border-slate-800 p-3.5 space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Active Campaign
             </span>
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900 truncate max-w-[220px]">
+              <h4 className="text-sm font-bold text-white truncate max-w-[220px]">
                 {campaign?.title}
               </h4>
-              <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+              <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/80">
                 Reserves: {formatETB(campaign?.remaining_budget ?? 0)}
               </span>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+            <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
               Select Top-Up Amount (ETB)
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -158,8 +158,8 @@ export default function CampaignTopUpModal({
                     onClick={() => handlePresetClick(val)}
                     className={`py-2 px-3 text-xs font-bold rounded-xl border transition text-center ${
                       isSelected
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-xs'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                        ? 'border-emerald-500 bg-emerald-950/80 text-emerald-300 shadow-xs'
+                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
                     }`}
                   >
                     {val} ETB
@@ -183,14 +183,14 @@ export default function CampaignTopUpModal({
           />
 
           {/* Reach Projection */}
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between text-xs">
-            <span className="text-slate-500 font-medium">Additional Verified Views:</span>
-            <span className="font-mono font-black text-emerald-700">
+          <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
+            <span className="text-slate-400 font-medium">Additional Verified Views:</span>
+            <span className="font-mono font-black text-emerald-400">
               +{estimatedViews} verified views
             </span>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
             <Button type="button" variant="secondary" size="md" onClick={handleClose}>
               Cancel
             </Button>
@@ -212,24 +212,24 @@ export default function CampaignTopUpModal({
       {phase === 'funding' && depositData && (
         <div className="space-y-4 py-1">
           <div className="text-center space-y-1">
-            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl mx-auto border border-amber-200 shadow-xs">
-              <IconWallet className="w-6 h-6 text-amber-600" />
+            <div className="w-12 h-12 rounded-2xl bg-amber-950/80 text-amber-400 flex items-center justify-center text-xl mx-auto border border-amber-800 shadow-xs">
+              <IconWallet className="w-6 h-6 text-amber-400" />
             </div>
-            <h3 className="text-base font-black text-slate-900">
+            <h3 className="text-base font-black text-white">
               Confirm Escrow Funding
             </h3>
-            <p className="text-xs text-slate-500">
-              Top up <strong className="text-slate-900">{formatETB(activeAmount)}</strong> to extend reach by{' '}
-              <strong className="text-emerald-700">~{estimatedViews} views</strong>.
+            <p className="text-xs text-slate-400">
+              Top up <strong className="text-white">{formatETB(activeAmount)}</strong> to extend reach by{' '}
+              <strong className="text-emerald-400">~{estimatedViews} views</strong>.
             </p>
           </div>
 
-          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500">
-            <span className="font-semibold text-amber-700">Telebirr</span>
+          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+            <span className="font-semibold text-amber-400">Telebirr</span>
             <span>&bull;</span>
-            <span className="font-semibold text-purple-700">CBE Birr</span>
+            <span className="font-semibold text-purple-400">CBE Birr</span>
             <span>&bull;</span>
-            <span className="text-slate-400">Chapa Engine</span>
+            <span className="text-slate-500">Chapa Engine</span>
           </div>
 
           <div className="space-y-2 pt-2">
@@ -252,7 +252,7 @@ export default function CampaignTopUpModal({
               variant="secondary"
               size="sm"
               onClick={() => setPhase('amount')}
-              className="w-full text-xs text-slate-600 hover:text-slate-900"
+              className="w-full text-xs text-slate-400 hover:text-white"
             >
               &larr; Change Amount
             </Button>
@@ -268,15 +268,15 @@ export default function CampaignTopUpModal({
           </div>
 
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">
-              <IconSparkles className="w-3.5 h-3.5 text-emerald-600" /> Escrow Credited
+            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-950/80 text-emerald-400 border border-emerald-800">
+              <IconSparkles className="w-3.5 h-3.5 text-emerald-400" /> Escrow Credited
             </div>
-            <h3 className="text-lg font-black text-slate-900">
+            <h3 className="text-lg font-black text-white">
               Budget Successfully Credited!
             </h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            <p className="text-xs text-slate-400 max-w-sm mx-auto">
               Your campaign escrow pool has been boosted with an additional{' '}
-              <strong className="text-slate-900">{formatETB(activeAmount)}</strong>.
+              <strong className="text-white">{formatETB(activeAmount)}</strong>.
             </p>
           </div>
 

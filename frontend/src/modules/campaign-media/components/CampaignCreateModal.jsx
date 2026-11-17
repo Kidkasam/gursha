@@ -273,21 +273,21 @@ export default function CampaignCreateModal({
       {modalPhase === 'form' && (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           {formError && (
-            <div className="p-3 bg-red-50 text-red-600 rounded-xl text-xs font-semibold border border-red-200 flex items-center gap-2 animate-fade-in">
-              <IconAlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <div className="p-3 bg-red-950/60 text-red-400 rounded-xl text-xs font-semibold border border-red-800 flex items-center gap-2 animate-fade-in">
+              <IconAlertCircle className="w-4 h-4 text-red-400 shrink-0" />
               <span>{formError}</span>
             </div>
           )}
 
           {/* Section Navigation Tabs */}
-          <div className="flex border-b border-slate-200 gap-1">
+          <div className="flex border-b border-slate-800 gap-1">
             <button
               type="button"
               onClick={() => setActiveTab('general')}
               className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
                 activeTab === 'general'
-                  ? 'border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-emerald-500 text-emerald-400'
+                  : 'border-transparent text-slate-400 hover:text-white'
               }`}
             >
               <IconPlay className="w-3.5 h-3.5 text-current" />
@@ -298,8 +298,8 @@ export default function CampaignCreateModal({
               onClick={() => setActiveTab('targeting')}
               className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
                 activeTab === 'targeting'
-                  ? 'border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-emerald-500 text-emerald-400'
+                  : 'border-transparent text-slate-400 hover:text-white'
               }`}
             >
               <IconFilter className="w-3.5 h-3.5 text-current" />
@@ -310,8 +310,8 @@ export default function CampaignCreateModal({
               onClick={() => setActiveTab('quiz')}
               className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
                 activeTab === 'quiz'
-                  ? 'border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-emerald-500 text-emerald-400'
+                  : 'border-transparent text-slate-400 hover:text-white'
               }`}
             >
               <IconShieldCheck className="w-3.5 h-3.5 text-current" />
@@ -348,7 +348,7 @@ export default function CampaignCreateModal({
                         'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'
                       )
                     }
-                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                   >
                     Telebirr Ad (30s)
                   </button>
@@ -359,7 +359,7 @@ export default function CampaignCreateModal({
                         'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
                       )
                     }
-                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                   >
                     Airlines Ad (60s)
                   </button>
@@ -370,7 +370,7 @@ export default function CampaignCreateModal({
                         'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4'
                       )
                     }
-                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                   >
                     Ride Hailing (30s)
                   </button>
@@ -378,7 +378,7 @@ export default function CampaignCreateModal({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
                   Target Video Duration
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -389,8 +389,8 @@ export default function CampaignCreateModal({
                       onClick={() => setDurationSeconds(dur)}
                       className={`py-2 px-3 text-xs font-bold rounded-xl border text-center transition ${
                         durationSeconds === dur
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          ? 'border-emerald-500 bg-emerald-950/80 text-emerald-300 shadow-xs'
+                          : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
                       }`}
                     >
                       {dur} Seconds
@@ -423,9 +423,9 @@ export default function CampaignCreateModal({
               </div>
 
               {/* Estimated Reach Micro-Card */}
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between text-xs">
-                <span className="text-slate-500 font-medium">Estimated Reach:</span>
-                <span className="font-mono font-black text-slate-900">
+              <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
+                <span className="text-slate-400 font-medium">Estimated Reach:</span>
+                <span className="font-mono font-black text-emerald-400">
                   ~{estimatedViews} verified views
                 </span>
               </div>
@@ -436,7 +436,7 @@ export default function CampaignCreateModal({
           {activeTab === 'targeting' && (
             <div className="space-y-4 animate-fade-in">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
                   Target Ethiopian Cities
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -449,8 +449,8 @@ export default function CampaignCreateModal({
                         onClick={() => toggleCity(city)}
                         className={`py-1.5 px-2.5 rounded-lg text-xs font-medium border text-left transition truncate ${
                           isSelected
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                            ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-850 hover:text-white'
                         }`}
                       >
                         {isSelected ? '✓ ' : ''}
@@ -459,13 +459,13 @@ export default function CampaignCreateModal({
                     );
                   })}
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1">
+                <p className="text-[10px] text-slate-500 mt-1">
                   Leave all unselected to target all nationwide viewers.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
                   Target Gender
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -480,8 +480,8 @@ export default function CampaignCreateModal({
                       onClick={() => setTargetGender(g.id)}
                       className={`py-2 px-3 text-xs font-bold rounded-xl border text-center transition ${
                         targetGender === g.id
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          ? 'border-emerald-500 bg-emerald-950/80 text-emerald-300 shadow-xs'
+                          : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
                       }`}
                     >
                       {g.label}
@@ -514,20 +514,19 @@ export default function CampaignCreateModal({
           {/* TAB 3: CUSTOM ANTI-CHEAT QUIZ */}
           {activeTab === 'quiz' && (
             <div className="space-y-4 animate-fade-in">
-              <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200/80 flex items-start gap-2.5">
-                <IconShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                <div className="text-xs text-emerald-900">
-                  <strong>Proof of Attention:</strong> Viewers must answer this question within 15
-                  seconds of video completion to earn their ETB reward.
+              <div className="p-3.5 bg-emerald-950/40 rounded-xl border border-emerald-800/80 flex items-start gap-2.5">
+                <IconShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-emerald-200">
+                  <strong className="text-emerald-300">Proof of Attention:</strong> Viewers must answer this question within 15 seconds of video completion to earn their ETB reward.
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
                 <input
                   type="checkbox"
                   checked={enableCustomQuiz}
                   onChange={(e) => setEnableCustomQuiz(e.target.checked)}
-                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                  className="rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 w-4 h-4"
                 />
                 <span>Add custom brand recall question</span>
               </label>
@@ -572,7 +571,7 @@ export default function CampaignCreateModal({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
                       Correct Answer
                     </label>
                     <div className="grid grid-cols-4 gap-2">
@@ -583,8 +582,8 @@ export default function CampaignCreateModal({
                           onClick={() => setQuizCorrectOption(letter)}
                           className={`py-2 px-3 text-xs font-bold rounded-xl border text-center transition ${
                             quizCorrectOption === letter
-                              ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
-                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                              ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                              : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
                           }`}
                         >
                           Option {letter}
@@ -598,7 +597,7 @@ export default function CampaignCreateModal({
           )}
 
           {/* Action Footer */}
-          <div className="flex items-center justify-between pt-3 border-t border-slate-100 gap-3">
+          <div className="flex items-center justify-between pt-3 border-t border-slate-800 gap-3">
             <Button type="button" variant="secondary" size="md" onClick={handleClose}>
               Cancel
             </Button>
@@ -622,52 +621,52 @@ export default function CampaignCreateModal({
       {modalPhase === 'funding' && createdData && (
         <div className="space-y-5 animate-fade-in py-1">
           <div className="text-center space-y-1">
-            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl mx-auto border border-amber-200 shadow-xs">
-              <IconWallet className="w-6 h-6 text-amber-600" />
+            <div className="w-12 h-12 rounded-2xl bg-amber-950/80 text-amber-400 flex items-center justify-center text-xl mx-auto border border-amber-800 shadow-xs">
+              <IconWallet className="w-6 h-6 text-amber-400" />
             </div>
-            <h3 className="text-lg font-black text-slate-900 tracking-tight">
+            <h3 className="text-lg font-black text-white tracking-tight">
               Deposit Campaign Escrow Pool
             </h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            <p className="text-xs text-slate-400 max-w-sm mx-auto">
               Campaign #{createdData?.data?.id || ''} has been created in Draft status. Complete escrow funding to activate viewer distribution.
             </p>
           </div>
 
           {/* Escrow Summary Box */}
-          <div className="bg-slate-50 rounded-2xl border border-slate-200/90 p-4 space-y-3">
+          <div className="bg-slate-950/80 rounded-2xl border border-slate-800 p-4 space-y-3">
             <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-500 font-medium">Campaign:</span>
-              <span className="font-bold text-slate-900 truncate max-w-[200px]">
+              <span className="text-slate-400 font-medium">Campaign:</span>
+              <span className="font-bold text-white truncate max-w-[200px]">
                 {createdData?.data?.title || title}
               </span>
             </div>
             <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-500 font-medium">Escrow Deposit:</span>
-              <span className="font-black text-emerald-600 text-sm font-mono">
+              <span className="text-slate-400 font-medium">Escrow Deposit:</span>
+              <span className="font-black text-emerald-400 text-sm font-mono">
                 {formatETB(parsedBudget)}
               </span>
             </div>
             <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-500 font-medium">Reward / Verified View:</span>
-              <span className="font-bold text-slate-800">
+              <span className="text-slate-400 font-medium">Reward / Verified View:</span>
+              <span className="font-bold text-slate-200">
                 {formatETB(parsedReward)}
               </span>
             </div>
-            <div className="flex justify-between items-center text-xs border-t border-slate-200/70 pt-2">
-              <span className="text-slate-500 font-medium">Estimated Reach:</span>
-              <span className="font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded text-[11px]">
+            <div className="flex justify-between items-center text-xs border-t border-slate-800 pt-2">
+              <span className="text-slate-400 font-medium">Estimated Reach:</span>
+              <span className="font-bold text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-2 py-0.5 rounded text-[11px]">
                 ~{estimatedViews} verified views
               </span>
             </div>
           </div>
 
           {/* Gateway Badges */}
-          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500">
-            <span className="font-semibold text-amber-700">Telebirr</span>
+          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+            <span className="font-semibold text-amber-400">Telebirr</span>
             <span>&bull;</span>
-            <span className="font-semibold text-purple-700">CBE Birr</span>
+            <span className="font-semibold text-purple-400">CBE Birr</span>
             <span>&bull;</span>
-            <span className="text-slate-400">Chapa Escrow Engine</span>
+            <span className="text-slate-500">Chapa Escrow Engine</span>
           </div>
 
           {/* Action Buttons */}
@@ -692,7 +691,7 @@ export default function CampaignCreateModal({
                 variant="secondary"
                 size="sm"
                 onClick={handleOpenGatewayCheckout}
-                className="w-full text-xs text-slate-600 hover:text-slate-900"
+                className="w-full text-xs text-slate-400 hover:text-white"
               >
                 Open External Gateway Checkout ↗
               </Button>
@@ -711,15 +710,15 @@ export default function CampaignCreateModal({
           </div>
 
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200 mb-1">
-              <IconSparkles className="w-3.5 h-3.5 text-emerald-600" /> Live in Feed
+            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-950/80 text-emerald-400 border border-emerald-800 mb-1">
+              <IconSparkles className="w-3.5 h-3.5 text-emerald-400" /> Live in Feed
             </div>
-            <h3 className="text-xl font-black text-slate-900 tracking-tight">
+            <h3 className="text-xl font-black text-white tracking-tight">
               Campaign Successfully Activated!
             </h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            <p className="text-xs text-slate-400 max-w-sm mx-auto">
               Your promotion is now active with an escrow pool of{' '}
-              <strong className="text-slate-900">{formatETB(parsedBudget)}</strong>. Ethiopian viewers can now watch and earn rewards.
+              <strong className="text-white">{formatETB(parsedBudget)}</strong>. Ethiopian viewers can now watch and earn rewards.
             </p>
           </div>
 
