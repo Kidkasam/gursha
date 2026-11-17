@@ -6,11 +6,11 @@ export default function Badge({
   className = '',
 }) {
   const variants = {
-    default: 'bg-slate-100 text-slate-800 border-slate-200/80',
-    success: 'bg-emerald-50 text-emerald-800 border-emerald-200/60',
-    warning: 'bg-amber-50 text-amber-900 border-amber-200/60',
-    danger: 'bg-red-50 text-red-800 border-red-200/60',
-    info: 'bg-sky-50 text-sky-800 border-sky-200/60',
+    default: 'bg-slate-800 text-slate-300 border-slate-700',
+    success: 'bg-emerald-950/80 text-emerald-400 border-emerald-800/80',
+    warning: 'bg-amber-950/80 text-amber-300 border-amber-800/80',
+    danger: 'bg-red-950/80 text-red-400 border-red-800/80',
+    info: 'bg-sky-950/80 text-sky-400 border-sky-800/80',
   };
 
   return (

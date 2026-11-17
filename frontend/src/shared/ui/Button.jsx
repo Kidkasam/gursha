@@ -21,15 +21,15 @@ export default function Button({
 
   const variants = {
     primary:
-      'bg-emerald-600 text-white hover:bg-emerald-700 active:bg-emerald-800 active:scale-[0.98] shadow-xs hover:shadow-sm disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed disabled:shadow-none',
+      'bg-emerald-600 text-white hover:bg-emerald-500 active:bg-emerald-700 active:scale-[0.98] shadow-xs hover:shadow-sm disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed disabled:shadow-none',
     secondary:
-      'bg-slate-100 hover:bg-slate-200/80 text-slate-800 active:bg-slate-200 active:scale-[0.98] border border-slate-200/70 disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
+      'bg-slate-800 hover:bg-slate-700 text-slate-200 active:bg-slate-850 active:scale-[0.98] border border-slate-700 disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
     outline:
-      'border border-slate-300 hover:border-slate-400 bg-white text-slate-700 hover:bg-slate-50 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
+      'border border-slate-700 hover:border-slate-600 bg-slate-900/60 text-slate-300 hover:bg-slate-800 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
     ghost:
-      'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:bg-slate-200/60 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
+      'text-slate-400 hover:text-white hover:bg-slate-800/80 active:bg-slate-800 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
     danger:
-      'bg-red-600 text-white hover:bg-red-700 active:bg-red-800 active:scale-[0.98] shadow-xs disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
+      'bg-red-600 text-white hover:bg-red-500 active:bg-red-700 active:scale-[0.98] shadow-xs disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
   };
 
   const isDisabled = disabled || loading;

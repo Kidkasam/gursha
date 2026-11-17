@@ -88,16 +88,16 @@ export default function PhoneOtpInput({ onVerify, onResend, devOtp = '', loading
             value={digit}
             onChange={(e) => handleChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
-            className="w-12 h-14 sm:w-14 sm:h-16 text-center text-xl sm:text-2xl font-bold rounded-xl border-2 border-slate-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-all bg-slate-50 focus:bg-white text-slate-800"
+            className="w-12 h-14 sm:w-14 sm:h-16 text-center text-xl sm:text-2xl font-bold rounded-xl border-2 border-slate-800 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-all bg-slate-950 focus:bg-slate-900 text-white"
           />
         ))}
       </div>
 
       {/* Dev OTP Helper */}
       {devOtp && (
-        <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs">
-          <span className="text-emerald-800 font-medium">
-            Test Code: <strong className="font-mono text-emerald-950 font-bold">{devOtp}</strong>
+        <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-950/80 border border-emerald-800 text-xs">
+          <span className="text-emerald-300 font-medium">
+            Test Code: <strong className="font-mono text-emerald-200 font-bold">{devOtp}</strong>
           </span>
           <button
             type="button"

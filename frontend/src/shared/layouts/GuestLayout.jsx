@@ -42,7 +42,7 @@ export default function GuestLayout({ children }) {
       </div>
 
       {/* Main Authentication Card */}
-      <div className="w-full max-w-md bg-white p-6 sm:p-8 rounded-3xl shadow-2xl shadow-black/40 border border-slate-200 relative z-10">
+      <div className="w-full max-w-md bg-slate-900/95 backdrop-blur-xl p-6 sm:p-8 rounded-3xl shadow-2xl shadow-black/80 border border-slate-800 relative z-10">
         {children}
       </div>
 

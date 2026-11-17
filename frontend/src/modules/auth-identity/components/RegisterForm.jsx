@@ -219,17 +219,17 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     <form onSubmit={handleRegister} className="flex flex-col gap-4">
       {/* Progress Bar */}
       <div>
-        <div className="flex justify-between items-center text-xs font-semibold text-slate-500 mb-2">
+        <div className="flex justify-between items-center text-xs font-semibold text-slate-400 mb-2">
           <span>STEP 1 OF 2: VIEWER PROFILE</span>
-          <span className="text-emerald-600 font-bold">50%</span>
+          <span className="text-emerald-400 font-bold">50%</span>
         </div>
-        <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+        <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
           <div className="bg-emerald-500 h-full w-1/2 transition-all duration-500"></div>
         </div>
       </div>
 
       {generalError && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-xl text-center">
+        <div className="p-3 bg-red-950/60 border border-red-800 text-red-400 text-xs rounded-xl text-center">
           {generalError}
         </div>
       )}
@@ -256,11 +256,11 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
 
       {/* Ethiopian Phone Number */}
       <div>
-        <label className="text-sm font-medium text-slate-700 block mb-1">
-          Ethiopian Phone Number <span className="text-emerald-600 font-normal">(Used for Telebirr/CBE Payouts)</span>
+        <label className="text-xs font-semibold text-slate-300 block mb-1 uppercase tracking-wider">
+          Ethiopian Phone Number <span className="text-emerald-400 font-normal lowercase">(Telebirr / CBE Payouts)</span>
         </label>
         <div className="relative">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-200">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-800">
             🇪🇹 +251
           </div>
           <input
@@ -268,24 +268,24 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
             placeholder="911223344 or 0911223344"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            className={`w-full rounded-xl border pl-20 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all ${
-              fieldErrors.phone ? 'border-red-500 bg-red-50/20' : 'border-slate-300 bg-slate-50/50 focus:bg-white'
+            className={`w-full rounded-xl border pl-20 pr-3 py-2.5 text-sm bg-slate-950 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition-all ${
+              fieldErrors.phone ? 'border-red-500' : 'border-slate-800 focus:border-emerald-500'
             }`}
             required
           />
         </div>
         {fieldErrors.phone && (
-          <span className="text-xs text-red-500 mt-1 block">{fieldErrors.phone}</span>
+          <span className="text-xs text-red-400 mt-1 block">{fieldErrors.phone}</span>
         )}
       </div>
 
       {/* Demographics Grid: Age Bracket & Gender (Required by Advertisers) */}
-      <div className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 flex flex-col gap-3">
+      <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+          <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
             Targeting Demographics
           </span>
-          <span className="text-[11px] text-emerald-700 font-medium bg-emerald-100/60 px-2 py-0.5 rounded">
+          <span className="text-[11px] text-emerald-400 font-semibold bg-emerald-950/80 border border-emerald-800/80 px-2 py-0.5 rounded">
             For Ad Matching
           </span>
         </div>
@@ -336,13 +336,13 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-8 p-1 text-slate-400 hover:text-slate-600 rounded-md transition"
+            className="absolute right-3 top-8 p-1 text-slate-500 hover:text-slate-300 rounded-md transition"
             aria-label={showPassword ? 'Hide password' : 'Show password'}
           >
             {showPassword ? (
-              <IconEyeOff className="w-4 h-4 text-slate-500" />
+              <IconEyeOff className="w-4 h-4 text-slate-400" />
             ) : (
-              <IconEye className="w-4 h-4 text-slate-400" />
+              <IconEye className="w-4 h-4 text-slate-500" />
             )}
           </button>
         </div>
@@ -372,7 +372,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
           onExpire={() => setTurnstileToken('')}
         />
         {fieldErrors.turnstile && (
-          <p className="text-xs text-red-500 text-center font-medium mt-1">
+          <p className="text-xs text-red-400 text-center font-medium mt-1">
             {fieldErrors.turnstile}
           </p>
         )}
@@ -383,7 +383,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         <Button
           type="submit"
           disabled={loading} loading={loading}
-          className="w-full py-3 text-base shadow-lg shadow-emerald-600/20"
+          className="w-full py-3 text-sm font-bold shadow-lg shadow-emerald-600/20"
         >
           {loading ? 'Creating Account...' : 'Continue to Phone Verification →'}
         </Button>
@@ -394,12 +394,12 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       </p>
 
       {onSwitchToLogin && (
-        <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500">
+        <div className="pt-2 border-t border-slate-800 text-center text-xs text-slate-400">
           Already have a Gursha account?{' '}
           <button
             type="button"
             onClick={onSwitchToLogin}
-            className="text-emerald-600 font-bold hover:underline ml-1"
+            className="text-emerald-400 font-bold hover:underline ml-1"
           >
             Sign In
           </button>

@@ -50,50 +50,50 @@ export default function ProfileSettingsPage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-2xl mx-auto space-y-6 animate-fade-in">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-black text-slate-950 tracking-tight">
+        <h1 className="text-2xl font-black text-white tracking-tight">
           Profile & Demographics
         </h1>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className="text-xs text-slate-400 mt-0.5">
           Manage your account profile and audience targeting parameters for tailored rewarded campaigns.
         </p>
       </div>
 
       {/* Account Overview Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex items-center justify-between gap-4">
+      <div className="bg-slate-900/90 rounded-3xl border border-slate-800 p-5 shadow-xl flex items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white flex items-center justify-center font-black text-lg shadow-md shadow-emerald-900/40">
             {user?.name ? user.name[0].toUpperCase() : 'U'}
           </div>
           <div>
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+            <h2 className="text-sm font-bold text-white flex items-center gap-1.5">
               {user?.name || 'Viewer Account'}
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">
-                <IconShieldCheck className="w-3 h-3 text-emerald-600" />
+              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-950/80 text-emerald-400 border border-emerald-800">
+                <IconShieldCheck className="w-3 h-3 text-emerald-400" />
                 Verified
               </span>
             </h2>
-            <p className="text-xs text-slate-500 font-mono mt-0.5">{user?.phone || 'No phone registered'}</p>
+            <p className="text-xs text-slate-400 font-mono mt-0.5">{user?.phone || 'No phone registered'}</p>
           </div>
         </div>
 
         <div className="text-right">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
             Role
           </span>
-          <span className="text-xs font-bold text-slate-900 uppercase">
+          <span className="text-xs font-bold text-emerald-400 uppercase font-mono">
             {user?.role || 'Viewer'}
           </span>
         </div>
       </div>
 
       {/* Demographics Form Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-5">
-        <div className="border-b border-slate-100 pb-3">
-          <h3 className="text-sm font-bold text-slate-900">Demographic Preferences</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+      <div className="bg-slate-900/90 rounded-3xl border border-slate-800 p-6 shadow-xl space-y-5">
+        <div className="border-b border-slate-800 pb-3">
+          <h3 className="text-sm font-bold text-white">Demographic Preferences</h3>
+          <p className="text-xs text-slate-400 mt-0.5">
             Advertisers target promotions based on age, gender, and city. Complete these to unlock higher-reward ads.
           </p>
         </div>
@@ -131,7 +131,7 @@ export default function ProfileSettingsPage() {
               size="md"
               loading={saving}
               disabled={saving}
-              className="font-bold"
+              className="font-bold shadow-xs"
             >
               Save Changes
             </Button>
