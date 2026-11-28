@@ -25,10 +25,41 @@ export default {
           '0%': { opacity: '0', transform: 'scale(0.97)' },
           '100%': { opacity: '1', transform: 'scale(1)' },
         },
+        slideInRight: {
+          '0%': { opacity: '0', transform: 'translateX(28px)' },
+          '100%': { opacity: '1', transform: 'translateX(0)' },
+        },
+        marquee: {
+          '0%': { transform: 'translateX(0%)' },
+          '100%': { transform: 'translateX(-50%)' },
+        },
+        marqueeReverse: {
+          '0%': { transform: 'translateX(-50%)' },
+          '100%': { transform: 'translateX(0%)' },
+        },
+        floatSlow: {
+          '0%, 100%': { transform: 'translateY(0px)' },
+          '50%': { transform: 'translateY(-6px)' },
+        },
+        flowDash: {
+          to: { strokeDashoffset: '-48' },
+        },
+        shimmer: {
+          '100%': { transform: 'translateX(100%)' },
+        },
       },
       animation: {
         'fade-in': 'fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
         'scale-in': 'scaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+        'slide-in-right': 'slideInRight 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
+        'marquee': 'marquee 28s linear infinite',
+        'marquee-slow': 'marquee 22s linear infinite',
+        'marquee-reverse': 'marqueeReverse 25s linear infinite',
+        'float-slow': 'floatSlow 5s ease-in-out infinite',
+        'float-delayed': 'floatSlow 6s ease-in-out 1.4s infinite',
+        'spin-slow': 'spin 28s linear infinite',
+        'flow-dash': 'flowDash 2.4s linear infinite',
+        'shimmer': 'shimmer 2s infinite',
       },
     },
   },

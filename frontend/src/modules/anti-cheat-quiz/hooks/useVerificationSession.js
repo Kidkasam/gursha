@@ -6,6 +6,17 @@ import {
 } from '../api/verificationApi';
 import { triggerWalletRefresh } from '@/modules/ledger-wallet';
 
+// Module-level deduplication & short-TTL resume cache for active sessions
+// Prevents React StrictMode double-mounts or quick drawer re-opens from firing duplicate 409 calls.
+const activeSessionCache = new Map();
+const SESSION_CACHE_TTL_MS = 100_000;
+
+export function clearCachedSession(campaignId) {
+  if (campaignId != null) {
+    activeSessionCache.delete(Number(campaignId));
+  }
+}
+
 export function useVerificationSession() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -14,17 +25,33 @@ export function useVerificationSession() {
   const [verified, setVerified] = useState(false);
   const [rewardData, setRewardData] = useState(null);
 
-  const startSession = useCallback(async (campaignId) => {
+  const startSession = useCallback(async (campaignId, { force = false } = {}) => {
+    const key = Number(campaignId);
     setLoading(true);
     setError(null);
     setVerified(false);
     setRewardData(null);
+
+    if (force) {
+      activeSessionCache.delete(key);
+    }
+
     try {
-      const res = await startPlaybackSessionApi(campaignId);
-      const sessionData = res?.data || res;
+      const cached = activeSessionCache.get(key);
+      if (cached && Date.now() - cached.createdAt < SESSION_CACHE_TTL_MS) {
+        const sessionData = await cached.promise;
+        setSession(sessionData);
+        return sessionData;
+      }
+
+      const promise = startPlaybackSessionApi(key).then((res) => res?.data || res);
+      activeSessionCache.set(key, { promise, createdAt: Date.now() });
+
+      const sessionData = await promise;
       setSession(sessionData);
       return sessionData;
     } catch (err) {
+      activeSessionCache.delete(key);
       const msg = err?.response?.data?.message || 'Failed to start playback session.';
       setError(msg);
       throw err;
@@ -56,10 +83,12 @@ export function useVerificationSession() {
       setVerified(isRewarded);
       setRewardData(res?.data || res);
       if (isRewarded) {
+        activeSessionCache.clear();
         triggerWalletRefresh();
       }
       return res;
     } catch (err) {
+      activeSessionCache.clear();
       const msg = err?.response?.data?.message || 'Verification failed.';
       setError(msg);
       throw err;

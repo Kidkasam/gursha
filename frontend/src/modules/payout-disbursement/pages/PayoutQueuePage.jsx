@@ -3,7 +3,7 @@ import AdminPayoutQueueTable from '../components/AdminPayoutQueueTable';
 import { usePayoutQueue } from '../hooks/usePayoutQueue';
 import { useToast } from '@/shared/hooks';
 import { formatETB } from '@/shared/utils';
-import { Button } from '@/shared/ui';
+import { Button, SpotlightCard, SlidingTabs } from '@/shared/ui';
 import { WithdrawalStatus } from '../types';
 
 export default function PayoutQueuePage() {
@@ -49,22 +49,22 @@ export default function PayoutQueuePage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200/80">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-3 border-b border-white/[0.07]">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
               Disbursement Operations
             </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
               100 ETB Gate
             </span>
           </div>
-          <h1 className="text-2xl font-black text-slate-950 tracking-tight">
+          <h1 className="text-2xl font-black text-white tracking-tight">
             Disbursement Queue Management
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             Review and execute outgoing Telebirr, CBE Birr, and Airtime transactions with atomic double-entry balance locks.
           </p>
         </div>
@@ -75,76 +75,66 @@ export default function PayoutQueuePage() {
           onClick={() => fetchQueue(statusFilter)}
           loading={loading}
           disabled={loading}
+          className="bg-[#0e121b] border-white/[0.08] text-slate-300 hover:text-white hover:bg-[#141926]"
         >
           ↻ Refresh Queue
         </Button>
       </div>
 
       {/* Metrics Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-4 rounded-2xl border border-amber-200/90 bg-amber-50/50 shadow-xs space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <SpotlightCard glowColor="amber" className="p-5 bg-gradient-to-br from-amber-500/[0.08] via-[#0e121b] to-[#080a0f] space-y-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
             Pending Queue
           </span>
           <div className="mt-1 flex items-baseline justify-between">
-            <span className="text-2xl font-black text-amber-950">{metrics.pendingCount}</span>
-            <span className="text-sm font-bold text-amber-800 font-mono">
+            <span className="text-2xl font-black text-white font-mono">{metrics.pendingCount}</span>
+            <span className="text-sm font-black text-amber-300 font-mono">
               {formatETB(metrics.pendingAmount)}
             </span>
           </div>
-          <p className="text-[10px] text-amber-700">Awaiting disbursement approval</p>
-        </div>
+          <p className="text-[11px] text-slate-400">Awaiting disbursement approval</p>
+        </SpotlightCard>
 
-        <div className="p-4 rounded-2xl border border-emerald-200/90 bg-emerald-50/50 shadow-xs space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+        <SpotlightCard glowColor="emerald" className="p-5 bg-gradient-to-br from-emerald-500/[0.08] via-[#0e121b] to-[#080a0f] space-y-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
             Completed Disbursements
           </span>
           <div className="mt-1 flex items-baseline justify-between">
-            <span className="text-2xl font-black text-emerald-950">{metrics.completedCount}</span>
-            <span className="text-sm font-bold text-emerald-800 font-mono">
+            <span className="text-2xl font-black text-white font-mono">{metrics.completedCount}</span>
+            <span className="text-sm font-black text-emerald-300 font-mono">
               {formatETB(metrics.completedAmount)}
             </span>
           </div>
-          <p className="text-[10px] text-emerald-700">Settled to external payment gateways</p>
-        </div>
+          <p className="text-[11px] text-slate-400">Settled to external payment gateways</p>
+        </SpotlightCard>
 
-        <div className="p-4 rounded-2xl border border-slate-200/90 bg-white shadow-xs space-y-1">
+        <SpotlightCard glowColor="none" className="p-5 space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Current Filter View
           </span>
           <div className="mt-1 flex items-baseline justify-between">
-            <span className="text-2xl font-black text-slate-950">{queue.length}</span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 uppercase">
+            <span className="text-2xl font-black text-white font-mono">{queue.length}</span>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/[0.07] text-slate-300 uppercase">
               {statusFilter}
             </span>
           </div>
-          <p className="text-[10px] text-slate-400">Total items in active view</p>
-        </div>
+          <p className="text-[11px] text-slate-400">Total items in active view</p>
+        </SpotlightCard>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="flex border-b border-slate-200 gap-2 overflow-x-auto">
-        {filterTabs.map((tab) => {
-          const isActive = statusFilter === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setStatusFilter(tab.id)}
-              className={`pb-2.5 px-3 text-xs font-semibold whitespace-nowrap transition-colors border-b-2 ${
-                isActive
-                  ? 'border-emerald-600 text-emerald-700 font-bold'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      {/* Sliding Filter Tabs */}
+      <div className="pt-1">
+        <SlidingTabs
+          tabs={filterTabs}
+          activeId={statusFilter}
+          onChange={setStatusFilter}
+        />
       </div>
 
       {/* Error Banner */}
       {error && (
-        <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between">
+        <div className="p-3.5 rounded-2xl bg-red-950/50 border border-red-500/30 text-red-300 text-xs flex items-center justify-between">
           <span>{error}</span>
           <button
             onClick={() => fetchQueue(statusFilter)}

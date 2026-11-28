@@ -10,7 +10,6 @@ export default function GuestLayout({ children }) {
       {/* Brand Header */}
       <div className="w-full max-w-md mb-6 text-center relative z-10">
         <div className="inline-flex items-center gap-2 bg-emerald-500/10 text-emerald-300 text-xs font-bold px-3.5 py-1 rounded-full mb-4 border border-emerald-500/20 shadow-xs">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           <span className="font-amharic">እንኳን ወደ ጉርሻ በደህና መጡ</span>
         </div>
 

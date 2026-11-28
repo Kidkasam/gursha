@@ -32,7 +32,13 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   // Form fields
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('phone') || '';
+    } catch {
+      return '';
+    }
+  });
   const [birthDate, setBirthDate] = useState('');
   const [gender, setGender] = useState('');
   const [city, setCity] = useState('Addis Ababa');
@@ -163,33 +169,33 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       <div className="flex flex-col gap-6">
         {/* Progress Bar */}
         <div>
-          <div className="flex justify-between items-center text-xs font-semibold text-slate-500 mb-2">
+          <div className="flex justify-between items-center text-xs font-semibold text-slate-400 mb-2">
             <span>STEP 2 OF 2</span>
-            <span className="text-emerald-600 font-bold">100% COMPLETE</span>
+            <span className="text-emerald-400 font-bold">100% COMPLETE</span>
           </div>
-          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-            <div className="bg-emerald-500 h-full w-full transition-all duration-500"></div>
+          <div className="w-full bg-white/[0.06] h-2 rounded-full overflow-hidden">
+            <div className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full w-full transition-all duration-500"></div>
           </div>
         </div>
 
         <div className="text-center">
-          <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3 text-xl font-black">
+          <div className="w-12 h-12 bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 rounded-2xl flex items-center justify-center mx-auto mb-3 text-xl font-black">
             ✓
           </div>
-          <h3 className="text-xl font-bold text-slate-900">Verify Your Phone Number</h3>
-          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+          <h3 className="text-xl font-black text-white">Verify Your Phone Number</h3>
+          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
             We sent a 6-digit verification code to{' '}
-            <strong className="text-slate-800 font-mono text-sm">{phone}</strong>
+            <strong className="text-white font-mono text-sm">{phone}</strong>
           </p>
         </div>
 
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2">
-          <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold text-[10px] shrink-0">✓</span>
+        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs rounded-2xl flex items-center gap-2">
+          <span className="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center font-bold text-[10px] shrink-0">✓</span>
           <span><strong>Account registered!</strong> Enter the 6-digit code sent to your phone to activate earnings.</span>
         </div>
 
         {generalError && (
-          <div className="p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-xl text-center">
+          <div className="p-3 bg-red-950/60 border border-red-500/35 text-red-300 text-xs rounded-2xl text-center">
             {generalError}
           </div>
         )}
@@ -201,11 +207,11 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
           loading={loading}
         />
 
-        <div className="text-center pt-2 border-t border-slate-100">
+        <div className="text-center pt-2 border-t border-white/[0.07]">
           <button
             type="button"
             onClick={() => setStep('profile')}
-            className="text-xs text-slate-500 hover:text-slate-800 underline"
+            className="text-xs text-slate-400 hover:text-white underline transition"
           >
             &larr; Change phone number or details
           </button>
@@ -260,8 +266,8 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
           Ethiopian Phone Number <span className="text-emerald-400 font-normal lowercase">(Telebirr / CBE Payouts)</span>
         </label>
         <div className="relative">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-800">
-            🇪🇹 +251
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-800 font-mono">
+            ET +251
           </div>
           <input
             type="tel"

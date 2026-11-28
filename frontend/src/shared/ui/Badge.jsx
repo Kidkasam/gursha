@@ -15,9 +15,8 @@ export default function Badge({
 
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-        variants[variant] || variants.default
-      } ${className}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${variants[variant] || variants.default
+        } ${className}`}
     >
       {children}
     </span>

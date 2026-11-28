@@ -98,7 +98,7 @@ export default function CampaignTopUpModal({
     try {
       await confirmCampaignDepositApi({ tx_ref: ref });
       setPhase('success');
-      showToast('🎉 Escrow topped up successfully!', 'success');
+      showToast('Escrow topped up successfully!', 'success');
       onSuccess?.();
     } catch (err) {
       console.error('Failed to confirm top up deposit:', err);
@@ -244,7 +244,7 @@ export default function CampaignTopUpModal({
             >
               {activating
                 ? 'Processing Deposit...'
-                : `⚡ Fund ${formatETB(activeAmount)} to Escrow Pool`}
+                : `Fund ${formatETB(activeAmount)} to Escrow Pool`}
             </Button>
 
             <Button

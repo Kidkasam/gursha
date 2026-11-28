@@ -47,7 +47,6 @@ export default function AntifraudStatsCard({ blockedSkips = 0, attentionScore = 
       <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-[11px]">
         <span className="text-slate-400">Protection Layers</span>
         <span className="font-semibold text-slate-300 flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           Turnstile + Visibility + Timed Quiz
         </span>
       </div>

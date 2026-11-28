@@ -235,7 +235,7 @@ export default function CampaignCreateModal({
     try {
       await confirmCampaignDepositApi({ tx_ref: ref });
       setModalPhase('live');
-      showToast('🎉 Escrow funded & campaign activated! Now live in feed.', 'success');
+      showToast('Escrow funded & campaign activated! Now live in feed.', 'success');
       onSuccess?.(createdData?.data);
     } catch (err) {
       console.error('Failed to activate campaign deposit:', err);
@@ -682,7 +682,7 @@ export default function CampaignCreateModal({
             >
               {activating
                 ? 'Depositing Escrow & Activating...'
-                : `⚡ Fund ${formatETB(parsedBudget)} & Activate Campaign`}
+                : `Fund ${formatETB(parsedBudget)} & Activate Campaign`}
             </Button>
 
             {createdData?.checkout_url && (

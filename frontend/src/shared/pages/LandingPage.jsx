@@ -1,18 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/modules/auth-identity';
 import {
   Button,
-  IconPlay,
-  IconShieldCheck,
-  IconWallet,
+  SpotlightCard,
+  SlidingTabs,
+  SpinningCounter,
+  LearnMoreButton,
+  ScrollReveal,
+  EthiopianRailMatrix,
+  ContactUsSection,
+  ETHIOPIAN_RAILS,
+  QuestBrandDeck,
+  AttentionOrbitDiagram,
+  EthiopianPayoutFan,
   IconCheck,
-  IconSparkles,
-  IconZap,
-  IconClock,
-  IconChevronDown,
+  IconChevronSym,
   IconBuilding,
-  IconSmartphone,
 } from '@/shared/ui';
 
 export default function LandingPage() {
@@ -20,71 +24,138 @@ export default function LandingPage() {
   const { isAuthenticated, user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
+  const [heroPhone, setHeroPhone] = useState('');
+  const [heroShown, setHeroShown] = useState(false);
+  const [testimonialFilter, setTestimonialFilter] = useState('all');
 
-  // Interactive Quiz Demo State
-  const [quizDemoAnswered, setQuizDemoAnswered] = useState(false);
-  const [quizDemoFeedback, setQuizDemoFeedback] = useState(null);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setHeroShown(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
-  const handleDemoAnswer = (choice) => {
-    setQuizDemoAnswered(true);
-    if (choice === 'Telebirr SuperApp') {
-      setQuizDemoFeedback({
-        success: true,
-        text: '🎉 Correct! That is 100% verified attention. +2.50 ETB credited!',
-      });
+  const handleHeroQuickSignup = (e) => {
+    e.preventDefault();
+    const cleaned = heroPhone.trim();
+    if (cleaned) {
+      navigate(`/register?phone=${encodeURIComponent(cleaned)}`);
     } else {
-      setQuizDemoFeedback({
-        success: false,
-        text: 'Incorrect. The ad featured Telebirr SuperApp! Try again.',
-      });
+      navigate('/register');
     }
   };
 
-  const handleDemoReset = () => {
-    setQuizDemoAnswered(false);
-    setQuizDemoFeedback(null);
+  const scrollToSection = (id) => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const faqs = [
+  const testimonials = [
     {
-      q: 'How much can I earn by watching videos on Gursha?',
-      a: 'Viewers earn between 2.00 ETB and 5.00 ETB for each verified video view, depending on the campaign duration (15s, 30s, or 60s) and advertiser budget. Your balance is credited to your Ledger Wallet immediately upon passing the 15-second recall check.',
+      name: 'Yohannes M.',
+      city: 'Bole, Addis Ababa',
+      role: 'viewer',
+      roleLabel: 'Viewer',
+      proof: '165.00 ETB Settled',
+      proofStyle: 'bg-[#0066B3]/20 text-[#B8EA6C] border-[#8CC63F]/35',
+      quote:
+        'Cashed out 165 ETB to Telebirr while waiting near Megenagna. Transfer arrived in under a minute without extra steps.',
     },
     {
-      q: 'How and when can I cash out my earnings?',
-      a: 'The minimum cashout threshold is 100 ETB. Once your ledger balance reaches 100 ETB, you can request an instant withdrawal directly to your registered Telebirr or CBE Birr account. Disbursements are processed automatically or within 15 minutes by our automated payout engine.',
+      name: 'Tigist H.',
+      city: 'Piassa, Addis Ababa',
+      role: 'advertiser',
+      roleLabel: 'Local Café Owner',
+      proof: '98.4% Recall Rate',
+      proofStyle: 'bg-[#6D1B7B]/25 text-[#F3D878] border-[#D4AF37]/40',
+      quote:
+        'Social video boosted clicks, not memory. On Gursha, our 30s menu clip had 98% recall answers from verified Addis viewers.',
     },
     {
-      q: 'Why is there a 15-second attention check quiz after each video?',
-      a: 'Gursha is built on Proof-of-Attention. Unlike YouTube or Facebook ads where users click skip or look away, Gursha guarantees Ethiopian advertisers 100% attentive human viewership. The short question ensures genuine brand recall and protects the reward pool from automated bot farms.',
+      name: 'Dawit A.',
+      city: 'Adama',
+      role: 'viewer',
+      roleLabel: 'Engineering Student',
+      proof: '240.00 ETB Settled',
+      proofStyle: 'bg-[#6D1B7B]/25 text-[#F3D878] border-[#D4AF37]/40',
+      quote:
+        'Clean interface with no fake promises. Doing 3 or 4 brand quests after class covers my weekly data package and coffee.',
     },
     {
-      q: 'Can I open multiple tabs or let videos play in the background?',
-      a: 'No. Gursha features strict client and server-side anti-fraud telemetry: videos auto-pause if you switch browser tabs, seek-skipping is blocked, and concurrent multi-tab viewing triggers an active session lock. Only genuine, focused viewing qualifies for rewards.',
+      name: 'Saba T.',
+      city: 'Hawassa',
+      role: 'viewer',
+      roleLabel: 'Freelance Designer',
+      proof: '120.00 ETB Settled',
+      proofStyle: 'bg-[#15803D]/25 text-emerald-200 border-[#8CC63F]/35',
+      quote:
+        'I appreciate that payouts work with local accounts directly. Converting rewards straight to Ethio Telecom airtime took seconds.',
     },
     {
-      q: 'How do businesses and brands advertise on Gursha?',
-      a: 'Businesses can sign up with an Advertiser account, launch campaigns in minutes with target Ethiopian cities (Addis Ababa, Hawassa, Adama, Dire Dawa, Bahir Dar, Mekelle), set custom recall questions, and fund their escrow reserve via Chapa with Telebirr or CBE Birr.',
+      name: 'Bereket G.',
+      city: 'Bahir Dar',
+      role: 'advertiser',
+      roleLabel: 'Retail Brand Lead',
+      proof: '0% Ghost Impressions',
+      proofStyle: 'bg-[#0D1B2A] text-[#A7E95B] border-[#7ED321]/35',
+      quote:
+        'Escrow only settles once viewers stay on the tab and pass the question. Exporting verified recall leads via CSV made reporting simple.',
+    },
+    {
+      name: 'Hanna B.',
+      city: 'Dire Dawa',
+      role: 'viewer',
+      roleLabel: 'Pharmacy Intern',
+      proof: '190.00 ETB Settled',
+      proofStyle: 'bg-[#0066B3]/20 text-[#B8EA6C] border-[#8CC63F]/35',
+      quote:
+        'Videos are short (15–30 seconds), questions are fair, and the 100 ETB ledger progress bar shows the exact balance at every step.',
     },
   ];
 
+  const visibleTestimonials = testimonials
+    .filter((t) => testimonialFilter === 'all' || t.role === testimonialFilter)
+    .slice(0, 3);
+
+  const faqs = [
+    {
+      q: 'What is Gursha and how do I earn real Birr?',
+      a: 'Gursha (ጉርሻ) connects Ethiopian brands with real viewers. Instead of paying social platforms for skippable impressions, advertisers escrow budgets that pay you 1.50 to 10.00 ETB whenever you watch a full video and pass a short 15-second recall check.',
+    },
+    {
+      q: 'What is the minimum withdrawal amount?',
+      a: 'Once your Verified Vault reaches 100.00 ETB, you can withdraw directly to Telebirr, CBE Birr, or Ethio Telecom Airtime with zero platform cashout fees.',
+    },
+    {
+      q: 'Why can’t I skip the video or switch browser tabs?',
+      a: 'Advertisers fund rewards exclusively for verified human attention. If you switch tabs or fast-forward, the anti-cheat engine pauses the countdown so real viewers keep earning genuine payouts.',
+    },
+    {
+      q: 'How do local businesses launch an ad campaign?',
+      a: 'Create an Advertiser account, pick target Ethiopian cities (Addis Ababa, Hawassa, Adama, Dire Dawa, Bahir Dar, Mekelle), set your recall question, and fund escrow via Chapa with Telebirr or CBE Birr.',
+    },
+  ];
+
+  const telebirrRail = ETHIOPIAN_RAILS[0];
+  const cbeRail = ETHIOPIAN_RAILS[1];
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500 selection:text-white relative overflow-x-hidden">
-      {/* Background ambient decorative glows */}
-      <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[550px] bg-gradient-to-b from-emerald-600/15 via-teal-600/10 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="fixed -bottom-40 -right-40 w-[600px] h-[600px] bg-amber-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
+    <div className="min-h-screen bg-[#080a0f] text-slate-100 font-sans selection:bg-emerald-500 selection:text-white relative overflow-x-hidden">
+      {/* Subtle architectural ambient light */}
+      <div
+        aria-hidden="true"
+        className="fixed top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[520px] bg-gradient-to-b from-emerald-500/10 via-[#0066B3]/[0.05] to-transparent rounded-full blur-3xl pointer-events-none -z-10"
+      />
 
       {/* ========================================================
-          1. STICKY GLASSMORPHISM TOP NAVIGATION
+          1. STICKY GLASSMORPHIC TOP NAVIGATION
           ======================================================== */}
-      <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-950/80 border-b border-slate-800/80 transition-all">
+      <header className="sticky top-0 z-50 backdrop-blur-2xl bg-[#080a0f]/85 border-b border-white/[0.06] transition-all">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
           {/* Brand Logo */}
           <div
             onClick={() => navigate('/')}
             className="flex items-center gap-3 cursor-pointer group select-none"
           >
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/25 transition-transform group-hover:scale-105">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-tr from-[#0066B3] via-emerald-500 to-[#8CC63F] flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 transition-transform group-hover:scale-105">
               <span className="text-xl sm:text-2xl font-black font-amharic">ጉ</span>
             </div>
             <div className="flex flex-col">
@@ -102,17 +173,17 @@ export default function LandingPage() {
             <a href="#how-it-works" className="hover:text-emerald-400 transition">
               How It Works
             </a>
-            <a href="#for-viewers" className="hover:text-emerald-400 transition">
-              For Viewers
-            </a>
-            <a href="#for-advertisers" className="hover:text-emerald-400 transition">
-              For Advertisers
-            </a>
             <a href="#payouts" className="hover:text-emerald-400 transition">
-              Payouts
+              Ethiopian Rails
+            </a>
+            <a href="#testimonials" className="hover:text-emerald-400 transition">
+              Reviews
             </a>
             <a href="#faq" className="hover:text-emerald-400 transition">
               FAQ
+            </a>
+            <a href="#contact" className="hover:text-emerald-400 transition">
+              Contact
             </a>
           </nav>
 
@@ -127,7 +198,7 @@ export default function LandingPage() {
                   variant="primary"
                   size="sm"
                   onClick={() => navigate(user?.role === 'advertiser' ? '/advertiser' : '/feed')}
-                  className="font-bold text-xs shadow-md shadow-emerald-600/30"
+                  className="font-bold text-xs shadow-md shadow-emerald-600/25"
                 >
                   Go to {user?.role === 'advertiser' ? 'Portal' : 'Feed'} →
                 </Button>
@@ -138,7 +209,7 @@ export default function LandingPage() {
                   variant="secondary"
                   size="sm"
                   onClick={() => navigate('/login')}
-                  className="font-bold text-xs bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800"
+                  className="font-bold text-xs bg-[#0e121b] border-white/[0.1] text-slate-200 hover:bg-[#141926]"
                 >
                   Sign In
                 </Button>
@@ -146,7 +217,7 @@ export default function LandingPage() {
                   variant="primary"
                   size="sm"
                   onClick={() => navigate('/register')}
-                  className="font-bold text-xs shadow-md shadow-emerald-600/25 bg-emerald-600 hover:bg-emerald-500 text-white"
+                  className="font-black text-xs shadow-md shadow-emerald-500/20 bg-emerald-500 hover:bg-emerald-400 text-slate-950"
                 >
                   Start Earning →
                 </Button>
@@ -158,6 +229,7 @@ export default function LandingPage() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Toggle navigation menu"
             className="md:hidden p-2 text-slate-400 hover:text-white rounded-lg focus:outline-none"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -172,45 +244,25 @@ export default function LandingPage() {
 
         {/* Mobile Nav Collapse */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-b border-slate-800 bg-slate-950/95 px-5 py-4 space-y-3">
+          <div className="md:hidden border-b border-white/[0.08] bg-[#080a0f]/95 px-5 py-4 space-y-3 animate-fade-in">
             <div className="flex flex-col space-y-2.5 text-sm font-semibold text-slate-300">
-              <a
-                href="#how-it-works"
-                onClick={() => setMobileMenuOpen(false)}
-                className="hover:text-emerald-400 py-1"
-              >
+              <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
                 How It Works
               </a>
-              <a
-                href="#for-viewers"
-                onClick={() => setMobileMenuOpen(false)}
-                className="hover:text-emerald-400 py-1"
-              >
-                For Viewers
+              <a href="#payouts" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                Ethiopian Rails
               </a>
-              <a
-                href="#for-advertisers"
-                onClick={() => setMobileMenuOpen(false)}
-                className="hover:text-emerald-400 py-1"
-              >
-                For Advertisers
+              <a href="#testimonials" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                Reviews
               </a>
-              <a
-                href="#payouts"
-                onClick={() => setMobileMenuOpen(false)}
-                className="hover:text-emerald-400 py-1"
-              >
-                Payouts
-              </a>
-              <a
-                href="#faq"
-                onClick={() => setMobileMenuOpen(false)}
-                className="hover:text-emerald-400 py-1"
-              >
+              <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
                 FAQ
               </a>
+              <a href="#contact" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                Contact
+              </a>
             </div>
-            <div className="pt-3 border-t border-slate-800 flex flex-col gap-2">
+            <div className="pt-3 border-t border-white/[0.07] flex flex-col gap-2">
               {isAuthenticated ? (
                 <Button
                   variant="primary"
@@ -226,7 +278,7 @@ export default function LandingPage() {
                     variant="secondary"
                     size="md"
                     onClick={() => navigate('/login')}
-                    className="w-full font-bold text-xs bg-slate-900 border-slate-700 text-slate-200"
+                    className="w-full font-bold text-xs bg-[#0e121b] border-white/[0.1] text-slate-200"
                   >
                     Sign In
                   </Button>
@@ -234,7 +286,7 @@ export default function LandingPage() {
                     variant="primary"
                     size="md"
                     onClick={() => navigate('/register')}
-                    className="w-full font-bold text-xs bg-emerald-600 hover:bg-emerald-500"
+                    className="w-full font-black text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950"
                   >
                     Start Earning (Create Account)
                   </Button>
@@ -246,490 +298,503 @@ export default function LandingPage() {
       </header>
 
       {/* ========================================================
-          2. HERO SECTION
+          2. 3-COLUMN AUTHENTIC HERO SECTION + DOCKED METRICS BAR
           ======================================================== */}
-      <section className="relative pt-10 pb-16 sm:pt-20 sm:pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center">
-        {/* Ethiopian Pill Badge */}
-        <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-400 text-xs sm:text-sm font-semibold mb-6 shadow-sm shadow-emerald-900/30 animate-fade-in">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="font-amharic text-emerald-300">የኢትዮጵያ #1 የተረጋገጠ የቪዲዮ ሽልማት ፕላትፎርም</span>
-          <span className="text-slate-500 hidden sm:inline">&bull;</span>
-          <span className="hidden sm:inline text-slate-300">Telebirr & CBE Birr Supported</span>
-        </div>
-
-        {/* Main Headline */}
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black text-white tracking-tight max-w-5xl mx-auto leading-[1.1] sm:leading-[1.1]">
-          Turn Genuine Attention Into{' '}
-          <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 bg-clip-text text-transparent">
-            Instant ETB.
-          </span>
-        </h1>
-
-        {/* Amharic Subtitle */}
-        <p className="mt-4 text-base sm:text-xl font-bold font-amharic text-amber-200/90 max-w-3xl mx-auto">
-          ማስታወቂያዎችን በጥሞና ይመልከቱ፣ አጭር ጥያቄ ይመልሱ፣ በቴሌብር እና በሲቢኢ ብር ወዲያውኑ ገንዘብዎን ያግኙ።
-        </p>
-
-        {/* English Detailed Subtitle */}
-        <p className="mt-4 text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-          Ethiopian viewers earn up to <strong className="text-white">5.00 ETB per video</strong>. Top brands receive 100% human-verified, anti-skip views with guaranteed brand comprehension.
-        </p>
-
-        {/* Primary Call to Action Buttons */}
-        <div className="mt-8 sm:mt-10 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 max-w-md mx-auto">
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={() => navigate('/register')}
-            className="w-full sm:w-auto font-black text-sm px-8 py-3.5 shadow-xl shadow-emerald-600/30 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl flex items-center justify-center gap-2"
-          >
-            <IconSparkles className="w-5 h-5" />
-            <span>Start Watching & Earning</span>
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="lg"
-            onClick={() => navigate('/login')}
-            className="w-full sm:w-auto font-bold text-sm px-7 py-3.5 bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700/80 rounded-2xl flex items-center justify-center gap-2"
-          >
-            <IconBuilding className="w-5 h-5 text-emerald-400" />
-            <span>For Advertisers</span>
-          </Button>
-        </div>
-
-        {/* Trust Badges Strip */}
-        <div className="mt-10 sm:mt-12 flex flex-wrap items-center justify-center gap-4 sm:gap-8 text-xs font-semibold text-slate-400">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-amber-400" />
-            <span>Instant Telebirr Payouts</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-purple-400" />
-            <span>CBE Birr Supported</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span>Min 100 ETB Cashout Gate</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-cyan-400" />
-            <span>15s Anti-Cheat Proof</span>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================
-          3. REAL-TIME PLATFORM METRICS COUNTER BAR
-          ======================================================== */}
-      <section className="border-y border-slate-800/80 bg-slate-900/50 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 text-center">
-            <div className="space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Total ETB Disbursed
-              </span>
-              <div className="text-2xl sm:text-4xl font-black text-emerald-400 font-mono">
-                250,000+ <span className="text-sm font-sans font-bold text-emerald-200">ETB</span>
-              </div>
-              <p className="text-[11px] text-slate-400">Paid directly to Ethiopian viewers</p>
+      <section className="relative pt-8 pb-14 sm:pt-14 sm:pb-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-5 items-center">
+          {/* LEFT: Copy, Staggered Title, Rating Strip */}
+          <div className="lg:col-span-5 space-y-6 text-center lg:text-left">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
+              <span className="font-amharic">የኢትዮጵያ #1 የቪዲዮ ሽልማት</span>
+              <span className="text-emerald-500/40">|</span>
+              <span className="text-slate-300">Telebirr &amp; CBE Birr</span>
             </div>
 
-            <div className="space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Comprehension Recall
-              </span>
-              <div className="text-2xl sm:text-4xl font-black text-white font-mono">
-                98.4%
-              </div>
-              <p className="text-[11px] text-slate-400">Verified 15s quiz pass rate</p>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Disbursement Speed
-              </span>
-              <div className="text-2xl sm:text-4xl font-black text-amber-400 font-mono">
-                &lt; 60 Sec
-              </div>
-              <p className="text-[11px] text-slate-400">Average Telebirr transfer time</p>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Bot / Fraud Rate
-              </span>
-              <div className="text-2xl sm:text-4xl font-black text-cyan-400 font-mono">
-                0.0%
-              </div>
-              <p className="text-[11px] text-slate-400">Cloudflare Turnstile + Telemetry</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================
-          4. HOW IT WORKS (3 SIMPLE STEPS FOR VIEWERS)
-          ======================================================== */}
-      <section id="how-it-works" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className="text-center max-w-2xl mx-auto space-y-2 mb-14">
-          <span className="text-xs font-bold uppercase tracking-widest text-emerald-400">
-            Simple 3-Step Process
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-            How Gursha Works
-          </h2>
-          <p className="text-sm text-slate-400">
-            No complicated tasks or hidden catches. Just watch real brand video ads, answer a quick comprehension check, and collect your Birr.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
-          {/* Step 1 */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-4 hover:border-emerald-500/50 transition-all shadow-lg group">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-black text-xl border border-emerald-500/20 group-hover:scale-110 transition-transform">
-              1
-            </div>
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <span>Watch Verified Ads</span>
-              <IconPlay className="w-4 h-4 text-emerald-400" />
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Browse the live feed of sponsored videos from Ethiopian companies (15s to 60s). Watch with full attention without switching tabs or fast-forwarding.
-            </p>
-            <div className="pt-2 text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
-              <IconCheck className="w-3.5 h-3.5" />
-              <span>Full HD Video Streaming</span>
-            </div>
-          </div>
-
-          {/* Step 2 */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-4 hover:border-emerald-500/50 transition-all shadow-lg group">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center font-black text-xl border border-amber-500/20 group-hover:scale-110 transition-transform">
-              2
-            </div>
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <span>15s Attention Quiz</span>
-              <IconShieldCheck className="w-4 h-4 text-amber-400" />
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Once the video ends, a 15-second recall question confirms you were watching attentively. Simple multiple-choice questions verify your attention.
-            </p>
-            <div className="pt-2 text-xs font-semibold text-amber-400 flex items-center gap-1.5">
-              <IconCheck className="w-3.5 h-3.5" />
-              <span>Anti-bot Proof-of-Attention</span>
-            </div>
-          </div>
-
-          {/* Step 3 */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-4 hover:border-emerald-500/50 transition-all shadow-lg group">
-            <div className="w-12 h-12 rounded-2xl bg-teal-500/10 text-teal-400 flex items-center justify-center font-black text-xl border border-teal-500/20 group-hover:scale-110 transition-transform">
-              3
-            </div>
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <span>Telebirr Cashout</span>
-              <IconWallet className="w-4 h-4 text-teal-400" />
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Earnings accumulate in your digital Ledger Wallet in real-time. Reach 100 ETB and withdraw straight to Telebirr or CBE Birr in under 60 seconds.
-            </p>
-            <div className="pt-2 text-xs font-semibold text-teal-400 flex items-center gap-1.5">
-              <IconCheck className="w-3.5 h-3.5" />
-              <span>100 ETB Minimum Cashout</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================
-          5. INTERACTIVE ATTENTION DEMO SIMULATOR
-          ======================================================== */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
-        <div className="bg-gradient-to-br from-slate-900 via-emerald-950/40 to-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-10 shadow-2xl relative overflow-hidden">
-          {/* Subtle glow */}
-          <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="max-w-xl mx-auto text-center space-y-3 mb-8">
-            <span className="text-[11px] font-bold uppercase tracking-widest text-amber-400 bg-amber-400/10 px-3 py-1 rounded-full border border-amber-400/20">
-              Try The Live Experience
-            </span>
-            <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Interactive Attention Check Simulator
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-300">
-              Test how quick and rewarding it is to complete a Gursha attention verification:
-            </p>
-          </div>
-
-          {/* Mock Video Container */}
-          <div className="bg-slate-950 rounded-2xl border border-slate-800 p-5 space-y-4 max-w-lg mx-auto shadow-inner">
-            <div className="flex items-center justify-between text-xs text-slate-400 border-b border-slate-850 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="font-semibold text-white">Ethio Telecom 5G Ultra Promo</span>
-              </div>
-              <span className="text-emerald-400 font-mono font-bold">+2.50 ETB</span>
-            </div>
-
-            {/* Video Player Mockup */}
-            <div className="relative aspect-video rounded-xl bg-slate-900 overflow-hidden flex flex-col justify-between p-4 border border-slate-800">
-              <div className="flex justify-between items-center text-[10px] text-slate-400">
-                <span className="px-2 py-0.5 rounded bg-slate-800 text-emerald-300 font-medium">
-                  30s Brand Video
+            {/* transitions.dev 18-texts-reveal */}
+            <div className={`t-stagger space-y-3 ${heroShown ? 'is-shown' : ''}`}>
+              <h1 className="t-stagger-line text-4xl sm:text-5xl xl:text-[52px] font-black text-white tracking-tight leading-[1.06]">
+                Earn real ETB for{' '}
+                <span className="bg-gradient-to-r from-emerald-400 via-[#8CC63F] to-teal-300 bg-clip-text text-transparent">
+                  verified attention.
                 </span>
-                <span className="flex items-center gap-1 text-emerald-400 font-semibold">
-                  <IconShieldCheck className="w-3.5 h-3.5" /> Tab Active
-                </span>
-              </div>
-
-              <div className="text-center space-y-1">
-                <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/40">
-                  <IconPlay className="w-6 h-6 fill-current" />
-                </div>
-                <p className="text-xs text-slate-200 font-bold">
-                  &ldquo;Seamless payments powered by Telebirr SuperApp&rdquo;
-                </p>
-              </div>
-
-              {/* Progress bar */}
-              <div className="space-y-1">
-                <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full bg-emerald-500 w-full animate-pulse" />
-                </div>
-                <div className="flex justify-between text-[10px] text-slate-500 font-mono">
-                  <span>0:30 / 0:30</span>
-                  <span className="text-emerald-400 font-bold">Video Completed ✓</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Quiz Question Box */}
-            <div className="bg-slate-900/90 rounded-xl p-4 border border-slate-800 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1">
-                  <IconClock className="w-3 h-3" /> 15s Attention Check
-                </span>
-                <span className="text-[10px] font-mono text-slate-400">Question 1 of 1</span>
-              </div>
-              <p className="text-xs font-bold text-white">
-                What domestic mobile payment service was featured in the video?
+              </h1>
+              <p className="t-stagger-line t-stagger-line--2 text-sm sm:text-base text-slate-300 leading-relaxed max-w-lg mx-auto lg:mx-0">
+                Watch 15–60 second Ethiopian brand quests, pass one fast recall question, and withdraw directly to <strong className="text-white">Telebirr</strong>, <strong className="text-white">CBE Birr</strong>, or <strong className="text-white">Ethio Airtime</strong>.
               </p>
+              <p className="t-stagger-line t-stagger-line--3 text-xs sm:text-sm font-bold font-amharic text-amber-200/85">
+                ማስታወቂያዎችን በጥሞና ይመልከቱ — በቴሌብር እና በሲቢኢ ብር ወዲያውኑ ገቢ ያግኙ።
+              </p>
+            </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                {['Telebirr SuperApp', 'Cash Payment', 'Foreign Bank', 'Paper Check'].map((opt) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={quizDemoAnswered}
-                    onClick={() => handleDemoAnswer(opt)}
-                    className="py-2 px-3 text-xs font-semibold rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-emerald-600 hover:border-emerald-500 hover:text-white text-slate-200 transition text-left truncate disabled:cursor-not-allowed"
+            {/* Authentic Star Rating & Trust Row */}
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
+              <div className="flex items-center gap-1" aria-label="4.9 out of 5 rating">
+                {[0, 1, 2, 3, 4].map((star) => (
+                  <span
+                    key={star}
+                    className="w-5 h-5 rounded-[5px] bg-emerald-500 text-slate-950 flex items-center justify-center transition-transform hover:scale-110"
                   >
-                    {opt}
-                  </button>
+                    <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 fill-current">
+                      <path d="M8 1.5l1.95 4.1 4.55.62-3.32 3.18.81 4.52L8 11.74l-3.99 2.18.81-4.52L1.5 6.22l4.55-.62L8 1.5z" />
+                    </svg>
+                  </span>
                 ))}
               </div>
+              <span className="text-xs font-bold text-white">4.9 / 5</span>
+              <span className="text-xs text-slate-400">Trusted across Addis, Adama &amp; Hawassa</span>
+            </div>
 
-              {/* Feedback toast */}
-              {quizDemoFeedback && (
-                <div
-                  className={`p-3 rounded-lg text-xs font-bold flex items-center justify-between ${
-                    quizDemoFeedback.success
-                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/50'
-                      : 'bg-red-950/80 text-red-300 border border-red-500/50'
-                  }`}
-                >
-                  <span>{quizDemoFeedback.text}</span>
-                  <button
-                    type="button"
-                    onClick={handleDemoReset}
-                    className="underline text-[10px] ml-2 text-white hover:text-slate-200"
+            <div className="pt-1 flex justify-center lg:justify-start">
+              <LearnMoreButton onClick={() => scrollToSection('how-it-works')}>
+                See how brands fund rewards
+              </LearnMoreButton>
+            </div>
+          </div>
+
+          {/* CENTER: Studio Editorial Ethiopian Viewer + Floating Brand Cards */}
+          <div className="lg:col-span-3 relative flex items-center justify-center py-2">
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-emerald-500/10 blur-3xl rounded-full pointer-events-none"
+            />
+            <div className="relative w-64 sm:w-72 lg:w-full max-w-[300px] mx-auto">
+              <img
+                src="/images/hero-viewer.jpg"
+                alt="Ethiopian viewer earning rewards on smartphone"
+                className="w-full h-auto object-cover select-none rounded-3xl"
+                style={{
+                  maskImage:
+                    'radial-gradient(ellipse 84% 92% at 50% 44%, black 52%, transparent 94%)',
+                  WebkitMaskImage:
+                    'radial-gradient(ellipse 84% 92% at 50% 44%, black 52%, transparent 94%)',
+                }}
+              />
+
+              {/* Floating Verified Payout Badge (Top Right) */}
+              <div className="absolute top-6 -right-3 sm:-right-4 z-20 animate-float-slow">
+                <div className="px-3 py-1.5 rounded-xl bg-[#0e121b]/95 border border-emerald-500/40 shadow-2xl flex items-center gap-2 backdrop-blur-md transition-transform duration-300 hover:scale-105">
+                  <span className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                    <IconCheck className="w-3.5 h-3.5 stroke-[3]" />
+                  </span>
+                  <div className="leading-tight">
+                    <span className="font-mono text-xs font-black text-emerald-400 block">
+                      +5.00 ETB
+                    </span>
+                    <span className="text-[9px] text-slate-400 font-semibold block">
+                      Quest Credited
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Floating Authentic Telebirr Chip (Bottom Left) */}
+              <div className="absolute bottom-14 -left-3 sm:-left-5 z-20 animate-float-delayed">
+                <div className="px-3 py-2 rounded-xl bg-gradient-to-br from-[#005A9C] to-[#0072BC] border border-[#8CC63F]/60 shadow-2xl flex items-center gap-2 -rotate-6 transition-transform duration-300 hover:rotate-0 hover:scale-105">
+                  <div className="scale-75 -m-1">{telebirrRail.mark}</div>
+                  <div className="leading-tight pr-1">
+                    <span className="text-[11px] font-black text-white block">Telebirr</span>
+                    <span className="text-[9px] font-amharic font-bold text-[#B8EA6C] block">
+                      ቴሌብር
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Floating Authentic CBE Birr Chip (Bottom Right) */}
+              <div className="absolute bottom-6 -right-2 sm:-right-4 z-20 animate-float-slow">
+                <div className="px-3 py-2 rounded-xl bg-gradient-to-br from-[#4A1259] to-[#6D1B7B] border border-[#D4AF37]/55 shadow-2xl flex items-center gap-2 rotate-6 transition-transform duration-300 hover:rotate-0 hover:scale-105">
+                  <div className="scale-75 -m-1">{cbeRail.mark}</div>
+                  <div className="leading-tight pr-1">
+                    <span className="text-[11px] font-black text-white block">CBE Birr</span>
+                    <span className="text-[9px] font-amharic font-bold text-[#F3D878] block">
+                      ንግድ ባንክ
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT: Functional Quick-Start Card */}
+          <div className="lg:col-span-4">
+            <SpotlightCard glowColor="emerald" className="p-6 shadow-2xl backdrop-blur-xl">
+              <div className="space-y-4">
+                <div className="space-y-1 text-center sm:text-left">
+                  <h2 className="text-lg font-black text-white tracking-tight">
+                    Start Earning <span className="text-emerald-400">Free</span>
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Register with your Ethiopian mobile number in 30 seconds.
+                  </p>
+                </div>
+
+                <form onSubmit={handleHeroQuickSignup} className="space-y-3">
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold font-mono text-slate-400 border-r border-white/[0.08] pr-2.5 my-2.5">
+                      ET +251
+                    </span>
+                    <input
+                      type="tel"
+                      placeholder="911 22 33 44"
+                      value={heroPhone}
+                      onChange={(e) => setHeroPhone(e.target.value)}
+                      aria-label="Ethiopian phone number"
+                      className="w-full pl-20 pr-3.5 py-2.5 text-sm rounded-xl bg-[#080a0f] border border-white/[0.1] focus:outline-none focus:border-emerald-500 text-white placeholder-slate-500 font-mono transition"
+                    />
+                  </div>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    className="w-full justify-center py-3 text-xs sm:text-sm font-black bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 rounded-xl shadow-[0_0_24px_rgba(16,185,129,0.28)]"
                   >
-                    Reset
-                  </button>
+                    Start Watching Free →
+                  </Button>
+                </form>
+
+                <div className="flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                  <span className="h-px flex-1 bg-white/[0.07]" />
+                  <span>OR</span>
+                  <span className="h-px flex-1 bg-white/[0.07]" />
                 </div>
-              )}
+
+                <div className="space-y-2">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => navigate('/register')}
+                    className="w-full justify-center py-2.5 text-xs font-bold bg-white/[0.06] hover:bg-white/[0.1] text-white border-white/[0.1] rounded-xl"
+                  >
+                    Create Free Viewer Account
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => navigate('/login')}
+                    className="w-full justify-center py-2.5 text-xs font-bold bg-[#080a0f] hover:bg-[#141926] text-slate-300 border-white/[0.08] rounded-xl flex items-center gap-2"
+                  >
+                    <IconBuilding className="w-4 h-4 text-[#8CC63F]" />
+                    <span>Advertiser Portal Sign In</span>
+                  </Button>
+                </div>
+
+                <p className="text-[11px] text-center text-slate-500 pt-1">
+                  No deposit required · 100 ETB cashout threshold
+                </p>
+              </div>
+            </SpotlightCard>
+          </div>
+        </div>
+
+        {/* HERO BOTTOM DOCKED SPINNING-COUNTER METRICS STRIP (Preserved!) */}
+        <div className="mt-10 sm:mt-12 rounded-2xl bg-[#0e121b]/90 border border-white/[0.08] px-5 py-6 sm:px-8 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center shadow-2xl">
+          <div className="space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              Total ETB Disbursed
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono flex items-baseline justify-center gap-1">
+              <SpinningCounter value={250000} decimals={0} suffix="+" rollOnMount />
+              <span className="text-xs font-sans font-bold text-emerald-200">ETB</span>
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              Comprehension Recall
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-white font-mono flex justify-center">
+              <SpinningCounter value={98.4} decimals={1} suffix="%" rollOnMount />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              Telebirr Transfer Time
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-[#B8EA6C] font-mono flex justify-center">
+              <SpinningCounter value={60} decimals={0} prefix="< " suffix=" Sec" rollOnMount />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              Bot &amp; Skip Fraud
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono">0.0%</div>
           </div>
         </div>
       </section>
 
       {/* ========================================================
-          6. FOR ADVERTISERS & LOCAL BRANDS
+          3. HONEST CURVED-PATH STORY (STEPS 01–03 WITH ANIMATIONS)
           ======================================================== */}
-      <section id="for-advertisers" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-850">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold uppercase tracking-wider">
-              <span>Advertiser Enterprise Suite</span>
-            </div>
-            <h2 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-tight">
-              Stop Paying For Skipped Ads and Ghost Clicks.
-            </h2>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Traditional social media and video ads suffer from 80%+ skip rates, silent tab muting, and click fraud. Gursha guarantees <strong className="text-white">100% video completion</strong> with verified proof-of-attention before any advertiser ETB is deducted.
-            </p>
-
-            <div className="space-y-3.5 pt-2">
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <IconCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">Guaranteed Cost-Per-Verified-View (CPV)</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    You only pay when a real human finishes 100% of your video and correctly answers your custom brand recall question.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <IconCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">Targeted Regional & City Reach</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Filter by Ethiopian commercial centers: Addis Ababa, Hawassa, Adama, Dire Dawa, Bahir Dar, Mekelle, Gondar, and Jimma.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <IconCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">Self-Serve Escrow Funding via Chapa</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Deposit budget using Telebirr, CBE Birr, or card with full auditability and download detailed CSV campaign performance logs.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-4 flex items-center gap-4">
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => navigate('/login')}
-                className="font-bold text-xs px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-600/25"
-              >
-                Access Advertiser Portal →
-              </Button>
-            </div>
-          </div>
-
-          {/* Comparison Matrix Box */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
-            <h3 className="text-lg font-black text-white text-center pb-2 border-b border-slate-800">
-              Traditional Ads vs. Gursha Verified CPV
-            </h3>
-
-            <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-red-950/30 border border-red-500/20 space-y-1.5">
-                <div className="text-xs font-bold text-red-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <span>✕ Traditional Social Media / Banner Ads</span>
-                </div>
-                <ul className="text-xs text-slate-400 space-y-1 list-disc list-inside">
-                  <li>Users skip after 5 seconds or mute audio</li>
-                  <li>Click farms and background tab farming</li>
-                  <li>Zero evidence whether viewer remembered your brand</li>
-                  <li>Pay for invisible impressions</li>
-                </ul>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 space-y-1.5 shadow-md">
-                <div className="text-xs font-black text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <span>✓ Gursha Attention-Verified Video</span>
-                </div>
-                <ul className="text-xs text-slate-300 space-y-1 list-disc list-inside font-medium">
-                  <li>100% complete video playback required</li>
-                  <li>15-second recall check proves brand memory</li>
-                  <li>Auto-pauses if viewer leaves the tab</li>
-                  <li>Zero waste: only pay when attention is verified</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================
-          7. SUPPORTED ETHIOPIAN DISBURSEMENT ECOSYSTEM
-          ======================================================== */}
-      <section id="payouts" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-850">
-        <div className="text-center max-w-2xl mx-auto space-y-2 mb-12">
-          <span className="text-xs font-bold uppercase tracking-widest text-teal-400">
-            Trusted Ethiopian Banking
+      <section
+        id="how-it-works"
+        className="py-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto border-t border-white/[0.06]"
+      >
+        <ScrollReveal className="text-center max-w-2xl mx-auto space-y-2 mb-16">
+          <span className="t-stagger-line text-[11px] font-bold uppercase tracking-widest text-emerald-400">
+            Transparent Economics
           </span>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-            Direct Mobile Payout Gateways
+          <h2 className="t-stagger-line t-stagger-line--2 text-3xl sm:text-4xl font-black text-white tracking-tight leading-tight">
+            Why do brands pay viewers?
+            <span className="block text-emerald-400 mt-1">Here is the honest model.</span>
           </h2>
-          <p className="text-sm text-slate-400">
-            No overseas cards or crypto needed. Cash out directly to your Ethiopian phone number.
-          </p>
-        </div>
+        </ScrollReveal>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-4xl mx-auto">
-          {/* Telebirr */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-3 hover:border-amber-500/50 transition">
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center mx-auto border border-amber-500/20">
-              <IconSmartphone className="w-7 h-7" />
-            </div>
-            <h4 className="text-base font-bold text-white font-amharic">ቴሌብር Telebirr</h4>
-            <p className="text-xs text-slate-400">
-              Direct mobile wallet transfer. Instant credit to your 09... or 07... account.
-            </p>
-            <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded">
-              Instant Settlement
-            </span>
-          </div>
+        <div className="relative">
+          {/* Animated Flowing Sinuous SVG Spine Connecting Steps 01 -> 02 -> 03 */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 120 900"
+            preserveAspectRatio="none"
+            className="hidden lg:block pointer-events-none absolute left-1/2 -translate-x-1/2 top-8 bottom-8 w-28 h-[calc(100%-4rem)] z-0"
+          >
+            <defs>
+              <linearGradient id="gurshaCurveGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#0066B3" stopOpacity="0.65" />
+                <stop offset="50%" stopColor="#10B981" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#8CC63F" stopOpacity="0.65" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M60 20 C 16 170, 104 300, 60 450 C 16 600, 104 730, 60 880"
+              fill="none"
+              stroke="url(#gurshaCurveGrad)"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+            <path
+              d="M60 20 C 16 170, 104 300, 60 450 C 16 600, 104 730, 60 880"
+              fill="none"
+              stroke="#6ee7b7"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeDasharray="10 14"
+              className="animate-flow-dash"
+            />
+          </svg>
 
-          {/* CBE Birr */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-3 hover:border-purple-500/50 transition">
-            <div className="w-14 h-14 rounded-2xl bg-purple-500/10 text-purple-400 flex items-center justify-center mx-auto border border-purple-500/20">
-              <IconBuilding className="w-7 h-7" />
-            </div>
-            <h4 className="text-base font-bold text-white font-amharic">CBE Birr (ንግድ ባንክ)</h4>
-            <p className="text-xs text-slate-400">
-              Commercial Bank of Ethiopia mobile banking account deposits.
-            </p>
-            <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-purple-400 bg-purple-400/10 px-2 py-0.5 rounded">
-              Direct Bank Deposit
-            </span>
-          </div>
+          <div className="space-y-16 lg:space-y-24 relative z-10">
+            {/* STEP 01 */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <ScrollReveal className="lg:col-span-5">
+                <SpotlightCard glowColor="emerald" className="p-6 sm:p-8 shadow-xl">
+                  <span className="inline-block lg:hidden font-mono text-xs font-black text-emerald-400 mb-2">
+                    01 / BRAND BUDGETS
+                  </span>
+                  <h3 className="t-stagger-line text-xl sm:text-2xl font-black text-white leading-snug">
+                    Brands route ad spend directly to{' '}
+                    <span className="text-emerald-400">your attention</span>.
+                  </h3>
+                  <p className="t-stagger-line t-stagger-line--2 mt-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    Ethiopian companies spend large budgets on banner ads people skip in two seconds. On Gursha, they fund verified quests directly—so their marketing Birr pays the people who actually watch.
+                  </p>
+                </SpotlightCard>
+              </ScrollReveal>
 
-          {/* Airtime */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-3 hover:border-emerald-500/50 transition">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/20">
-              <IconZap className="w-7 h-7" />
+              <div className="hidden lg:flex lg:col-span-2 justify-center">
+                <div className="w-12 h-12 rounded-full bg-emerald-500 text-slate-950 font-mono font-black text-sm flex items-center justify-center ring-8 ring-[#080a0f] shadow-[0_0_25px_rgba(16,185,129,0.45)] transition-transform duration-300 hover:scale-110">
+                  01
+                </div>
+              </div>
+
+              <div className="lg:col-span-5">
+                <QuestBrandDeck />
+              </div>
             </div>
-            <h4 className="text-base font-bold text-white">Mobile Airtime</h4>
-            <p className="text-xs text-slate-400">
-              Convert your rewards into immediate Ethio Telecom mobile airtime top-ups.
-            </p>
-            <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded">
-              Zero Transaction Fee
-            </span>
+
+            {/* STEP 02 */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-5 order-2 lg:order-1">
+                <AttentionOrbitDiagram />
+              </div>
+
+              <div className="hidden lg:flex lg:col-span-2 justify-center order-2">
+                <div className="w-12 h-12 rounded-full bg-[#0066B3] text-white font-mono font-black text-sm flex items-center justify-center ring-8 ring-[#080a0f] border border-[#8CC63F]/60 shadow-[0_0_25px_rgba(0,102,179,0.45)] transition-transform duration-300 hover:scale-110">
+                  02
+                </div>
+              </div>
+
+              <ScrollReveal className="lg:col-span-5 order-1 lg:order-3">
+                <SpotlightCard glowColor="cyan" className="p-6 sm:p-8 shadow-xl">
+                  <span className="inline-block lg:hidden font-mono text-xs font-black text-cyan-300 mb-2">
+                    02 / CITY &amp; PROOF MATCH
+                  </span>
+                  <h3 className="t-stagger-line text-xl sm:text-2xl font-black text-white leading-snug">
+                    We match local campaigns and{' '}
+                    <span className="text-[#8CC63F]">verify recall in 15s</span>.
+                  </h3>
+                  <p className="t-stagger-line t-stagger-line--2 mt-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    Stream promos tailored to Addis Ababa, Hawassa, Adama, or Bahir Dar. Stay on the active tab, answer one quick comprehension question, and lock in real attention without bots or click farms.
+                  </p>
+                </SpotlightCard>
+              </ScrollReveal>
+            </div>
+
+            {/* STEP 03 */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <ScrollReveal className="lg:col-span-5">
+                <SpotlightCard glowColor="amber" className="p-6 sm:p-8 shadow-xl">
+                  <span className="inline-block lg:hidden font-mono text-xs font-black text-amber-300 mb-2">
+                    03 / INSTANT BIRR CASHOUT
+                  </span>
+                  <h3 className="t-stagger-line text-xl sm:text-2xl font-black text-white leading-snug">
+                    Real everyday Birr,{' '}
+                    <span className="text-[#D4AF37]">settled straight home</span>.
+                  </h3>
+                  <p className="t-stagger-line t-stagger-line--2 mt-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    No overnight wealth claims—just honest extra ETB for weekly mobile data, buna, or transport. Once your ledger reaches 100 ETB, withdraw directly to Telebirr, CBE Birr, or airtime with zero fees.
+                  </p>
+                </SpotlightCard>
+              </ScrollReveal>
+
+              <div className="hidden lg:flex lg:col-span-2 justify-center">
+                <div className="w-12 h-12 rounded-full bg-[#6D1B7B] text-[#F3D878] font-mono font-black text-sm flex items-center justify-center ring-8 ring-[#080a0f] border border-[#D4AF37]/60 shadow-[0_0_25px_rgba(109,27,123,0.45)] transition-transform duration-300 hover:scale-110">
+                  03
+                </div>
+              </div>
+
+              <div className="lg:col-span-5">
+                <EthiopianPayoutFan />
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       {/* ========================================================
-          8. FREQUENTLY ASKED QUESTIONS (FAQ)
+          4. DYNAMIC ETHIOPIAN REWARD RAILS MATRIX
           ======================================================== */}
-      <section id="faq" className="py-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto border-t border-slate-850">
-        <div className="text-center space-y-2 mb-12">
-          <span className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+      <section
+        id="payouts"
+        className="py-20 border-t border-white/[0.06] bg-[#0a0d14]/60"
+      >
+        <ScrollReveal className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-2 mb-8">
+          <span className="t-stagger-line text-[11px] font-bold uppercase tracking-widest text-[#8CC63F]">
+            Authentic Ethiopian Rails
+          </span>
+          <h2 className="t-stagger-line t-stagger-line--2 text-3xl sm:text-4xl font-black text-white tracking-tight">
+            Rewards, your way.{' '}
+            <span className="text-emerald-400 block sm:inline">
+              Pick local wallets &amp; banks.
+            </span>
+          </h2>
+          <p className="t-stagger-line t-stagger-line--3 text-xs sm:text-sm text-slate-400 max-w-xl mx-auto">
+            Live domestic disbursement rails cycling continuously—hover any card for settlement speed.
+          </p>
+        </ScrollReveal>
+
+        <div className="max-w-7xl mx-auto px-2 sm:px-6">
+          <EthiopianRailMatrix />
+        </div>
+
+        <div className="mt-8 flex justify-center">
+          <LearnMoreButton onClick={() => navigate(isAuthenticated ? '/wallet' : '/register')}>
+            Open Cashout Shop &amp; 3D Payout Cards
+          </LearnMoreButton>
+        </div>
+      </section>
+
+      {/* ========================================================
+          5. AUTHENTIC TESTIMONIALS SECTION
+          ======================================================== */}
+      <section
+        id="testimonials"
+        className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-white/[0.06]"
+      >
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+          <ScrollReveal className="space-y-2 max-w-xl">
+            <span className="t-stagger-line text-[11px] font-bold uppercase tracking-widest text-emerald-400">
+              Verified Community Voices
+            </span>
+            <h2 className="t-stagger-line t-stagger-line--2 text-3xl sm:text-4xl font-black text-white tracking-tight">
+              From Addis to Hawassa.
+            </h2>
+            <p className="t-stagger-line t-stagger-line--3 text-xs sm:text-sm text-slate-400">
+              Real viewers cashing out to Ethiopian rails and local brands measuring genuine recall.
+            </p>
+          </ScrollReveal>
+
+          <SlidingTabs
+            tabs={[
+              { id: 'all', label: 'All Voices' },
+              { id: 'viewer', label: 'Earners (ETB)' },
+              { id: 'advertiser', label: 'Local Brands' },
+            ]}
+            activeId={testimonialFilter}
+            onChange={setTestimonialFilter}
+          />
+        </div>
+
+        <ScrollReveal replayKey={testimonialFilter}>
+          <div className="t-stagger-line grid grid-cols-1 md:grid-cols-3 gap-6">
+            {visibleTestimonials.map((item) => (
+              <SpotlightCard
+                key={item.name}
+                glowColor={item.role === 'advertiser' ? 'purple' : 'emerald'}
+                className="p-6 flex flex-col justify-between gap-5 transition-transform duration-300 hover:-translate-y-1"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-0.5 text-emerald-400">
+                      {[0, 1, 2, 3, 4].map((s) => (
+                        <svg key={s} viewBox="0 0 16 16" className="w-3.5 h-3.5 fill-current">
+                          <path d="M8 1.5l1.95 4.1 4.55.62-3.32 3.18.81 4.52L8 11.74l-3.99 2.18.81-4.52L1.5 6.22l4.55-.62L8 1.5z" />
+                        </svg>
+                      ))}
+                    </div>
+                    <span
+                      className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${item.proofStyle}`}
+                    >
+                      {item.proof}
+                    </span>
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                    &ldquo;{item.quote}&rdquo;
+                  </p>
+                </div>
+
+                <div className="pt-4 border-t border-white/[0.06] flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-xs font-black text-white shrink-0">
+                    {item.name
+                      .split(' ')
+                      .map((p) => p[0])
+                      .join('')}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-white truncate">{item.name}</p>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      {item.roleLabel} · {item.city}
+                    </p>
+                  </div>
+                </div>
+              </SpotlightCard>
+            ))}
+          </div>
+        </ScrollReveal>
+      </section>
+
+      {/* ========================================================
+          6. FREQUENTLY ASKED QUESTIONS (transitions.dev 21-accordion)
+          ======================================================== */}
+      <section
+        id="faq"
+        className="py-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto border-t border-white/[0.06]"
+      >
+        <ScrollReveal className="text-center space-y-2 mb-12">
+          <span className="t-stagger-line text-xs font-bold uppercase tracking-widest text-emerald-400">
             Got Questions?
           </span>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+          <h2 className="t-stagger-line t-stagger-line--2 text-3xl sm:text-4xl font-black text-white tracking-tight">
             Frequently Asked Questions
           </h2>
-          <p className="text-sm text-slate-400">
-            Everything you need to know about Gursha rewards, cashout policies, and verification.
+          <p className="t-stagger-line t-stagger-line--3 text-sm text-slate-400">
+            Clear answers about ETB rewards, local cashout rules, and verification.
           </p>
-        </div>
+        </ScrollReveal>
 
         <div className="space-y-3">
           {faqs.map((faq, idx) => {
@@ -737,25 +802,31 @@ export default function LandingPage() {
             return (
               <div
                 key={idx}
-                className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden transition"
+                data-open={isOpen ? 'true' : 'false'}
+                className="t-acc bg-[#0e121b] border border-white/[0.07] hover:border-white/[0.14] rounded-2xl overflow-hidden transition-colors"
               >
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                  className="w-full p-5 text-left flex items-center justify-between text-sm sm:text-base font-bold text-white hover:text-emerald-400 transition"
+                  className="w-full p-5 text-left flex items-center justify-between text-sm sm:text-base font-bold text-white hover:text-emerald-400 transition-colors"
                 >
                   <span>{faq.q}</span>
-                  <IconChevronDown
-                    className={`w-4 h-4 text-slate-400 transition-transform shrink-0 ml-3 ${
-                      isOpen ? 'rotate-180 text-emerald-400' : ''
+                  <span
+                    className={`t-acc-chevron shrink-0 ml-3 ${
+                      isOpen ? 'text-emerald-400' : 'text-slate-400'
                     }`}
-                  />
+                  >
+                    <IconChevronSym className="w-4 h-4" />
+                  </span>
                 </button>
-                {isOpen && (
-                  <div className="px-5 pb-5 text-xs sm:text-sm text-slate-300 leading-relaxed border-t border-slate-800/60 pt-3 animate-fade-in">
-                    {faq.a}
+                <div className="t-acc-panel">
+                  <div className="t-acc-panel-inner">
+                    <div className="px-5 pb-5 text-xs sm:text-sm text-slate-300 leading-relaxed border-t border-white/[0.06] pt-3">
+                      {faq.a}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             );
           })}
@@ -763,10 +834,15 @@ export default function LandingPage() {
       </section>
 
       {/* ========================================================
-          9. BOTTOM CALL TO ACTION
+          7. INTERACTIVE CONTACT US SECTION
           ======================================================== */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto text-center">
-        <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 border border-emerald-500/30 rounded-3xl p-8 sm:p-14 shadow-2xl relative overflow-hidden">
+      <ContactUsSection />
+
+      {/* ========================================================
+          8. BOTTOM CALL TO ACTION
+          ======================================================== */}
+      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto text-center">
+        <div className="bg-gradient-to-r from-[#064E3B] via-[#0F3F2E] to-[#0e121b] border border-emerald-500/30 rounded-3xl p-8 sm:p-14 shadow-2xl relative overflow-hidden">
           <div className="max-w-2xl mx-auto space-y-4">
             <h2 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-tight">
               Ready to Start Earning Real ETB?
@@ -800,125 +876,59 @@ export default function LandingPage() {
       </section>
 
       {/* ========================================================
-          10. COMPREHENSIVE FOOTER
+          9. COMPACT FOOTER
           ======================================================== */}
-      <footer className="border-t border-slate-850 bg-slate-950/90 py-12 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8">
-          <div className="space-y-3">
+      <footer className="border-t border-white/[0.06] bg-[#080a0f] py-10 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-amber-500 flex items-center justify-center text-white font-black font-amharic text-sm">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-[#0066B3] via-emerald-500 to-[#8CC63F] flex items-center justify-center text-white font-black font-amharic text-xs">
                 ጉ
               </div>
-              <span className="text-xl font-black text-white">Gursha.</span>
+              <span className="text-lg font-black text-white">Gursha.</span>
             </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Ethiopia&apos;s verified video reward ecosystem. Connecting local consumers and businesses through proof-of-attention incentives.
+            <p className="text-xs text-slate-400">
+              Verified video rewards paid in ETB via Telebirr &amp; CBE Birr.
             </p>
-            <div className="text-[11px] text-slate-500">
-              Addis Ababa, Ethiopia &middot; support@gursha.et
-            </div>
           </div>
 
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white">Platform</h4>
-            <ul className="text-xs text-slate-400 space-y-1.5">
-              <li>
-                <a href="#how-it-works" className="hover:text-emerald-400 transition">
-                  How It Works
-                </a>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => navigate('/feed')}
-                  className="hover:text-emerald-400 transition text-left"
-                >
-                  Rewarded Ad Feed
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => navigate('/wallet')}
-                  className="hover:text-emerald-400 transition text-left"
-                >
-                  Wallet & Cashout
-                </button>
-              </li>
-              <li>
-                <a href="#payouts" className="hover:text-emerald-400 transition">
-                  Telebirr & CBE Payouts
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white">Advertisers</h4>
-            <ul className="text-xs text-slate-400 space-y-1.5">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => navigate('/advertiser')}
-                  className="hover:text-emerald-400 transition text-left"
-                >
-                  Campaign Portal
-                </button>
-              </li>
-              <li>
-                <a href="#for-advertisers" className="hover:text-emerald-400 transition">
-                  Proof-of-Attention CPV
-                </a>
-              </li>
-              <li>
-                <a href="#for-advertisers" className="hover:text-emerald-400 transition">
-                  Demographic Targeting
-                </a>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => navigate('/login')}
-                  className="hover:text-emerald-400 transition text-left"
-                >
-                  Advertiser Sign In
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white">Security & Trust</h4>
-            <ul className="text-xs text-slate-400 space-y-1.5">
-              <li>
-                <a href="#faq" className="hover:text-emerald-400 transition">
-                  Proof of Attention Engine
-                </a>
-              </li>
-              <li>
-                <span className="text-slate-500">Cloudflare Anti-Bot Verification</span>
-              </li>
-              <li>
-                <span className="text-slate-500">Double-Entry Immutable Ledger</span>
-              </li>
-              <li>
-                <span className="text-slate-500">Terms of Service & Privacy</span>
-              </li>
-            </ul>
-          </div>
+          <nav
+            aria-label="Footer navigation"
+            className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-slate-400"
+          >
+            <a href="#how-it-works" className="hover:text-emerald-400 transition">
+              How It Works
+            </a>
+            <button
+              type="button"
+              onClick={() => navigate('/feed')}
+              className="hover:text-emerald-400 transition"
+            >
+              Ad Feed
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/wallet')}
+              className="hover:text-emerald-400 transition"
+            >
+              Wallet
+            </button>
+            <a href="#faq" className="hover:text-emerald-400 transition">
+              FAQ
+            </a>
+            <a href="#contact" className="hover:text-emerald-400 transition">
+              Contact
+            </a>
+          </nav>
         </div>
 
-        <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-3">
-          <div>
-            &copy; {new Date().getFullYear()} Gursha Technologies PLC. All rights reserved. Addis Ababa, Ethiopia.
-          </div>
-          <div className="flex items-center gap-4 text-[11px]">
-            <span>100 ETB Cashout Gate</span>
-            <span>&bull;</span>
-            <span className="text-amber-400">ቴሌብር Telebirr</span>
-            <span>&bull;</span>
-            <span className="text-purple-400">CBE Birr</span>
-          </div>
+        <div className="max-w-7xl mx-auto mt-6 pt-5 border-t border-white/[0.05] flex flex-col sm:flex-row items-start sm:items-center justify-between text-[11px] text-slate-500 gap-2">
+          <span>
+            &copy; {new Date().getFullYear()} Gursha Technologies PLC &middot; Addis Ababa, Ethiopia
+          </span>
+          <a href="mailto:support@gursha.et" className="hover:text-slate-300 transition">
+            support@gursha.et
+          </a>
         </div>
       </footer>
     </div>

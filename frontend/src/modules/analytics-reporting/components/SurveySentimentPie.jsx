@@ -35,7 +35,6 @@ export default function SurveySentimentPie({ sentiment = {} }) {
       <div className="my-4">
         {entries.length === 0 ? (
           <div className="py-8 text-center text-xs text-slate-400 space-y-1">
-            <span className="text-xl block">💬</span>
             <p className="font-semibold text-slate-300">No survey feedback yet</p>
             <p className="text-[11px] text-slate-500">
               Responses will appear here as viewers complete post-ad surveys.

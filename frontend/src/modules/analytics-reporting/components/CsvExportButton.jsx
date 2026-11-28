@@ -43,7 +43,7 @@ export default function CsvExportButton({ campaignId, campaignTitle = 'campaign'
       loading={downloading}
       className="font-semibold text-xs whitespace-nowrap"
     >
-      📥 Export Leads (.CSV)
+      Export Leads (.CSV)
     </Button>
   );
 }

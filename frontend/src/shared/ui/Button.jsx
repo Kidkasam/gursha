@@ -19,17 +19,34 @@ export default function Button({
     lg: 'px-5 py-2.5 text-sm sm:text-base gap-2.5 rounded-xl',
   };
 
+  const hasCustomTextColor =
+    /(?:^|\s)!?text-(?:white|black|transparent|current|inherit|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d+)?(?:\/\d+)?|\[#[^\]]+\])(?=\s|$)/.test(
+      className
+    );
+  const hasCustomBg =
+    /(?:^|\s)!?bg-(?:white|black|transparent|current|inherit|gradient-|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d+)?(?:\/\d+)?|\[#[^\]]+\])(?=\s|$)/.test(
+      className
+    );
+  const hasCustomHoverBg = /(?:^|\s)hover:(?:bg-|from-)/.test(className);
+
   const variants = {
-    primary:
-      'bg-emerald-600 text-white hover:bg-emerald-500 active:bg-emerald-700 active:scale-[0.98] shadow-xs hover:shadow-sm disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed disabled:shadow-none',
-    secondary:
-      'bg-slate-800 hover:bg-slate-700 text-slate-200 active:bg-slate-850 active:scale-[0.98] border border-slate-700 disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
-    outline:
-      'border border-slate-700 hover:border-slate-600 bg-slate-900/60 text-slate-300 hover:bg-slate-800 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
-    ghost:
-      'text-slate-400 hover:text-white hover:bg-slate-800/80 active:bg-slate-800 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
-    danger:
-      'bg-red-600 text-white hover:bg-red-500 active:bg-red-700 active:scale-[0.98] shadow-xs disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed',
+    primary: `${hasCustomBg ? '' : 'bg-emerald-600'} ${hasCustomTextColor ? '' : 'text-white'} ${
+      hasCustomHoverBg ? '' : 'hover:bg-emerald-500 active:bg-emerald-700'
+    } active:scale-[0.98] shadow-xs hover:shadow-sm disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed disabled:shadow-none`,
+    secondary: `${hasCustomBg ? '' : 'bg-slate-800'} ${
+      hasCustomHoverBg ? '' : 'hover:bg-slate-700 active:bg-slate-850'
+    } ${hasCustomTextColor ? '' : 'text-slate-200'} active:scale-[0.98] border border-slate-700 disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed`,
+    outline: `border border-slate-700 hover:border-slate-600 ${
+      hasCustomBg ? '' : 'bg-slate-900/60'
+    } ${hasCustomTextColor ? '' : 'text-slate-300'} ${
+      hasCustomHoverBg ? '' : 'hover:bg-slate-800'
+    } active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed`,
+    ghost: `${hasCustomTextColor ? '' : 'text-slate-400'} hover:text-white ${
+      hasCustomHoverBg ? '' : 'hover:bg-slate-800/80 active:bg-slate-800'
+    } active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed`,
+    danger: `${hasCustomBg ? '' : 'bg-red-600'} ${hasCustomTextColor ? '' : 'text-white'} ${
+      hasCustomHoverBg ? '' : 'hover:bg-red-500 active:bg-red-700'
+    } active:scale-[0.98] shadow-xs disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed`,
   };
 
   const isDisabled = disabled || loading;

@@ -111,8 +111,8 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
           Registered Phone Number
         </label>
         <div className="relative">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-800">
-            🇪🇹 +251
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-800 font-mono">
+            ET +251
           </div>
           <input
             type="tel"

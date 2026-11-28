@@ -1,5 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
+/**
+ * Portal modal with transitions.dev 06-modal asymmetric scale open (250ms) / close (150ms).
+ */
 export default function Modal({
   isOpen,
   onClose,
@@ -9,6 +13,31 @@ export default function Modal({
   showCloseButton = true,
   maxWidth = 'max-w-lg',
 }) {
+  const [rendered, setRendered] = useState(isOpen);
+  const [phase, setPhase] = useState(isOpen ? 'is-open' : '');
+
+  useEffect(() => {
+    if (isOpen) {
+      setRendered(true);
+      const raf = requestAnimationFrame(() => {
+        setPhase('is-open');
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+
+    if (rendered) {
+      setPhase('is-closing');
+      const closeMs =
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--modal-close-dur')) ||
+        150;
+      const timer = setTimeout(() => {
+        setPhase('');
+        setRendered(false);
+      }, closeMs);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, rendered]);
+
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isOpen && onClose) {
@@ -25,25 +54,32 @@ export default function Modal({
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!rendered) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-slate-950/80 backdrop-blur-md animate-fade-in">
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title || 'Dialog'}
+      className={`t-modal-backdrop ${phase} fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-[#080a0f]/80 backdrop-blur-md`}
+    >
       <div
         className="fixed inset-0 transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      <div className={`relative w-full ${maxWidth} rounded-3xl bg-slate-900 text-slate-100 shadow-2xl overflow-hidden border border-slate-800 animate-scale-in z-10 my-auto`}>
+      <div
+        className={`t-modal ${phase} relative w-full ${maxWidth} rounded-3xl bg-[#0e121b] text-slate-100 shadow-2xl overflow-hidden border border-white/[0.09] z-10 my-auto`}
+      >
         {title && (
-          <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4 bg-slate-950/70">
-            <h3 className="text-base font-bold text-white tracking-tight">{title}</h3>
+          <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4 bg-[#080a0f]/75">
+            <h3 className="text-base font-black text-white tracking-tight">{title}</h3>
             {showCloseButton && onClose && (
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors focus:outline-none"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors focus:outline-none"
               >
                 ✕
               </button>
@@ -51,8 +87,13 @@ export default function Modal({
           </div>
         )}
         <div className="px-6 py-5 text-slate-200">{children}</div>
-        {footer && <div className="border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">{footer}</div>}
+        {footer && (
+          <div className="border-t border-white/[0.07] bg-[#080a0f]/75 px-6 py-3.5">
+            {footer}
+          </div>
+        )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
