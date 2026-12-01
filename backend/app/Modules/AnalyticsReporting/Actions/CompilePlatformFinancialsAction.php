@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\AnalyticsReporting\Actions;
 
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
+use App\Modules\AntiCheatQuiz\Models\SurveyResponse;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\LedgerWallet\Models\WalletLedger;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
@@ -14,12 +15,16 @@ use App\Shared\Enums\WithdrawalStatus;
 
 class CompilePlatformFinancialsAction
 {
+    public function __construct(
+        private readonly BuildTimeSeriesAction $timeSeriesAction = new BuildTimeSeriesAction()
+    ) {}
+
     /**
-     * Compute platform-wide margins, advertiser spend, viewer rewards, and antifraud telemetry.
+     * Compute platform-wide margins, advertiser spend, viewer rewards, demographics, and real time series.
      *
      * @return array<string, mixed>
      */
-    public function execute(): array
+    public function execute(int $days = 30): array
     {
         // 1. Campaign Escrow & Ad Spend
         $totalCommittedBudget = (float) Campaign::query()->sum('budget');
@@ -62,10 +67,79 @@ class CompilePlatformFinancialsAction
             ? round(($completedViews / $totalViews) * 100, 1)
             : 100.0;
 
-        // Blocked skips / tab blurs
         $blockedSkips = AdInteraction::query()
             ->whereNotNull('telemetry_flags')
+            ->get(['telemetry_flags'])
+            ->filter(function ($row) {
+                $flags = $row->telemetry_flags ?? [];
+                return !empty($flags);
+            })
             ->count();
+
+        // 5. Real Ethiopian City Aggregation (Survey responses first, else authenticated AdInteractions)
+        $cityCounts = SurveyResponse::query()
+            ->join('users', 'survey_responses.user_id', '=', 'users.id')
+            ->whereNotNull('users.city')
+            ->selectRaw('users.city, COUNT(*) as count')
+            ->groupBy('users.city')
+            ->pluck('count', 'city')
+            ->toArray();
+
+        if (empty($cityCounts)) {
+            $cityCounts = AdInteraction::query()
+                ->join('users', 'ad_interactions.user_id', '=', 'users.id')
+                ->whereNotNull('users.city')
+                ->selectRaw('users.city, COUNT(*) as count')
+                ->groupBy('users.city')
+                ->pluck('count', 'city')
+                ->toArray();
+        }
+
+        // 6. Real Recent Operational Events
+        $recentPayouts = WithdrawalRequest::query()
+            ->latest('id')
+            ->limit(4)
+            ->get()
+            ->map(function ($req) {
+                $statusVal = $req->status instanceof \BackedEnum ? $req->status->value : (string) $req->status;
+                $methodVal = $req->method instanceof \BackedEnum ? $req->method->value : (string) $req->method;
+                return [
+                    'id' => 'payout-' . $req->id,
+                    'title' => ucfirst($statusVal) . ' ' . strtoupper($methodVal) . ' payout #' . $req->id,
+                    'detail' => $req->account_number . ' · ' . number_format((float) $req->amount, 2) . ' ETB',
+                    'created_at' => $req->created_at?->toIso8601String(),
+                    'tone' => match ($statusVal) {
+                        'pending' => 'amber',
+                        'completed' => 'emerald',
+                        'rejected', 'failed' => 'rose',
+                        default => 'cyan',
+                    },
+                ];
+            })
+            ->toArray();
+
+        $recentRewards = WalletLedger::query()
+            ->where('type', LedgerEntryType::CREDIT_REWARD)
+            ->latest('id')
+            ->limit(3)
+            ->get()
+            ->map(fn ($tx) => [
+                'id' => 'ledger-' . $tx->id,
+                'title' => 'Verified quest credit (+' . number_format((float) $tx->amount, 2) . ' ETB)',
+                'detail' => 'Ref ' . ($tx->reference ?: ('TX-' . $tx->id)),
+                'created_at' => $tx->created_at?->toIso8601String(),
+                'tone' => 'emerald',
+            ])
+            ->toArray();
+
+        $recentEvents = collect(array_merge($recentPayouts, $recentRewards))
+            ->sortByDesc('created_at')
+            ->values()
+            ->take(5)
+            ->all();
+
+        // 7. Real Daily Buckets
+        $timeSeries = $this->timeSeriesAction->execute($days);
 
         return [
             'financials' => [
@@ -86,7 +160,12 @@ class CompilePlatformFinancialsAction
                 'overall_comprehension' => $overallComprehension,
                 'attention_score' => $attentionScore,
                 'blocked_skips' => $blockedSkips,
+                'demographics' => [
+                    'cities' => $cityCounts,
+                ],
             ],
+            'time_series' => $timeSeries,
+            'recent_events' => $recentEvents,
         ];
     }
 }

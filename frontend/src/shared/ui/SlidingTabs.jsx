@@ -1,8 +1,9 @@
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useId } from 'react';
+import { motion } from 'framer-motion';
 
 /**
- * transitions.dev 16-tabs-sliding segmented control.
- * Measures active tab offsetLeft/offsetWidth to glide pill smoothly without jumping on mount.
+ * Spring-animated segmented control backed by Framer Motion layoutId.
+ * Uses a restrained obsidian surface pill instead of neon green highlight slop.
  */
 export default function SlidingTabs({
   tabs = [],
@@ -11,64 +12,35 @@ export default function SlidingTabs({
   className = '',
   tabClassName = '',
 }) {
-  const barRef = useRef(null);
-  const pillRef = useRef(null);
-  const tabRefs = useRef(new Map());
-  const hasMountedRef = useRef(false);
-
-  const moveTo = useCallback((id, animate) => {
-    const pill = pillRef.current;
-    const tab = tabRefs.current.get(id);
-    if (!pill || !tab) return;
-
-    if (!animate) {
-      const prev = pill.style.transition;
-      pill.style.transition = 'none';
-      pill.style.transform = `translateX(${tab.offsetLeft}px)`;
-      pill.style.width = `${tab.offsetWidth}px`;
-      void pill.offsetWidth;
-      pill.style.transition = prev;
-    } else {
-      pill.style.transform = `translateX(${tab.offsetLeft}px)`;
-      pill.style.width = `${tab.offsetWidth}px`;
-    }
-  }, []);
-
-  useEffect(() => {
-    const id = activeId ?? tabs[0]?.id;
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      requestAnimationFrame(() => moveTo(id, false));
-    } else {
-      moveTo(id, true);
-    }
-  }, [activeId, tabs, moveTo]);
-
-  useEffect(() => {
-    const handleResize = () => moveTo(activeId ?? tabs[0]?.id, false);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [activeId, tabs, moveTo]);
+  const layoutId = useId();
 
   return (
-    <div ref={barRef} className={`t-tabs overflow-x-auto max-w-full ${className}`} role="tablist">
-      <span ref={pillRef} className="t-tabs-pill" aria-hidden="true" />
+    <div
+      className={`relative inline-flex items-center gap-0.5 p-1 rounded-2xl bg-[#0e121b] border border-white/[0.08] overflow-x-auto max-w-full ${className}`}
+      role="tablist"
+    >
       {tabs.map((tab) => {
         const isSelected = tab.id === activeId;
         return (
           <button
             key={tab.id}
-            ref={(el) => {
-              if (el) tabRefs.current.set(tab.id, el);
-              else tabRefs.current.delete(tab.id);
-            }}
             type="button"
             role="tab"
             aria-selected={isSelected}
             onClick={() => onChange?.(tab.id)}
-            className={`t-tab text-xs font-bold inline-flex items-center gap-1.5 ${tabClassName}`}
+            className={`relative z-10 px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors duration-200 ${
+              isSelected ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+            } ${tabClassName}`}
           >
-            {tab.label}
+            {isSelected && (
+              <motion.span
+                layoutId={`gursha-tab-${layoutId}`}
+                transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                className="absolute inset-0 rounded-xl bg-white/[0.08] border border-white/[0.12] pointer-events-none"
+                aria-hidden="true"
+              />
+            )}
+            <span className="relative z-10 inline-flex items-center gap-1.5">{tab.label}</span>
           </button>
         );
       })}

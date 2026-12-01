@@ -38,12 +38,11 @@ export default function WalletBalanceCard({
         {/* Top Balance Header */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                Verified Obsidian Vault
-              </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
-                <IconShieldCheck className="w-3 h-3" />
+            <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
+              <span>Verified Obsidian Vault</span>
+              <span className="text-slate-600">/</span>
+              <span className="inline-flex items-center gap-1 text-emerald-400">
+                <IconShieldCheck className="w-3.5 h-3.5" />
                 <span>Double-Entry Protected</span>
               </span>
             </div>
@@ -57,7 +56,7 @@ export default function WalletBalanceCard({
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 flex items-center justify-center text-slate-950 shadow-[0_0_24px_rgba(245,158,11,0.35)] shrink-0">
               <IconCoins className="w-6 h-6 stroke-[2.2]" />
             </div>
-            <h2 className="text-4xl sm:text-5xl font-black text-white tracking-tight font-mono tabular-nums">
+            <h2 className="font-display text-4xl sm:text-5xl font-bold text-white tracking-tight font-mono tabular-nums">
               <SpinningCounter
                 value={numBalance}
                 decimals={2}
@@ -67,20 +66,9 @@ export default function WalletBalanceCard({
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-slate-400">
-            <span className="px-2.5 py-1 rounded-lg bg-[#080a0f]/70 border border-white/[0.06] font-medium text-amber-300">
-              ቴሌብር Telebirr
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-[#080a0f]/70 border border-white/[0.06] font-medium text-purple-300">
-              CBE Birr
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-[#080a0f]/70 border border-white/[0.06] font-medium text-emerald-300">
-              Ethio Airtime
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-[#080a0f]/70 border border-white/[0.06] font-mono text-slate-300">
-              0% Fee · Instant T+0
-            </span>
-          </div>
+          <p className="pt-2 border-t border-white/[0.06] text-[11px] font-mono text-slate-400 tracking-wide">
+            Telebirr · CBE Birr · Ethio Airtime · 0% Fee (T+0)
+          </p>
         </div>
 
         {/* Bottom Progress & Cashout Action Bar */}

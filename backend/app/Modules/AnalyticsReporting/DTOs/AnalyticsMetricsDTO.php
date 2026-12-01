@@ -14,7 +14,8 @@ final readonly class AnalyticsMetricsDTO
         public float $attentionScore,
         public int $blockedSkipsCount,
         public array $sentimentScores,
-        public array $demographicsBreakdown
+        public array $demographicsBreakdown,
+        public array $timeSeries = []
     ) {}
 
     public function toArray(): array
@@ -28,6 +29,7 @@ final readonly class AnalyticsMetricsDTO
             'blocked_skips' => $this->blockedSkipsCount,
             'sentiment' => $this->sentimentScores,
             'demographics' => $this->demographicsBreakdown,
+            'time_series' => $this->timeSeries,
         ];
     }
 }

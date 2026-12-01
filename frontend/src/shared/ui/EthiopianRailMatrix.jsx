@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { ETHIOPIAN_RAILS } from './EthiopianBrands';
 import TextSwap from './TextSwap';
 
@@ -68,13 +69,16 @@ export default function EthiopianRailMatrix() {
   const activeRail = ETHIOPIAN_RAILS[activeIndex] || ETHIOPIAN_RAILS[0];
 
   const renderTile = (rail, key, rawIdx) => (
-    <button
+    <motion.button
       key={key}
       type="button"
       onMouseEnter={(e) => handleEnter(e.currentTarget, rail, rawIdx)}
       onFocus={(e) => handleEnter(e.currentTarget, rail, rawIdx)}
       onBlur={handleLeave}
-      className={`t-tt-trigger group relative shrink-0 w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-gradient-to-br ${rail.bg} border ${rail.border} p-3 flex flex-col items-center justify-center gap-2 shadow-xl transition-all duration-300 hover:-translate-y-1.5 hover:scale-[1.06] hover:shadow-2xl focus:outline-none focus:ring-2 focus:ring-emerald-400/60`}
+      whileHover={{ y: -6, scale: 1.05 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+      className={`t-tt-trigger group relative shrink-0 w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-gradient-to-br ${rail.bg} border ${rail.border} p-3 flex flex-col items-center justify-center gap-2 shadow-xl hover:shadow-2xl focus:outline-none focus:ring-2 focus:ring-emerald-400/60`}
     >
       <div className="transition-transform duration-300 group-hover:scale-110">{rail.mark}</div>
       <div className="text-center leading-tight">
@@ -83,23 +87,34 @@ export default function EthiopianRailMatrix() {
           {rail.amharic}
         </span>
       </div>
-    </button>
+    </motion.button>
   );
 
   return (
     <div ref={groupRef} onMouseLeave={handleLeave} className="t-tt-group relative w-full block space-y-5">
-      {/* Live Auto-Cycling Rail Spotlight Bar */}
+      {/* Live Auto-Cycling Rail Spotlight Bar with Framer Motion AnimatePresence */}
       <div className="flex justify-center px-3">
-        <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-[#0e121b] border border-white/[0.09] shadow-xl max-w-full">
-          <div className="scale-75 -m-1 shrink-0">{activeRail.mark}</div>
-          <div className="text-left min-w-0">
-            <div className="text-xs font-black text-white flex items-center gap-1.5">
-              <TextSwap text={`${activeRail.name} (${activeRail.amharic})`} />
-            </div>
-            <div className="text-[11px] text-emerald-400 font-medium truncate">
-              <TextSwap text={activeRail.settlement} />
-            </div>
-          </div>
+        <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-[#0e121b] border border-white/[0.09] shadow-xl max-w-full min-h-[54px] overflow-hidden">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeRail.id}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="flex items-center gap-3 min-w-0"
+            >
+              <div className="scale-75 -m-1 shrink-0">{activeRail.mark}</div>
+              <div className="text-left min-w-0">
+                <div className="text-xs font-bold text-white truncate">
+                  {activeRail.name} ({activeRail.amharic})
+                </div>
+                <div className="text-[11px] font-mono text-emerald-400/90 truncate">
+                  {activeRail.settlement}
+                </div>
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
 

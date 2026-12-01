@@ -1,26 +1,28 @@
 import React from 'react';
+import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { AuthenticatedLayout, GuestLayout } from '@/shared/layouts';
 import { LoginPage, RegisterPage, ProfileSettingsPage, AuthProvider, useAuth } from '@/modules/auth-identity';
 import { FeedPage } from '@/modules/campaign-media';
 import { PlaybackSessionPage } from '@/modules/anti-cheat-quiz';
 import { WalletPage } from '@/modules/ledger-wallet';
-import { AdvertiserDashboard, AdminDashboard } from '@/modules/analytics-reporting';
+import { AdvertiserDashboard, AdminDashboard, AdminCampaignsPage } from '@/modules/analytics-reporting';
 import { PayoutQueuePage } from '@/modules/payout-disbursement';
 import { ToastProvider, useToast } from '@/shared/hooks';
 import { ErrorBoundary } from '@/shared/ui';
 import { NotFoundPage, LandingPage } from '@/shared/pages';
+import { getHomeRouteForRole, isPathAllowedForRole, normalizeRole } from '@/shared/utils';
 
 /**
  * Route guard that redirects unauthenticated users to /login,
  * saving current location so they can be returned after sign-in.
  */
 function RequireAuth({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoggingOut } = useAuth();
   const location = useLocation();
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/login" state={isLoggingOut ? null : { from: location }} replace />;
   }
 
   return children;
@@ -28,14 +30,17 @@ function RequireAuth({ children }) {
 
 /**
  * Route guard for guest-only pages (/login, /register).
- * Redirects already-authenticated users to their intended destination or /feed.
+ * Redirects already-authenticated users to an actor-compatible destination or their role home.
  */
 function RequireGuest({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const location = useLocation();
 
   if (isAuthenticated) {
-    const destination = location.state?.from?.pathname || '/feed';
+    const requested = location.state?.from?.pathname;
+    const roleHome = getHomeRouteForRole(user);
+    const destination =
+      requested && isPathAllowedForRole(requested, user) ? requested : roleHome;
     return <Navigate to={destination} replace />;
   }
 
@@ -43,17 +48,18 @@ function RequireGuest({ children }) {
 }
 
 /**
- * Role-based access control guard for advertiser / admin sections.
+ * Role-based access control guard separating viewer, advertiser, and admin sections.
  */
-function RequireRole({ allowedRoles = [], fallback = '/feed', children }) {
+function RequireRole({ allowedRoles = [], children }) {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const userRole = user?.role || 'viewer';
+  const userRole = normalizeRole(user);
+  const fallback = getHomeRouteForRole(userRole);
   const isAllowed = allowedRoles.includes(userRole);
 
   React.useEffect(() => {
     if (!isAllowed) {
-      showToast('Access denied: You do not have permission to access that area.', 'error');
+      showToast('Redirected to your active workspace.', 'info');
     }
   }, [isAllowed, showToast]);
 
@@ -73,20 +79,25 @@ function AppRoutes() {
   const handleLogout = () => {
     logout(() => {
       showToast('You have been signed out successfully.', 'info');
-      navigate('/login');
+      navigate('/login', { replace: true, state: null });
     });
   };
 
   const handleLoginSuccess = (data) => {
-    const name = data?.data?.name || user?.name || 'Viewer';
+    const loggedUser = data?.data || user;
+    const name = loggedUser?.name || 'User';
     showToast(`Welcome back, ${name}! Logged in successfully.`, 'success');
-    const destination = location.state?.from?.pathname || '/feed';
+    const requested = location.state?.from?.pathname;
+    const roleHome = getHomeRouteForRole(loggedUser);
+    const destination =
+      requested && isPathAllowedForRole(requested, loggedUser) ? requested : roleHome;
     navigate(destination, { replace: true });
   };
 
-  const handleRegisterSuccess = () => {
+  const handleRegisterSuccess = (data) => {
+    const registeredUser = data?.data || user;
     showToast('Phone verified! Welcome to Gursha.', 'success');
-    navigate('/feed', { replace: true });
+    navigate(getHomeRouteForRole(registeredUser), { replace: true });
   };
 
   return (
@@ -122,16 +133,18 @@ function AppRoutes() {
       />
 
       {/* ========================================================
-          PUBLIC ROOT / HOMEPAGE ROUTE
+          PUBLIC ROOT / VIEWER EARNING WORKSPACE
           ======================================================== */}
       <Route path="/" element={<LandingPage />} />
       <Route
         path="/feed"
         element={
           <RequireAuth>
-            <AuthenticatedLayout user={user} onLogout={handleLogout}>
-              <FeedPage />
-            </AuthenticatedLayout>
+            <RequireRole allowedRoles={['viewer']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <FeedPage />
+              </AuthenticatedLayout>
+            </RequireRole>
           </RequireAuth>
         }
       />
@@ -139,9 +152,11 @@ function AppRoutes() {
         path="/watch/:campaignId"
         element={
           <RequireAuth>
-            <AuthenticatedLayout user={user} onLogout={handleLogout}>
-              <PlaybackSessionPage />
-            </AuthenticatedLayout>
+            <RequireRole allowedRoles={['viewer']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <PlaybackSessionPage />
+              </AuthenticatedLayout>
+            </RequireRole>
           </RequireAuth>
         }
       />
@@ -150,9 +165,11 @@ function AppRoutes() {
         path="/session/:campaignId"
         element={
           <RequireAuth>
-            <AuthenticatedLayout user={user} onLogout={handleLogout}>
-              <PlaybackSessionPage />
-            </AuthenticatedLayout>
+            <RequireRole allowedRoles={['viewer']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <PlaybackSessionPage />
+              </AuthenticatedLayout>
+            </RequireRole>
           </RequireAuth>
         }
       />
@@ -160,9 +177,11 @@ function AppRoutes() {
         path="/wallet"
         element={
           <RequireAuth>
-            <AuthenticatedLayout user={user} onLogout={handleLogout}>
-              <WalletPage />
-            </AuthenticatedLayout>
+            <RequireRole allowedRoles={['viewer']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <WalletPage />
+              </AuthenticatedLayout>
+            </RequireRole>
           </RequireAuth>
         }
       />
@@ -220,6 +239,18 @@ function AppRoutes() {
           </RequireAuth>
         }
       />
+      <Route
+        path="/admin/campaigns"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <AdminCampaignsPage />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
 
       {/* ========================================================
           CATCH-ALL / 404 ROUTE
@@ -240,14 +271,16 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <BrowserRouter>
-        <AuthProvider>
-          <ToastProvider>
-            <AppRoutes />
-          </ToastProvider>
-        </AuthProvider>
-      </BrowserRouter>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <BrowserRouter>
+          <AuthProvider>
+            <ToastProvider>
+              <AppRoutes />
+            </ToastProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

@@ -8,6 +8,7 @@ import { formatETB } from '@/shared/utils';
 import {
   Button,
   SpotlightCard,
+  KpiSparklineCard,
   SpinningCounter,
   TiltCard,
   IconRefresh,
@@ -143,15 +144,10 @@ export default function WalletPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-3 border-b border-white/[0.07]">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-              Personal Ledger
-            </span>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
-              Double-Entry Protected
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+          <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-slate-400 mb-1">
+            Personal Ledger · Double-Entry Protected
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
             Ledger &amp; Cashout Shop
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -188,48 +184,48 @@ export default function WalletPage() {
         {/* Right Bento Telemetry + Settlement Rails Column */}
         <div className="xl:col-span-5 flex flex-col gap-3.5">
           <div className="grid grid-cols-2 gap-3.5">
-            <SpotlightCard glowColor="emerald" className="p-4">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <span>Lifetime Earned</span>
-                <IconSparkles className="w-3.5 h-3.5 text-emerald-400" />
-              </div>
-              <div className="mt-1.5 text-xl sm:text-2xl font-black text-emerald-400 font-mono tabular-nums">
+            <KpiSparklineCard
+              label="Lifetime Earned"
+              value={
                 <SpinningCounter
                   value={totalEarned || numBalance}
                   decimals={2}
                   suffix=" ETB"
                   replayKey={vaultReplayKey}
                 />
-              </div>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {creditTxs.length} verified quest{creditTxs.length === 1 ? '' : 's'}
-              </p>
-            </SpotlightCard>
+              }
+              deltaText={`${creditTxs.length} quest${creditTxs.length === 1 ? '' : 's'}`}
+              subtext="verified"
+              tone="emerald"
+              icon={<IconSparkles className="w-4 h-4" />}
+              series={[12, 18, 22, 28, 34, 41, 49, 60]}
+            />
 
-            <SpotlightCard glowColor="amber" className="p-4">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <span>Total Cashed Out</span>
-                <IconZap className="w-3.5 h-3.5 text-amber-400" />
-              </div>
-              <div className="mt-1.5 text-xl sm:text-2xl font-black text-amber-300 font-mono tabular-nums">
+            <KpiSparklineCard
+              label="Total Cashed Out"
+              value={
                 <SpinningCounter
                   value={totalWithdrawn}
                   decimals={2}
                   suffix=" ETB"
                   replayKey={vaultReplayKey}
                 />
-              </div>
-              <p className="mt-1 text-[11px] text-slate-500">0% platform settlement fee</p>
-            </SpotlightCard>
+              }
+              deltaText="0% fee"
+              subtext="settled home"
+              tone="amber"
+              icon={<IconZap className="w-4 h-4" />}
+              series={[10, 14, 18, 17, 25, 31, 38, 45]}
+            />
           </div>
 
-          {/* Compact Domestic Settlement Rails Bento */}
-          <div className="flex-1 rounded-3xl bg-[#0e121b] border border-white/[0.07] p-4 flex flex-col justify-between gap-2.5">
+          {/* Compact Domestic Settlement Rails */}
+          <div className="flex-1 rounded-xl bg-[#111113] border border-white/[0.08] p-4 flex flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+              <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400">
                 Domestic Settlement Rails
               </span>
-              <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
+              <span className="text-[11px] font-mono text-emerald-400 flex items-center gap-1">
                 <IconShieldCheck className="w-3.5 h-3.5" />
                 3 Active
               </span>
@@ -239,13 +235,13 @@ export default function WalletPage() {
               {railStatuses.map((rail) => (
                 <div
                   key={rail.name}
-                  className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-[#080a0f]/80 border border-white/[0.06] text-xs"
+                  className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/[0.06] text-xs"
                 >
-                  <span className="flex items-center gap-2 text-slate-200 font-medium">
+                  <span className="flex items-center gap-2 text-zinc-200 font-medium">
                     <IconShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     {rail.name}
                   </span>
-                  <span className={`font-mono text-[11px] font-bold ${rail.tone}`}>
+                  <span className={`font-mono text-[11px] font-semibold ${rail.tone}`}>
                     {rail.speed}
                   </span>
                 </div>
@@ -261,11 +257,11 @@ export default function WalletPage() {
       <div className="space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-black text-white tracking-tight flex items-center gap-2.5">
+            <h2 className="font-display text-lg font-bold text-white tracking-tight flex items-center gap-2.5">
               <IconZap className="w-4 h-4 text-amber-400" />
               <span>Cashout Shop</span>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/25">
-                Select Payout Card
+              <span className="text-[11px] font-mono font-normal text-slate-400 ml-1">
+                / Select rail
               </span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">

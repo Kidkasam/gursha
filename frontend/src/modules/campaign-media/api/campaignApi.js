@@ -5,6 +5,11 @@ export async function fetchCampaignFeedApi() {
   return response.data;
 }
 
+export async function fetchManagedCampaignsApi() {
+  const response = await apiClient.get('/campaigns/manage');
+  return response.data;
+}
+
 export async function createCampaignApi(payload) {
   const response = await apiClient.post('/campaigns', payload);
   return response.data;
@@ -12,6 +17,11 @@ export async function createCampaignApi(payload) {
 
 export async function topUpCampaignApi(payload) {
   const response = await apiClient.post('/campaigns/top-up', payload);
+  return response.data;
+}
+
+export async function updateCampaignStatusApi(campaignId, status) {
+  const response = await apiClient.patch(`/campaigns/${campaignId}/status`, { status });
   return response.data;
 }
 

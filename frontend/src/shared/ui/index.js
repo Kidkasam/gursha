@@ -21,6 +21,16 @@ export { default as LearnMoreButton } from './LearnMoreButton';
 export { default as ScrollReveal } from './ScrollReveal';
 export { default as EthiopianRailMatrix } from './EthiopianRailMatrix';
 export { default as ContactUsSection } from './ContactUsSection';
+export { default as GurshaLogo } from './GurshaLogo';
+export {
+  KpiSparklineCard,
+  SmoothAreaTrendChart,
+  DonutSplitChart,
+  ConcentricRadialRings,
+  ProportionalBarList,
+  FunnelProgressCard,
+  StatusPill,
+} from './DashboardCharts';
 export {
   ETHIOPIAN_RAILS,
   QuestBrandDeck,

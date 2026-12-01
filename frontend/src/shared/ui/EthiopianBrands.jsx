@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { motion } from 'framer-motion';
+import GurshaLogo from './GurshaLogo';
 import { IconCheck, IconClock, IconShieldCheck, IconTarget, IconEmvChip } from './icons';
 
 /**
@@ -259,10 +261,15 @@ export function QuestBrandDeck() {
   return (
     <div className="relative py-6 px-2 flex items-center justify-center">
       <div className="grid grid-cols-2 gap-3.5 max-w-sm w-full">
-        {quests.map((q) => (
-          <div
+        {quests.map((q, idx) => (
+          <motion.div
             key={q.brand}
-            className={`group rounded-2xl bg-gradient-to-br ${q.gradient} border ${q.ring} p-4 shadow-2xl transform transition-all duration-300 hover:rotate-0 hover:-translate-y-1.5 hover:scale-[1.03] ${q.rotate}`}
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.4, delay: idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
+            whileHover={{ y: -6, scale: 1.03, rotate: 0 }}
+            className={`group rounded-2xl bg-gradient-to-br ${q.gradient} border ${q.ring} p-4 shadow-2xl ${q.rotate}`}
           >
             <div className="flex items-center justify-between gap-2 mb-3">
               <div className="h-8 w-14 rounded-lg bg-white px-1.5 py-1 flex items-center justify-center shadow-sm shrink-0">
@@ -279,7 +286,7 @@ export function QuestBrandDeck() {
             <div className="mt-2.5 h-1 w-full rounded-full bg-white/15 overflow-hidden">
               <div className="h-full w-2/3 rounded-full bg-white/80 group-hover:w-full transition-all duration-500" />
             </div>
-          </div>
+          </motion.div>
         ))}
       </div>
     </div>
@@ -287,7 +294,7 @@ export function QuestBrandDeck() {
 }
 
 /**
- * Step 02 Story Visual: Orbital Proof-of-Attention verification diagram with slow rotating orbit ring.
+ * Step 02 Story Visual: Orbital Proof-of-Attention verification diagram with Framer Motion orbit.
  */
 export function AttentionOrbitDiagram() {
   const nodes = [
@@ -295,60 +302,67 @@ export function AttentionOrbitDiagram() {
       label: 'Addis · City Match',
       Icon: IconTarget,
       pos: 'top-2 left-1/2 -translate-x-1/2',
-      floatClass: 'animate-float-slow',
+      delay: 0,
     },
     {
       label: '15s Recall Quiz',
       Icon: IconClock,
       pos: 'right-1 sm:right-3 top-1/2 -translate-y-1/2',
-      floatClass: 'animate-float-delayed',
+      delay: 0.6,
     },
     {
       label: 'Tab Focus Lock',
       Icon: IconShieldCheck,
       pos: 'bottom-2 left-1/2 -translate-x-1/2',
-      floatClass: 'animate-float-slow',
+      delay: 1.2,
     },
     {
       label: 'Human Verified',
       Icon: IconCheck,
       pos: 'left-1 sm:left-3 top-1/2 -translate-y-1/2',
-      floatClass: 'animate-float-delayed',
+      delay: 1.8,
     },
   ];
 
   return (
     <div className="relative h-72 sm:h-80 w-full max-w-md mx-auto flex items-center justify-center select-none">
-      {/* Slowly rotating outer dashed orbit ring */}
-      <div
+      {/* Framer Motion rotating outer dashed orbit ring */}
+      <motion.div
         aria-hidden="true"
-        className="w-56 h-56 sm:w-64 sm:h-64 rounded-full border border-dashed border-emerald-500/35 animate-spin-slow"
+        animate={{ rotate: 360 }}
+        transition={{ repeat: Infinity, duration: 32, ease: 'linear' }}
+        className="w-56 h-56 sm:w-64 sm:h-64 rounded-full border border-dashed border-emerald-500/35"
       />
       {/* Static inner ambient halo ring */}
       <div
         aria-hidden="true"
-        className="absolute w-36 h-36 sm:w-44 sm:h-44 rounded-full border border-white/[0.08] bg-emerald-500/[0.04]"
+        className="absolute w-36 h-36 sm:w-44 sm:h-44 rounded-full border border-white/[0.08] bg-emerald-500/[0.03]"
       />
 
-      {/* Central Gursha Emblem */}
-      <div className="absolute z-10 w-20 h-20 rounded-3xl bg-gradient-to-tr from-[#0066B3] via-emerald-500 to-[#8CC63F] p-[1.5px] shadow-[0_0_40px_rgba(16,185,129,0.3)] animate-float-slow">
-        <div className="w-full h-full rounded-[22px] bg-[#080a0f] flex flex-col items-center justify-center">
-          <span className="text-2xl font-black font-amharic text-emerald-400">ጉ</span>
-          <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
-            Verified
-          </span>
-        </div>
-      </div>
+      {/* Central Authentic Gursha Crest */}
+      <motion.div
+        animate={{ y: [0, -5, 0] }}
+        transition={{ repeat: Infinity, duration: 5, ease: 'easeInOut' }}
+        className="absolute z-10 w-20 h-20 rounded-3xl bg-[#0b1019] border border-white/[0.14] shadow-[0_0_40px_rgba(16,185,129,0.2)] flex flex-col items-center justify-center gap-0.5"
+      >
+        <GurshaLogo size="md" showWordmark={false} />
+        <span className="text-[8px] font-mono uppercase tracking-[0.2em] text-slate-400">
+          Verified
+        </span>
+      </motion.div>
 
       {/* 4 Upright Floating Verification Nodes */}
-      {nodes.map(({ label, Icon, pos, floatClass }) => (
+      {nodes.map(({ label, Icon, pos, delay }) => (
         <div key={label} className={`absolute ${pos} z-20`}>
-          <div
-            className={`${floatClass} flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0e121b] border border-white/[0.11] shadow-xl text-[11px] font-bold text-slate-200 whitespace-nowrap transition-transform duration-300 hover:scale-105 hover:border-emerald-500/40`}
+          <motion.div
+            animate={{ y: [0, -4, 0] }}
+            transition={{ repeat: Infinity, duration: 4, delay, ease: 'easeInOut' }}
+            whileHover={{ scale: 1.06, borderColor: 'rgba(16, 185, 129, 0.45)' }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0e121b] border border-white/[0.11] shadow-xl text-[11px] font-bold text-slate-200 whitespace-nowrap"
           >
             <Icon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span>{label}</span>
-          </div>
+          </motion.div>
         </div>
       ))}
     </div>
@@ -356,13 +370,27 @@ export function AttentionOrbitDiagram() {
 }
 
 /**
- * Step 03 Story Visual: Fanned floating stack of official Telebirr, CBE Birr, and Ethio Telecom cards.
+ * Step 03 Story Visual: Spring-animated fanned stack of Telebirr, CBE Birr, and Ethio Telecom cards.
  */
 export function EthiopianPayoutFan() {
+  const [hovered, setHovered] = useState(false);
+
   return (
-    <div className="relative h-64 sm:h-72 w-full max-w-md mx-auto flex items-center justify-center group select-none">
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative h-64 sm:h-72 w-full max-w-md mx-auto flex items-center justify-center select-none"
+    >
       {/* Back Card: Ethio Telecom */}
-      <div className="absolute w-44 sm:w-48 h-28 sm:h-32 rounded-2xl bg-gradient-to-br from-[#14532D] to-[#16A34A] border border-[#8CC63F]/45 p-3.5 shadow-2xl transform -rotate-12 -translate-x-16 translate-y-2 transition-transform duration-300 group-hover:-rotate-[18deg] group-hover:-translate-x-24 animate-float-delayed flex flex-col justify-between">
+      <motion.div
+        animate={{
+          rotate: hovered ? -18 : -11,
+          x: hovered ? -88 : -60,
+          y: hovered ? 6 : 8,
+        }}
+        transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+        className="absolute w-44 sm:w-48 h-28 sm:h-32 rounded-2xl bg-gradient-to-br from-[#14532D] to-[#16A34A] border border-[#8CC63F]/45 p-3.5 shadow-2xl flex flex-col justify-between"
+      >
         <div className="flex items-center justify-between">
           <div className="h-7 w-14 rounded-lg bg-white px-1.5 py-0.5 flex items-center justify-center">
             <img
@@ -374,10 +402,18 @@ export function EthiopianPayoutFan() {
           <IconEmvChip className="w-6 h-4 text-emerald-200/80" />
         </div>
         <p className="font-mono text-xs font-bold text-white/90">•••• +251</p>
-      </div>
+      </motion.div>
 
       {/* Middle Card: CBE Birr */}
-      <div className="absolute w-44 sm:w-48 h-28 sm:h-32 rounded-2xl bg-gradient-to-br from-[#4A1259] to-[#6D1B7B] border border-[#D4AF37]/50 p-3.5 shadow-2xl transform rotate-12 translate-x-16 translate-y-2 transition-transform duration-300 group-hover:rotate-[18deg] group-hover:translate-x-24 animate-float-delayed flex flex-col justify-between">
+      <motion.div
+        animate={{
+          rotate: hovered ? 18 : 11,
+          x: hovered ? 88 : 60,
+          y: hovered ? 6 : 8,
+        }}
+        transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+        className="absolute w-44 sm:w-48 h-28 sm:h-32 rounded-2xl bg-gradient-to-br from-[#4A1259] to-[#6D1B7B] border border-[#D4AF37]/50 p-3.5 shadow-2xl flex flex-col justify-between"
+      >
         <div className="flex items-center justify-between">
           <div className="h-7 w-11 rounded-lg bg-white p-1 flex items-center justify-center">
             <img
@@ -389,10 +425,17 @@ export function EthiopianPayoutFan() {
           <IconEmvChip className="w-6 h-4 text-[#D4AF37]" />
         </div>
         <p className="font-mono text-xs font-bold text-white/95">•••• 1000</p>
-      </div>
+      </motion.div>
 
       {/* Front Hero Card: Telebirr */}
-      <div className="relative z-10 w-52 sm:w-56 h-34 sm:h-36 rounded-2xl bg-gradient-to-br from-[#004C82] via-[#0066B3] to-[#0072BC] border border-[#8CC63F]/60 p-4 shadow-[0_20px_50px_rgba(0,0,0,0.6)] flex flex-col justify-between transition-transform duration-300 group-hover:-translate-y-2.5 group-hover:scale-[1.03] animate-float-slow">
+      <motion.div
+        animate={{
+          y: hovered ? -10 : 0,
+          scale: hovered ? 1.03 : 1,
+        }}
+        transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+        className="relative z-10 w-52 sm:w-56 h-34 sm:h-36 rounded-2xl bg-gradient-to-br from-[#004C82] via-[#0066B3] to-[#0072BC] border border-[#8CC63F]/60 p-4 shadow-[0_20px_50px_rgba(0,0,0,0.6)] flex flex-col justify-between"
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <div className="w-9 h-9 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm">
@@ -403,21 +446,23 @@ export function EthiopianPayoutFan() {
               />
             </div>
             <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-[#B8EA6C] block">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#B8EA6C] block">
                 ቴሌብር Wallet
               </span>
-              <span className="text-sm font-black text-white leading-tight block">Telebirr</span>
+              <span className="font-display text-sm font-bold text-white leading-tight block">
+                Telebirr
+              </span>
             </div>
           </div>
           <IconEmvChip className="w-7 h-5 text-[#B8EA6C] shrink-0" />
         </div>
         <div className="flex items-end justify-between">
           <span className="font-mono text-[11px] text-white/80">•••• 09XX</span>
-          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#8CC63F] text-[#052E16]">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#B8EA6C]">
             Instant ETB
           </span>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

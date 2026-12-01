@@ -23,6 +23,8 @@ class CampaignResource extends JsonResource
             'target_cities'    => $this->target_cities ?? [],
             'target_genders'   => $this->target_genders ?? [],
             'status'           => $this->status instanceof \BackedEnum ? $this->status->value : $this->status,
+            'advertiser_name'  => $this->whenLoaded('advertiser', fn () => $this->advertiser?->name),
+            'views_count'      => $this->whenCounted('adInteractions'),
             'started_at'       => $this->started_at instanceof \DateTimeInterface ? $this->started_at->toIso8601String() : $this->started_at,
             'completed_at'     => $this->completed_at instanceof \DateTimeInterface ? $this->completed_at->toIso8601String() : $this->completed_at,
             'created_at'       => $this->created_at instanceof \DateTimeInterface ? $this->created_at->toIso8601String() : $this->created_at,

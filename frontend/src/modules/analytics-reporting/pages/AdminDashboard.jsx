@@ -1,68 +1,261 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import AntifraudStatsCard from '../components/AntifraudStatsCard';
-import BrandRecallBarChart from '../components/BrandRecallBarChart';
-import DemographicsMap from '../components/DemographicsMap';
-import { Button, SpotlightCard, IconShieldCheck } from '@/shared/ui';
+import {
+  Button,
+  KpiSparklineCard,
+  SmoothAreaTrendChart,
+  DonutSplitChart,
+  ProportionalBarList,
+  FunnelProgressCard,
+  ConcentricRadialRings,
+  StatusPill,
+  IconCoins,
+  IconShieldCheck,
+  IconZap,
+  IconTarget,
+  IconRefresh,
+  IconCheck,
+} from '@/shared/ui';
 import { useAdminOverview } from '../hooks/useAnalytics';
-import { formatETB } from '@/shared/utils';
+import {
+  usePayoutQueue,
+  PayoutStatusBadge,
+  WithdrawalStatus,
+  PayoutMethod,
+} from '@/modules/payout-disbursement';
+import { formatETB, formatDate } from '@/shared/utils';
+import { useToast } from '@/shared/hooks';
+
+const TIME_RANGES = [
+  { label: '7d', days: 7 },
+  { label: '30d', days: 30 },
+  { label: '90d', days: 90 },
+];
 
 export default function AdminDashboard() {
-  const { overview, loading, refetch } = useAdminOverview();
+  const [days, setDays] = useState(30);
+  const { overview, loading, refetch } = useAdminOverview(days);
+  const {
+    queue,
+    approveRequest,
+    actionInProgressId,
+    fetchQueue,
+  } = usePayoutQueue('all');
+  const { showToast } = useToast();
 
   const financials = overview?.financials;
   const telemetry = overview?.telemetry;
+  const rawSeries = Array.isArray(overview?.time_series) ? overview.time_series : [];
+  const rawRecentEvents = Array.isArray(overview?.recent_events) ? overview.recent_events : [];
 
   const totalCommitted = Number(financials?.total_committed_budget ?? 0);
   const remainingEscrow = Number(financials?.remaining_escrow_budget ?? 0);
   const consumedSpend = Number(financials?.consumed_ad_spend ?? 0);
   const totalViewerRewards = Number(financials?.total_viewer_rewards ?? 0);
+  const totalDisbursed = Number(financials?.total_disbursed ?? 0);
+  const pendingDisbursements = Number(financials?.pending_disbursements ?? 0);
+  const grossProfit = Number(financials?.gross_profit ?? 0);
   const marginPercentage = Number(financials?.margin_percentage ?? 0);
+  const unpaidViewerLiability = Math.max(0, totalViewerRewards - totalDisbursed);
 
   const activeCampaigns = Number(telemetry?.active_campaigns ?? 0);
   const totalViews = Number(telemetry?.total_views ?? 0);
   const completedViews = Number(telemetry?.completed_views ?? 0);
+  const quizPassedCount = Number(telemetry?.quiz_passed_count ?? 0);
   const comprehension = Number(telemetry?.overall_comprehension ?? 0);
   const attentionScore = Number(telemetry?.attention_score ?? 100);
   const blockedSkips = Number(telemetry?.blocked_skips ?? 0);
 
+  const handleQuickApprove = async (id) => {
+    try {
+      await approveRequest(id);
+      await refetch(days);
+      showToast(`Payout #${id} approved and disbursed.`, 'success');
+    } catch (err) {
+      showToast(err.message || `Unable to approve payout #${id}.`, 'error');
+    }
+  };
+
+  // Real time-series buckets directly from Laravel SQL queries
+  const trendSeries = useMemo(() => {
+    const pointsSource =
+      rawSeries.length > 0
+        ? rawSeries
+        : [{ label: 'Now', views: 0, completed_views: 0, recall_rate: 0, spend_etb: 0, disbursed_etb: 0 }];
+
+    return [
+      {
+        id: 'spend',
+        label: 'Viewer Rewards Earned',
+        unitSuffix: ' ETB',
+        tone: 'emerald',
+        points: pointsSource.map((b) => ({
+          label: b.label,
+          value: Number(b.spend_etb || 0),
+        })),
+      },
+      {
+        id: 'views',
+        label: 'Verified Views',
+        unitSuffix: ' views',
+        tone: 'cyan',
+        points: pointsSource.map((b) => ({
+          label: b.label,
+          value: Number(b.completed_views || 0),
+        })),
+      },
+      {
+        id: 'recall',
+        label: 'Recall Rate',
+        unitSuffix: '%',
+        tone: 'amber',
+        points: pointsSource.map((b) => ({
+          label: b.label,
+          value: Number(b.recall_rate || 0),
+        })),
+      },
+    ];
+  }, [rawSeries]);
+
+  const sparkViews = useMemo(
+    () => (rawSeries.length > 0 ? rawSeries.map((b) => Number(b.views || 0)) : [0, 0]),
+    [rawSeries]
+  );
+  const sparkCompleted = useMemo(
+    () => (rawSeries.length > 0 ? rawSeries.map((b) => Number(b.completed_views || 0)) : [0, 0]),
+    [rawSeries]
+  );
+  const sparkRewards = useMemo(
+    () => (rawSeries.length > 0 ? rawSeries.map((b) => Number(b.spend_etb || 0)) : [0, 0]),
+    [rawSeries]
+  );
+  const sparkDisbursed = useMemo(
+    () => (rawSeries.length > 0 ? rawSeries.map((b) => Number(b.disbursed_etb || 0)) : [0, 0]),
+    [rawSeries]
+  );
+
+  // Mathematically exact accounting slices totaling 100% of Committed Escrow
+  const treasurySegments = useMemo(
+    () => [
+      {
+        label: 'Active Escrow Pool',
+        value: remainingEscrow,
+        color: '#10b981',
+        valueLabel: formatETB(remainingEscrow),
+      },
+      {
+        label: 'Platform Escrow Margin',
+        value: grossProfit,
+        color: '#3b82f6',
+        valueLabel: formatETB(grossProfit),
+      },
+      {
+        label: 'Viewer Vault Liabilities',
+        value: unpaidViewerLiability,
+        color: '#f59e0b',
+        valueLabel: formatETB(unpaidViewerLiability),
+      },
+      {
+        label: 'Disbursed to Rails',
+        value: totalDisbursed,
+        color: '#06b6d4',
+        valueLabel: formatETB(totalDisbursed),
+      },
+    ],
+    [remainingEscrow, grossProfit, unpaidViewerLiability, totalDisbursed]
+  );
+
+  const recentQueue = useMemo(() => {
+    const list = Array.isArray(queue) ? [...queue] : [];
+    list.sort((a, b) => {
+      if (a.status === WithdrawalStatus.PENDING && b.status !== WithdrawalStatus.PENDING) return -1;
+      if (b.status === WithdrawalStatus.PENDING && a.status !== WithdrawalStatus.PENDING) return 1;
+      return Number(b.id || 0) - Number(a.id || 0);
+    });
+    return list.slice(0, 6);
+  }, [queue]);
+
+  // Real city breakdown from DB (no hardcoded fake fallback city arrays)
+  const regionalItems = useMemo(() => {
+    const raw = telemetry?.demographics?.cities;
+    if (Array.isArray(raw) && raw.length > 0) {
+      return raw.map((c) => ({
+        label: c.city || c.name,
+        share: Math.round(Number(c.percentage ?? c.share ?? 0)),
+        countLabel: c.views ? `${c.views} views` : undefined,
+      }));
+    }
+    if (raw && typeof raw === 'object' && Object.keys(raw).length > 0) {
+      const entries = Object.entries(raw);
+      const sum = entries.reduce((acc, [, v]) => acc + Number(v || 0), 0) || 1;
+      return entries
+        .sort(([, a], [, b]) => Number(b || 0) - Number(a || 0))
+        .map(([city, count]) => ({
+          label: city,
+          share: Math.round((Number(count || 0) / sum) * 100),
+          countLabel: `${count} verified`,
+        }));
+    }
+    return [];
+  }, [telemetry]);
+
+  const escrowBurnPct =
+    totalCommitted > 0 ? Math.round((consumedSpend / totalCommitted) * 100) : 0;
+
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Platform Control Room Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-white/[0.07]">
+      {/* Page Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-white/[0.08]">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-              Platform Governance
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
-              Control Room
-            </span>
-          </div>
-          <h1 className="text-2xl font-black text-white tracking-tight">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400 mb-1">
+            Platform Governance · Control Room
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
             Gursha Platform Control Room
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            System double-entry ledger oversight, fraud interception telemetry, and outgoing payout pipeline.
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Real-time escrow parity, anti-cheat telemetry, and live Telebirr/CBE disbursement approvals.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center p-0.5 rounded-lg bg-[#111113] border border-white/[0.08]">
+            {TIME_RANGES.map((range) => (
+              <button
+                key={range.label}
+                type="button"
+                onClick={() => setDays(range.days)}
+                className={`px-2.5 py-1 rounded-md text-xs font-mono transition-colors ${
+                  days === range.days
+                    ? 'bg-[#1c1c21] text-white border border-white/[0.1]'
+                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                }`}
+              >
+                {range.label}
+              </button>
+            ))}
+          </div>
+
           <Button
             variant="secondary"
             size="sm"
-            onClick={refetch}
+            onClick={() => {
+              refetch(days);
+              fetchQueue('all');
+            }}
             disabled={loading}
             loading={loading}
-            className="bg-[#0e121b] border-white/[0.08] text-slate-300 hover:text-white hover:bg-[#141926]"
+            className="bg-[#111113] border-white/[0.08] text-zinc-200 hover:text-white hover:bg-[#18181b] rounded-lg"
           >
-            ↻ Refresh Metrics
+            <IconRefresh className="w-3.5 h-3.5" />
+            <span>Refresh</span>
           </Button>
+
           <Link to="/admin/payouts">
             <Button
               variant="primary"
               size="sm"
-              className="font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+              className="font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
             >
               Disbursement Queue &rarr;
             </Button>
@@ -70,114 +263,286 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Financial Health Summary Cards (Linear-style KPI Grid) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <SpotlightCard glowColor="none" className="p-4 space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Total Committed Budget
-          </span>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-white font-mono">{formatETB(totalCommitted)}</span>
-            <span className="text-[11px] text-slate-400 font-medium">Escrow</span>
-          </div>
-        </SpotlightCard>
+      {/* Row 1: 4 Real-Data Sparkline KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <KpiSparklineCard
+          label="Total Committed Escrow"
+          value={formatETB(totalCommitted)}
+          deltaText={`${activeCampaigns} live`}
+          subtext="active campaigns"
+          tone="emerald"
+          icon={<IconCoins className="w-4 h-4" />}
+          series={sparkViews}
+        />
 
-        <SpotlightCard glowColor="emerald" className="p-4 space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Active Escrow Pool
-          </span>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-emerald-400 font-mono">{formatETB(remainingEscrow)}</span>
-            <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
-              Reserved
-            </span>
-          </div>
-        </SpotlightCard>
+        <KpiSparklineCard
+          label="Active Escrow Pool"
+          value={formatETB(remainingEscrow)}
+          deltaText={`${100 - escrowBurnPct}%`}
+          subtext="unspent reserve"
+          tone="cyan"
+          icon={<IconShieldCheck className="w-4 h-4" />}
+          series={sparkCompleted}
+        />
 
-        <SpotlightCard glowColor="none" className="p-4 space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Consumed Ad Spend
-          </span>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-white font-mono">{formatETB(consumedSpend)}</span>
-            <span className="text-[11px] text-slate-400 font-mono">
-              Margin: {marginPercentage}%
-            </span>
-          </div>
-        </SpotlightCard>
+        <KpiSparklineCard
+          label="Consumed Ad Spend"
+          value={formatETB(consumedSpend)}
+          deltaText={`${marginPercentage}% margin`}
+          subtext={`profit ${formatETB(grossProfit)}`}
+          tone="blue"
+          icon={<IconTarget className="w-4 h-4" />}
+          series={sparkRewards}
+        />
 
-        <SpotlightCard glowColor="amber" className="p-4 space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Viewer Ledger Credits
-          </span>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-amber-300 font-mono">{formatETB(totalViewerRewards)}</span>
-            <span className="text-[11px] text-amber-300/80 font-semibold">
-              Accumulated
-            </span>
-          </div>
-        </SpotlightCard>
+        <KpiSparklineCard
+          label="Viewer Credits & Queue"
+          value={formatETB(totalViewerRewards)}
+          deltaText={`${formatETB(pendingDisbursements)}`}
+          deltaPositive={pendingDisbursements === 0}
+          subtext="pending in queue"
+          tone="amber"
+          icon={<IconZap className="w-4 h-4" />}
+          series={sparkDisbursed}
+        />
       </div>
 
-      {/* Deep Telemetry and Gateway Operations */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <BrandRecallBarChart
-          recallRate={comprehension}
-          passedCount={completedViews}
-          totalViews={totalViews || 1}
+      {/* Row 2: Live Daily Trend Chart (8) + Exact Treasury Split Donut (4) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <SmoothAreaTrendChart
+          className="xl:col-span-8"
+          title={`Escrow Velocity & Recall Trend (${days}d)`}
+          subtitle="Live database aggregation of earned ETB rewards, full completions, and 15s recall accuracy"
+          seriesList={trendSeries}
         />
 
-        <AntifraudStatsCard
-          blockedSkips={blockedSkips}
-          attentionScore={attentionScore}
+        <DonutSplitChart
+          className="xl:col-span-4"
+          title="Escrow & Margin Mix"
+          subtitle="Committed escrow accounting breakdown"
+          centerValue={formatETB(totalCommitted).replace(' ETB', '')}
+          centerLabel="ETB Total"
+          segments={treasurySegments}
         />
+      </div>
 
-        <DemographicsMap demographics={telemetry?.demographics} />
-
-        {/* Disbursement Operations Card */}
-        <SpotlightCard glowColor="emerald" className="p-5 flex flex-col justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Disbursement Pipeline
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                Operational
-              </span>
+      {/* Row 3: Live Disbursement Queue Table (8) + Real DB Platform Activity Feed (4) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <div className="xl:col-span-8 rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden flex flex-col">
+          <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-base font-bold text-white tracking-tight">
+                Recent Disbursement Queue
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Approve pending Telebirr, CBE Birr, or Airtime payouts directly
+              </p>
             </div>
-            <h4 className="text-sm font-black text-white">100 ETB Gate Reconciliation</h4>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              Automated reconciliation with Telebirr, CBE Birr, and Ethio Telecom airtime endpoints with atomic ledger balance locking.
-            </p>
-          </div>
-
-          <div className="my-4 p-3.5 bg-[#080a0f] rounded-2xl border border-white/[0.06] space-y-2">
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-400">Active Campaigns:</span>
-              <span className="font-bold text-white font-mono">{activeCampaigns} active</span>
-            </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-400">Total Stream Invocations:</span>
-              <span className="font-bold text-white font-mono">{totalViews}</span>
-            </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-400">Double-Entry Audit:</span>
-              <span className="font-bold text-emerald-400 flex items-center gap-1">
-                <IconShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Balanced
-              </span>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between">
-            <span className="text-[11px] text-slate-400">Queue Operations</span>
             <Link
               to="/admin/payouts"
-              className="text-xs font-bold text-emerald-400 hover:text-emerald-300 transition"
+              className="text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors whitespace-nowrap"
             >
-              Review Pending Payouts &rarr;
+              View all &rarr;
             </Link>
           </div>
-        </SpotlightCard>
+
+          <div className="overflow-x-auto flex-1">
+            <table className="min-w-full divide-y divide-white/[0.06] text-xs">
+              <thead className="bg-[#09090b] text-left text-[10px] font-mono text-zinc-400 uppercase tracking-[0.14em]">
+                <tr>
+                  <th className="px-5 py-3">Viewer</th>
+                  <th className="px-5 py-3">Rail</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3 text-right">Amount</th>
+                  <th className="px-5 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.05] text-zinc-300">
+                {recentQueue.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="px-5 py-10 text-center text-zinc-500">
+                      No payout requests recorded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  recentQueue.map((req) => {
+                    const isPending = req.status === WithdrawalStatus.PENDING;
+                    const methodLabel =
+                      req.method === PayoutMethod.TELEBIRR
+                        ? 'Telebirr'
+                        : req.method === PayoutMethod.CBE_BIRR
+                        ? 'CBE Birr'
+                        : req.method === PayoutMethod.AIRTIME
+                        ? 'Airtime'
+                        : req.method;
+
+                    return (
+                      <tr key={req.id} className="hover:bg-white/[0.02] transition-colors">
+                        <td className="px-5 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-7 h-7 rounded-full bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-[10px] font-mono font-bold text-zinc-300 shrink-0">
+                              #{req.user_id || req.id}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-mono font-medium text-white truncate">
+                                {req.account_number}
+                              </p>
+                              <p className="text-[10px] font-mono text-zinc-500">
+                                Req #{req.id}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3">
+                          <StatusPill
+                            status={methodLabel}
+                            tone={
+                              req.method === PayoutMethod.TELEBIRR
+                                ? 'amber'
+                                : req.method === PayoutMethod.CBE_BIRR
+                                ? 'purple'
+                                : 'emerald'
+                            }
+                          />
+                        </td>
+                        <td className="px-5 py-3">
+                          <PayoutStatusBadge status={req.status} />
+                        </td>
+                        <td className="px-5 py-3 text-right font-mono font-semibold text-white whitespace-nowrap">
+                          {formatETB(req.amount)}
+                        </td>
+                        <td className="px-5 py-3 text-right whitespace-nowrap">
+                          {isPending ? (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => handleQuickApprove(req.id)}
+                              loading={actionInProgressId === req.id}
+                              disabled={actionInProgressId !== null}
+                              className="text-[11px] font-bold px-2.5 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-md"
+                            >
+                              Approve
+                            </Button>
+                          ) : (
+                            <Link
+                              to="/admin/payouts"
+                              className="text-[11px] font-mono text-zinc-500 hover:text-zinc-300"
+                            >
+                              Inspect
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Real Platform Audit Events Stream */}
+        <div className="xl:col-span-4 rounded-xl border border-white/[0.08] bg-[#111113] p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-display text-base font-bold text-white tracking-tight">
+                Recent Ledger &amp; Payout Events
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">Live database transactions</p>
+            </div>
+            <Link
+              to="/admin/campaigns"
+              className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+            >
+              Campaigns &rarr;
+            </Link>
+          </div>
+
+          {rawRecentEvents.length === 0 ? (
+            <div className="py-10 text-center text-xs text-zinc-500 font-mono my-auto">
+              No ledger or payout events logged yet.
+            </div>
+          ) : (
+            <div className="space-y-3.5 my-auto">
+              {rawRecentEvents.map((item) => (
+                <div key={item.id} className="flex items-start gap-3">
+                  <div
+                    className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${
+                      item.tone === 'amber'
+                        ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                        : item.tone === 'cyan'
+                        ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                        : item.tone === 'rose'
+                        ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                        : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    }`}
+                  >
+                    <IconCheck className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-white truncate">{item.title}</p>
+                    <p className="text-[11px] text-zinc-400 truncate">{item.detail}</p>
+                    <span className="text-[10px] font-mono text-zinc-500 block mt-0.5">
+                      {item.created_at ? formatDate(item.created_at) : 'Recent'}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Row 4: Real City Reach + Attention Funnel + Concentric Integrity Rings */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <ProportionalBarList
+          title="Ethiopian Audience Reach"
+          subtitle="Live geographic distribution of verified sessions"
+          items={regionalItems}
+          emptyText="No city sessions recorded yet."
+          footerLeft="Geographic Data"
+          footerRight="DB Aggregated"
+        />
+
+        <FunnelProgressCard
+          title="Verification Attention Funnel"
+          subtitle="Playthrough conversion & scrub defense"
+          stages={[
+            {
+              label: 'Streams Initiated',
+              valueLabel: String(totalViews),
+              percentage: totalViews > 0 ? 100 : 0,
+              note: totalViews > 0 ? '100%' : '0%',
+            },
+            {
+              label: '100% Video Watched',
+              valueLabel: String(completedViews),
+              percentage: totalViews > 0 ? Math.round((completedViews / totalViews) * 100) : 0,
+              note: `${attentionScore}%`,
+            },
+            {
+              label: '15s Recall Passed',
+              valueLabel: String(quizPassedCount),
+              percentage: Math.round(comprehension),
+              note: `${comprehension}% recall`,
+            },
+          ]}
+          footerLeft="Blocked Scrub / Skips"
+          footerRight={`${blockedSkips} intercepted`}
+        />
+
+        <ConcentricRadialRings
+          title="Integrity & Settlement Health"
+          subtitle="Platform quality & clearinghouse ratios"
+          rings={[
+            { label: 'Attention Integrity', percentage: attentionScore, color: '#10b981' },
+            { label: '15s Recall Accuracy', percentage: comprehension, color: '#06b6d4' },
+            { label: 'Escrow Utilization', percentage: escrowBurnPct, color: '#3b82f6' },
+            { label: 'Margin Capture', percentage: marginPercentage, color: '#f59e0b' },
+          ]}
+          footerLeft="Protection Stack"
+          footerRight="Turnstile + Visibility + Quiz"
+        />
       </div>
     </div>
   );

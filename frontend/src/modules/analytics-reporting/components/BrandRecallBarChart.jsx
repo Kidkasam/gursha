@@ -6,14 +6,14 @@ export default function BrandRecallBarChart({ recallRate = 0, passedCount = 0, t
   const benchmark = 80; // Gursha quality benchmark
 
   return (
-    <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl flex flex-col justify-between">
+    <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 flex flex-col justify-between">
       <div className="space-y-1">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
             Audience Comprehension
           </span>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-500/30">
-            <IconShieldCheck className="w-3 h-3 text-emerald-400" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400">
+            <IconShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             15s Recall
           </span>
         </div>

@@ -26,6 +26,7 @@ class AnalyticsReportResource extends JsonResource
                 'blocked_skips' => $this->resource['blocked_skips'] ?? 0,
                 'sentiment' => $this->resource['sentiment'] ?? [],
                 'demographics' => $this->resource['demographics'] ?? [],
+                'time_series' => $this->resource['time_series'] ?? [],
             ];
         }
 

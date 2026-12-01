@@ -25,8 +25,10 @@ export async function getMeApi() {
   return response.data;
 }
 
-export async function logoutApi() {
-  const response = await apiClient.post('/auth/logout');
+export async function logoutApi(tokenOverride = null) {
+  const token = tokenOverride || localStorage.getItem('gursha_token');
+  const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+  const response = await apiClient.post('/auth/logout', {}, headers ? { headers } : undefined);
   return response.data;
 }
 

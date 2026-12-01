@@ -27,9 +27,11 @@ export function AuthProvider({ children }) {
   });
 
   const [loading, setLoading] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [error, setError] = useState(null);
 
   const saveSession = useCallback((authToken, userData) => {
+    setIsLoggingOut(false);
     if (authToken) {
       localStorage.setItem('gursha_token', authToken);
       setToken(authToken);
@@ -95,25 +97,28 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async (onSuccess) => {
-    // Optimistic signout: immediately clear local state & redirect so UI responds instantly
+    setIsLoggingOut(true);
+    const currentToken = localStorage.getItem('gursha_token');
+    if (currentToken) {
+      try {
+        await logoutApi(currentToken);
+      } catch {
+        // ignore network errors or already-revoked tokens
+      }
+    }
+
     localStorage.removeItem('gursha_token');
     localStorage.removeItem('gursha_user');
     setToken(null);
     setUser(null);
     onSuccess?.();
-
-    // Inform backend asynchronously to revoke access token
-    try {
-      await logoutApi();
-    } catch {
-      // ignore network errors or already-revoked tokens
-    }
   };
 
   const value = {
     user,
     token,
     isAuthenticated: !!user && !!token,
+    isLoggingOut,
     loading,
     error,
     login,
@@ -141,6 +146,7 @@ export function useAuth() {
       user,
       token,
       isAuthenticated: !!user && !!token,
+      isLoggingOut: false,
       loading: false,
       error: null,
       login: async () => {},

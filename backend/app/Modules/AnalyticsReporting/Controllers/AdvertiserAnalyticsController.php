@@ -6,9 +6,11 @@ namespace App\Modules\AnalyticsReporting\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\AnalyticsReporting\Actions\AggregateSurveySentimentAction;
+use App\Modules\AnalyticsReporting\Actions\BuildTimeSeriesAction;
 use App\Modules\AnalyticsReporting\Actions\CalculateBrandRecallRateAction;
 use App\Modules\AnalyticsReporting\DTOs\AnalyticsMetricsDTO;
 use App\Modules\AnalyticsReporting\Resources\AnalyticsReportResource;
+use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Models\SurveyResponse;
 use App\Modules\CampaignMedia\Models\Campaign;
 use Illuminate\Http\JsonResponse;
@@ -17,14 +19,15 @@ use Illuminate\Http\Request;
 class AdvertiserAnalyticsController extends Controller
 {
     /**
-     * GET /api/analytics/campaign/{id}
-     * Returns recall rates, sentiment pie breakdowns, attention telemetry, and viewer demographics.
+     * GET /api/analytics/campaign/{id}?days=30
+     * Returns recall rates, sentiment breakdown, attention telemetry, demographics, and real daily time series.
      */
     public function show(
         Request $request,
         int $campaignId,
         CalculateBrandRecallRateAction $recallAction,
-        AggregateSurveySentimentAction $sentimentAction
+        AggregateSurveySentimentAction $sentimentAction,
+        BuildTimeSeriesAction $timeSeriesAction
     ): JsonResponse {
         $campaign = Campaign::findOrFail($campaignId);
         $user = $request->user();
@@ -36,10 +39,11 @@ class AdvertiserAnalyticsController extends Controller
             ], 403);
         }
 
+        $days = (int) $request->query('days', 30);
         $detailed = $recallAction->getDetailedMetrics($campaign->id);
         $sentiment = $sentimentAction->execute($campaign->id);
 
-        // Demographic breakdown of survey respondents
+        // Real geographic breakdown: Survey respondents first, falling back to authenticated interactions
         $cityCounts = SurveyResponse::query()
             ->where('campaign_id', $campaign->id)
             ->join('users', 'survey_responses.user_id', '=', 'users.id')
@@ -48,6 +52,23 @@ class AdvertiserAnalyticsController extends Controller
             ->groupBy('users.city')
             ->pluck('count', 'city')
             ->toArray();
+
+        if (empty($cityCounts)) {
+            $cityCounts = AdInteraction::query()
+                ->where('campaign_id', $campaign->id)
+                ->join('users', 'ad_interactions.user_id', '=', 'users.id')
+                ->whereNotNull('users.city')
+                ->selectRaw('users.city, COUNT(*) as count')
+                ->groupBy('users.city')
+                ->pluck('count', 'city')
+                ->toArray();
+        }
+
+        $timeSeries = $timeSeriesAction->execute(
+            $days,
+            (int) $campaign->id,
+            (float) $campaign->reward_per_view
+        );
 
         $dto = new AnalyticsMetricsDTO(
             totalViews: (int) $detailed['total_views'],
@@ -59,7 +80,8 @@ class AdvertiserAnalyticsController extends Controller
             sentimentScores: $sentiment,
             demographicsBreakdown: [
                 'cities' => $cityCounts,
-            ]
+            ],
+            timeSeries: $timeSeries
         );
 
         return response()->json([

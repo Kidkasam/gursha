@@ -7,7 +7,7 @@ export { default as QuestDrawer } from './components/QuestDrawer';
 
 export { default as FeedPage } from './pages/FeedPage';
 
-export { useCampaignFeed } from './hooks/useCampaignFeed';
+export { useCampaignFeed, useManagedCampaigns } from './hooks/useCampaignFeed';
 
 export * from './api/campaignApi';
 export * from './types';

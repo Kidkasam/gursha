@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { LiveBalanceBadge } from '@/modules/ledger-wallet';
 import {
+  GurshaLogo,
   TextSwap,
   IconWallet,
   IconUser,
@@ -13,25 +14,82 @@ import {
   IconTarget,
   IconZap,
   IconSettings,
+  IconSearch,
 } from '@/shared/ui';
+import { getHomeRouteForRole, getRoleDisplayTitle, normalizeRole } from '@/shared/utils';
 
-const LIVE_ACTIVITIES = [
-  { id: 1, text: 'Dawit K. completed Telebirr 30s Quest (+5.00 ETB)', time: 'Just now' },
-  { id: 2, text: 'Abebe B. cashed out 250 ETB via Telebirr', time: '1m ago' },
-  { id: 3, text: 'Selam T. completed Airlines 60s Quest (+10.00 ETB)', time: '2m ago' },
-  { id: 4, text: 'Yohannes G. withdrew 150 ETB to CBE Birr', time: '4m ago' },
-  { id: 5, text: 'Bethelhem D. completed Feres Quest (+2.50 ETB)', time: '5m ago' },
-];
+const TICKERS_BY_ROLE = {
+  viewer: [
+    { text: 'Verified 15s recall checks credit ETB straight to your vault', time: 'Ledger' },
+    { text: '100 ETB threshold unlocks 0%-fee Telebirr, CBE Birr & Airtime payouts', time: 'Rails' },
+    { text: 'Keep playback tab focused for uninterrupted verification credits', time: 'Anti-Cheat' },
+  ],
+  advertiser: [
+    { text: 'Verified CPV charges escrow only after 100% completion & recall pass', time: 'Escrow' },
+    { text: 'Regional targeting active across Ethiopian city hubs', time: 'Targeting' },
+    { text: 'Client-side seek and blur defense protects campaign budget', time: 'Defense' },
+  ],
+  admin: [
+    { text: 'Double-entry ledger audit balanced across all ETB vaults', time: 'Synced' },
+    { text: '100 ETB cashout gate active across Telebirr, CBE Birr & Airtime', time: 'Active' },
+    { text: 'Anti-cheat playback & escrow parity monitoring active', time: 'Online' },
+  ],
+};
 
 export default function AuthenticatedLayout({ user, onLogout, children }) {
-  const isAdvertiser = user?.role === 'advertiser' || user?.role === 'admin';
-  const isAdmin = user?.role === 'admin';
+  const navigate = useNavigate();
+  const role = normalizeRole(user);
+  const homeRoute = getHomeRouteForRole(role);
+  const roleLabel = getRoleDisplayTitle(role);
+  const isViewer = role === 'viewer';
+  const isAdvertiser = role === 'advertiser';
+  const isAdmin = role === 'admin';
 
   const [userMenuRendered, setUserMenuRendered] = useState(false);
   const [userMenuPhase, setUserMenuPhase] = useState('');
   const [tickerIndex, setTickerIndex] = useState(0);
+  const [jumpQuery, setJumpQuery] = useState('');
+  const [jumpOpen, setJumpOpen] = useState(false);
   const userMenuRef = useRef(null);
+  const jumpRef = useRef(null);
   const closeTimerRef = useRef(null);
+
+  const tickerItems = TICKERS_BY_ROLE[role] || TICKERS_BY_ROLE.viewer;
+
+  const jumpDestinations = useMemo(() => {
+    if (isAdmin) {
+      return [
+        { label: 'Control Room Overview', path: '/admin', hint: 'Treasury & Telemetry' },
+        { label: 'Disbursement Queue', path: '/admin/payouts', hint: 'Approve Telebirr / CBE' },
+        { label: 'Campaign Moderation', path: '/admin/campaigns', hint: 'Pause / Activate Quests' },
+        { label: 'Campaign Analytics', path: '/advertiser', hint: 'Recall & Escrow Audit' },
+        { label: 'Account Settings', path: '/settings', hint: 'Operating Region' },
+        { label: 'Public Landing Page', path: '/', hint: 'Homepage' },
+      ];
+    }
+    if (isAdvertiser) {
+      return [
+        { label: 'Campaign Portal', path: '/advertiser', hint: 'Escrow & Analytics' },
+        { label: 'Account Settings', path: '/settings', hint: 'Organization Profile' },
+        { label: 'Public Landing Page', path: '/', hint: 'Homepage' },
+      ];
+    }
+    return [
+      { label: 'Quest Offerwall', path: '/feed', hint: 'Watch & Earn ETB' },
+      { label: 'Cashout Shop & Ledger', path: '/wallet', hint: 'Telebirr / CBE Birr' },
+      { label: 'Profile & Demographics', path: '/settings', hint: 'City & Matching' },
+      { label: 'Public Landing Page', path: '/', hint: 'Homepage' },
+    ];
+  }, [isAdmin, isAdvertiser]);
+
+  const filteredJumps = useMemo(() => {
+    const q = jumpQuery.trim().toLowerCase();
+    if (!q) return jumpDestinations;
+    return jumpDestinations.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) || item.hint.toLowerCase().includes(q)
+    );
+  }, [jumpQuery, jumpDestinations]);
 
   const openMenu = useCallback(() => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
@@ -58,25 +116,25 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
   };
 
   useEffect(() => {
+    setTickerIndex(0);
     const timer = setInterval(() => {
-      setTickerIndex((prev) => (prev + 1) % LIVE_ACTIVITIES.length);
-    }, 3600);
+      setTickerIndex((prev) => (prev + 1) % tickerItems.length);
+    }, 3800);
     return () => clearInterval(timer);
-  }, []);
+  }, [tickerItems.length]);
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
         closeMenu();
       }
+      if (jumpRef.current && !jumpRef.current.contains(e.target)) {
+        setJumpOpen(false);
+      }
     };
-    if (userMenuRendered) {
-      document.addEventListener('mousedown', handleOutsideClick);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-    };
-  }, [userMenuRendered, closeMenu]);
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [closeMenu]);
 
   const userInitials = user?.name
     ? user.name
@@ -87,45 +145,116 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
         .toUpperCase()
     : 'U';
 
-  const currentActivity = LIVE_ACTIVITIES[tickerIndex];
+  const currentActivity = tickerItems[tickerIndex % tickerItems.length];
+
+  const desktopLinkClass = (activeTone = 'emerald') => ({ isActive }) => {
+    const activeStyles = {
+      emerald: 'bg-emerald-500/12 text-emerald-400 border-emerald-500/20',
+      amber: 'bg-amber-500/12 text-amber-300 border-amber-500/20',
+      purple: 'bg-purple-500/12 text-purple-300 border-purple-500/20',
+      neutral: 'bg-white/[0.08] text-white border-white/[0.12]',
+    };
+    return `flex items-center justify-between px-3 py-2.5 rounded-lg transition-colors border text-xs font-medium ${
+      isActive
+        ? activeStyles[activeTone] || activeStyles.neutral
+        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] border-transparent'
+    }`;
+  };
 
   return (
-    <div className="min-h-screen bg-[#080a0f] text-slate-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-white relative">
-      {/* Subtle top canvas ambient radial wash */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-emerald-500/[0.06] via-transparent to-transparent -z-0"
-      />
-
+    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-950 relative">
       {/* ========================================================
-          1. TOP GLASSMORPHIC HEADER
+          1. COMPACT MATTE TOP HEADER
           ======================================================== */}
-      <header className="sticky top-0 z-40 h-16 border-b border-white/[0.06] bg-[#080a0f]/85 backdrop-blur-2xl px-4 sm:px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4 sm:gap-6 flex-1 min-w-0">
-          {/* Mobile Brand Logo */}
-          <Link to="/feed" className="flex items-center gap-2.5 lg:hidden shrink-0 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-amber-500 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
-              <span className="text-base font-black font-amharic">ጉ</span>
-            </div>
-            <span className="font-black text-lg tracking-tight text-white">
-              Gursha<span className="text-emerald-400">.</span>
-            </span>
+      <header className="sticky top-0 z-40 h-16 border-b border-white/[0.08] bg-[#09090b]/90 backdrop-blur-xl px-4 sm:px-6 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3 sm:gap-5 flex-1 min-w-0">
+          {/* Mobile Brand Logo routed to Actor Home */}
+          <Link to={homeRoute} className="flex items-center gap-2 lg:hidden shrink-0 group">
+            <GurshaLogo size="sm" />
           </Link>
 
-          {/* Live Community Activity Ticker Pill */}
-          <div className="hidden md:flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[#0e121b] border border-white/[0.07] text-xs max-w-md min-w-0 shadow-inner">
-            <span className="block min-w-0 truncate text-slate-300 font-medium">
+          {/* Quick Jump / Workspace Search (Desktop) */}
+          <div ref={jumpRef} className="relative hidden md:block w-64 lg:w-72">
+            <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-zinc-500 pointer-events-none">
+              <IconSearch className="w-3.5 h-3.5" />
+            </span>
+            <input
+              type="text"
+              value={jumpQuery}
+              onFocus={() => setJumpOpen(true)}
+              onChange={(e) => {
+                setJumpQuery(e.target.value);
+                setJumpOpen(true);
+              }}
+              placeholder="Jump to view..."
+              aria-label="Jump to workspace view"
+              className="w-full pl-8 pr-10 py-1.5 text-xs rounded-lg bg-[#111113] border border-white/[0.08] focus:border-emerald-500/50 focus:outline-none text-zinc-200 placeholder-zinc-500 transition-colors"
+            />
+            <span className="absolute inset-y-0 right-2 flex items-center pointer-events-none">
+              <kbd className="text-[10px] font-mono text-zinc-500 px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.06]">
+                /
+              </kbd>
+            </span>
+
+            {jumpOpen && (
+              <div className="absolute left-0 right-0 mt-1.5 rounded-xl bg-[#111113] border border-white/[0.1] shadow-2xl py-1.5 z-50">
+                {filteredJumps.length === 0 ? (
+                  <p className="px-3 py-2 text-[11px] text-zinc-500">No matching views</p>
+                ) : (
+                  filteredJumps.map((item) => (
+                    <button
+                      key={item.path}
+                      type="button"
+                      onClick={() => {
+                        setJumpOpen(false);
+                        setJumpQuery('');
+                        navigate(item.path);
+                      }}
+                      className="w-full px-3 py-2 text-left hover:bg-white/[0.05] flex items-center justify-between gap-2 transition-colors"
+                    >
+                      <span className="text-xs font-medium text-zinc-200">{item.label}</span>
+                      <span className="text-[10px] font-mono text-zinc-500">{item.hint}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Role-Specific Live Activity Line */}
+          <div className="hidden xl:flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-[#111113] border border-white/[0.07] text-xs max-w-md min-w-0">
+            <span className="block min-w-0 truncate text-zinc-300 font-medium">
               <TextSwap text={currentActivity.text} className="truncate max-w-full align-bottom" />
             </span>
-            <span className="text-[10px] text-slate-500 font-mono shrink-0 ml-auto pl-2.5 border-l border-white/[0.07]">
+            <span className="text-[10px] text-zinc-500 font-mono shrink-0 ml-auto pl-2.5 border-l border-white/[0.07]">
               {currentActivity.time}
             </span>
           </div>
         </div>
 
-        {/* Right Section: Balance + Origin-Aware User Menu */}
-        <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
-          <LiveBalanceBadge />
+        {/* Right Section: Actor Quick Action + Account Menu */}
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          {isViewer && <LiveBalanceBadge />}
+
+          {isAdvertiser && (
+            <Link
+              to="/advertiser"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-colors"
+            >
+              <IconBuilding className="w-3.5 h-3.5" />
+              <span>Campaign Portal</span>
+            </Link>
+          )}
+
+          {isAdmin && (
+            <Link
+              to="/admin/payouts"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-colors"
+            >
+              <IconZap className="w-3.5 h-3.5" />
+              <span>Disbursement Queue</span>
+            </Link>
+          )}
 
           {user && (
             <div className="relative" ref={userMenuRef}>
@@ -133,87 +262,109 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                 type="button"
                 onClick={toggleMenu}
                 aria-expanded={userMenuPhase === 'is-open'}
-                className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-xl border border-white/[0.08] hover:border-white/[0.16] bg-[#0e121b] hover:bg-[#141926] transition-all focus:outline-none"
+                className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-lg border border-white/[0.08] hover:border-white/[0.16] bg-[#111113] hover:bg-[#16161a] transition-colors focus:outline-none"
               >
-                <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 flex items-center justify-center text-xs font-black">
+                <div className="w-7 h-7 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-xs font-bold font-mono">
                   {userInitials}
                 </div>
                 <div className="hidden sm:flex flex-col text-left">
-                  <span className="text-xs font-bold text-white max-w-[90px] truncate leading-tight">
+                  <span className="text-xs font-semibold text-white max-w-[96px] truncate leading-tight">
                     {user.name}
                   </span>
-                  <span className="text-[9px] font-bold text-emerald-400 uppercase tracking-wider font-mono">
-                    {user.role || 'Viewer'}
+                  <span className="text-[10px] text-zinc-400 font-mono leading-tight">
+                    {roleLabel}
                   </span>
                 </div>
-                <IconChevronDown className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
+                <IconChevronDown className="w-3.5 h-3.5 text-zinc-400 ml-0.5" />
               </button>
 
               {userMenuRendered && (
                 <div
                   data-origin="top-right"
-                  className={`t-dropdown ${userMenuPhase} absolute right-0 mt-2 w-60 bg-[#0e121b] rounded-2xl shadow-2xl border border-white/[0.1] py-2 z-50`}
+                  className={`t-dropdown ${userMenuPhase} absolute right-0 mt-2 w-60 bg-[#111113] rounded-xl shadow-2xl border border-white/[0.1] py-2 z-50`}
                 >
                   <div className="px-4 py-2.5 border-b border-white/[0.07]">
-                    <p className="text-xs font-black text-white truncate">{user.name}</p>
-                    <p className="text-[11px] text-slate-400 font-mono truncate">{user.phone}</p>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                        {user.role || 'Viewer'}
+                    <p className="text-xs font-bold text-white truncate">{user.name}</p>
+                    <p className="text-[11px] text-zinc-400 font-mono truncate">{user.phone}</p>
+                    <div className="mt-1.5 flex items-center gap-2 text-[10px] font-mono">
+                      <span className="uppercase tracking-wider text-emerald-400 font-semibold">
+                        {roleLabel}
                       </span>
-                      <span className="text-[10px] text-slate-500 font-mono">ID #{user.id}</span>
+                      <span className="text-zinc-600">·</span>
+                      <span className="text-zinc-500">ID #{user.id}</span>
                     </div>
                   </div>
 
-                  <div className="py-1 text-xs text-slate-300">
-                    <Link
-                      to="/feed"
-                      onClick={closeMenu}
-                      className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
-                    >
-                      <IconPlay className="w-4 h-4 text-emerald-400" />
-                      <span>Quest Offerwall</span>
-                    </Link>
+                  <div className="py-1 text-xs text-zinc-300">
+                    {isViewer && (
+                      <>
+                        <Link
+                          to="/feed"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconPlay className="w-4 h-4 text-emerald-400" />
+                          <span>Quest Offerwall</span>
+                        </Link>
+                        <Link
+                          to="/wallet"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconWallet className="w-4 h-4 text-amber-400" />
+                          <span>Cashout Shop</span>
+                        </Link>
+                      </>
+                    )}
 
-                    <Link
-                      to="/wallet"
-                      onClick={closeMenu}
-                      className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
-                    >
-                      <IconWallet className="w-4 h-4 text-amber-400" />
-                      <span>Cashout Shop</span>
-                    </Link>
-
-                    <Link
-                      to="/settings"
-                      onClick={closeMenu}
-                      className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
-                    >
-                      <IconUser className="w-4 h-4 text-slate-400" />
-                      <span>Account Settings</span>
-                    </Link>
-
-                    {isAdvertiser && (
+                    {(isAdvertiser || isAdmin) && (
                       <Link
                         to="/advertiser"
                         onClick={closeMenu}
                         className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
                       >
                         <IconBuilding className="w-4 h-4 text-purple-400" />
-                        <span>Advertiser Portal</span>
+                        <span>{isAdmin ? 'Campaign Oversight' : 'Campaign Portal'}</span>
                       </Link>
                     )}
 
                     {isAdmin && (
-                      <Link
-                        to="/admin"
-                        onClick={closeMenu}
-                        className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
-                      >
-                        <IconShieldCheck className="w-4 h-4 text-emerald-400" />
-                        <span>Admin Control Room</span>
-                      </Link>
+                      <>
+                        <Link
+                          to="/admin"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconShieldCheck className="w-4 h-4 text-emerald-400" />
+                          <span>Control Room</span>
+                        </Link>
+                        <Link
+                          to="/admin/payouts"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconZap className="w-4 h-4 text-amber-400" />
+                          <span>Disbursement Queue</span>
+                        </Link>
+                        <Link
+                          to="/admin/campaigns"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconBuilding className="w-4 h-4 text-cyan-400" />
+                          <span>Campaign Moderation</span>
+                        </Link>
+                      </>
                     )}
+
+                    <Link
+                      to="/settings"
+                      onClick={closeMenu}
+                      className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                    >
+                      <IconUser className="w-4 h-4 text-zinc-400" />
+                      <span>Account Settings</span>
+                    </Link>
                   </div>
 
                   <div className="pt-1 border-t border-white/[0.07]">
@@ -223,9 +374,9 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                         closeMenu();
                         onLogout?.();
                       }}
-                      className="w-full text-left flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10 transition"
+                      className="w-full text-left flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition"
                     >
-                      <IconLogOut className="w-4 h-4 text-red-400" />
+                      <IconLogOut className="w-4 h-4 text-rose-400" />
                       <span>Sign Out</span>
                     </button>
                   </div>
@@ -237,150 +388,164 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
       </header>
 
       {/* ========================================================
-          2. MAIN BODY (Sidebar Rail + Content Canvas)
+          2. MAIN BODY (Actor Sidebar Rail + Content Canvas)
           ======================================================== */}
       <div className="flex flex-1 min-h-[calc(100vh-4rem)] relative">
         {/* Desktop Sidebar Navigation */}
-        <aside className="hidden lg:flex w-64 flex-col justify-between border-r border-white/[0.06] bg-[#080a0f]/80 p-4 shrink-0">
+        <aside className="hidden lg:flex w-60 flex-col justify-between border-r border-white/[0.08] bg-[#09090b] p-4 shrink-0">
           <div className="space-y-6">
-            <Link to="/feed" className="flex items-center gap-3 px-2 group">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
-                <span className="text-xl font-black font-amharic">ጉ</span>
-              </div>
-              <div className="flex flex-col">
-                <span className="font-black text-xl tracking-tight text-white">
-                  Gursha<span className="text-emerald-400">.</span>
-                </span>
-                <span className="text-[10px] text-slate-500 font-medium font-amharic -mt-0.5">
-                  የተረጋገጠ ሽልማት
-                </span>
-              </div>
+            <Link to={homeRoute} className="flex items-center px-1.5 group">
+              <GurshaLogo size="md" showTagline />
             </Link>
 
-            <nav className="space-y-1.5 text-xs font-bold">
-              <NavLink
-                to="/feed"
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all border ${
-                    isActive
-                      ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 shadow-[0_0_20px_rgba(16,185,129,0.08)]'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border-transparent'
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3">
-                  <IconTarget className="w-4 h-4 shrink-0" />
-                  <span>Quests &amp; Earn</span>
-                </div>
-                <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950">
-                  LIVE
-                </span>
-              </NavLink>
+            <nav className="space-y-1.5">
+              {isViewer && (
+                <>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500 px-3 block mb-1">
+                    Viewer Workspace
+                  </span>
+                  <NavLink to="/feed" className={desktopLinkClass('emerald')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconTarget className="w-4 h-4 shrink-0" />
+                      <span>Quests &amp; Earn</span>
+                    </div>
+                    <span className="text-[10px] font-mono text-emerald-400">ETB</span>
+                  </NavLink>
 
-              <NavLink
-                to="/wallet"
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all border ${
-                    isActive
-                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/30 shadow-[0_0_20px_rgba(245,158,11,0.08)]'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border-transparent'
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3">
-                  <IconZap className="w-4 h-4 shrink-0" />
-                  <span>Cashout Shop</span>
-                </div>
-                <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/25">
-                  Instant
-                </span>
-              </NavLink>
-
-              <NavLink
-                to="/settings"
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all border ${
-                    isActive
-                      ? 'bg-white/[0.08] text-white border-white/[0.14]'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border-transparent'
-                  }`
-                }
-              >
-                <IconSettings className="w-4 h-4 shrink-0" />
-                <span>Profile Settings</span>
-              </NavLink>
+                  <NavLink to="/wallet" className={desktopLinkClass('amber')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconZap className="w-4 h-4 shrink-0" />
+                      <span>Cashout Shop</span>
+                    </div>
+                    <span className="text-[10px] font-mono text-zinc-400">T+0</span>
+                  </NavLink>
+                </>
+              )}
 
               {isAdvertiser && (
-                <div className="pt-3 mt-2 border-t border-white/[0.06]">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-3.5 block mb-1.5">
+                <>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500 px-3 block mb-1">
                     Advertiser Suite
                   </span>
-                  <NavLink
-                    to="/advertiser"
-                    className={({ isActive }) =>
-                      `flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all border ${
-                        isActive
-                          ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
-                          : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border-transparent'
-                      }`
-                    }
-                  >
-                    <IconBuilding className="w-4 h-4 shrink-0" />
-                    <span>Campaign Portal</span>
+                  <NavLink to="/advertiser" className={desktopLinkClass('emerald')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconBuilding className="w-4 h-4 shrink-0" />
+                      <span>Campaign Portal</span>
+                    </div>
                   </NavLink>
-                </div>
+                </>
               )}
 
               {isAdmin && (
-                <div className="pt-2 space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-3.5 block mb-1">
+                <>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500 px-3 block mb-1">
                     Operations
                   </span>
-                  <NavLink
-                    to="/admin"
-                    end
-                    className={({ isActive }) =>
-                      `flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all border ${
-                        isActive
-                          ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                          : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border-transparent'
-                      }`
-                    }
-                  >
-                    <IconBuilding className="w-4 h-4 shrink-0" />
-                    <span>Control Room</span>
+                  <NavLink to="/admin" end className={desktopLinkClass('emerald')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>Control Room</span>
+                    </div>
                   </NavLink>
-                  <NavLink
-                    to="/admin/payouts"
-                    className={({ isActive }) =>
-                      `flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all border ${
-                        isActive
-                          ? 'bg-red-500/10 text-red-300 border-red-500/30'
-                          : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border-transparent'
-                      }`
-                    }
-                  >
-                    <IconShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>Admin Payouts</span>
+                  <NavLink to="/admin/payouts" className={desktopLinkClass('amber')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconZap className="w-4 h-4 shrink-0" />
+                      <span>Disbursement Queue</span>
+                    </div>
                   </NavLink>
-                </div>
+                  <NavLink to="/admin/campaigns" className={desktopLinkClass('emerald')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconPlay className="w-4 h-4 shrink-0" />
+                      <span>Campaign Moderation</span>
+                    </div>
+                  </NavLink>
+
+                  <div className="pt-3 mt-2 border-t border-white/[0.06]">
+                    <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500 px-3 block mb-1.5">
+                      Oversight
+                    </span>
+                    <NavLink to="/advertiser" className={desktopLinkClass('purple')}>
+                      <div className="flex items-center gap-2.5">
+                        <IconBuilding className="w-4 h-4 shrink-0" />
+                        <span>Campaign Oversight</span>
+                      </div>
+                    </NavLink>
+                  </div>
+                </>
               )}
+
+              <div className="pt-2 border-t border-white/[0.06] mt-2">
+                <NavLink to="/settings" className={desktopLinkClass('neutral')}>
+                  <div className="flex items-center gap-2.5">
+                    <IconSettings className="w-4 h-4 shrink-0" />
+                    <span>{isViewer ? 'Profile & Demographics' : 'Account Settings'}</span>
+                  </div>
+                </NavLink>
+              </div>
             </nav>
           </div>
 
-          {/* Sidebar Footer Vault Widget */}
-          <div className="p-3.5 rounded-2xl bg-[#0e121b] border border-white/[0.07] space-y-2">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400 font-medium">Cashout Gate</span>
-              <span className="font-bold text-amber-300 font-mono">100 ETB</span>
+          {/* Bottom Role Rail & Actor Dock */}
+          <div className="space-y-3">
+            <div className="p-3 rounded-xl bg-[#111113] border border-white/[0.07] space-y-1.5">
+              {isViewer && (
+                <>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-zinc-400">Cashout Gate</span>
+                    <span className="font-semibold text-amber-300 font-mono">100 ETB</span>
+                  </div>
+                  <p className="text-[10px] font-mono text-zinc-500">
+                    Telebirr · CBE Birr · Airtime
+                  </p>
+                </>
+              )}
+
+              {isAdvertiser && (
+                <>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-zinc-400">Escrow Engine</span>
+                    <span className="font-semibold text-emerald-400 font-mono">Verified CPV</span>
+                  </div>
+                  <p className="text-[10px] font-mono text-zinc-500">
+                    Chapa · 15s Recall Proof
+                  </p>
+                </>
+              )}
+
+              {isAdmin && (
+                <>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-zinc-400">Platform Ledger</span>
+                    <span className="font-semibold text-emerald-400 font-mono">Balanced</span>
+                  </div>
+                  <p className="text-[10px] font-mono text-zinc-500">
+                    Double-Entry · 100 ETB Gate
+                  </p>
+                </>
+              )}
             </div>
-            <div className="flex items-center justify-between text-[10px] text-slate-500">
-              <span className="font-semibold text-amber-400">Telebirr</span>
-              <span className="text-white/15">/</span>
-              <span className="font-semibold text-purple-400">CBE Birr</span>
-              <span className="text-white/15">/</span>
-              <span className="text-emerald-400">Airtime</span>
-            </div>
+
+            {user && (
+              <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center text-xs font-bold font-mono shrink-0">
+                    {userInitials}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">{user.name}</p>
+                    <p className="text-[10px] font-mono text-zinc-500 truncate">{roleLabel}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLogout?.()}
+                  title="Sign Out"
+                  className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-white/[0.04] transition-colors shrink-0"
+                >
+                  <IconLogOut className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         </aside>
 
@@ -391,57 +556,102 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
       </div>
 
       {/* ========================================================
-          3. MOBILE BOTTOM BAR
+          3. ROLE-SCOPED MOBILE BOTTOM BAR
           ======================================================== */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#080a0f]/95 backdrop-blur-2xl border-t border-white/[0.08] h-16 px-4 flex items-center justify-around text-center select-none">
-        <NavLink
-          to="/feed"
-          className={({ isActive }) =>
-            `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
-              isActive ? 'text-emerald-400 scale-105' : 'text-slate-400 hover:text-slate-200'
-            }`
-          }
-        >
-          <IconTarget className="w-5 h-5" />
-          <span>Quests</span>
-        </NavLink>
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#09090b]/95 backdrop-blur-2xl border-t border-white/[0.08] h-16 px-4 flex items-center justify-around text-center select-none">
+        {isViewer && (
+          <>
+            <NavLink
+              to="/feed"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                  isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                }`
+              }
+            >
+              <IconTarget className="w-5 h-5" />
+              <span>Quests</span>
+            </NavLink>
 
-        <NavLink
-          to="/wallet"
-          className={({ isActive }) =>
-            `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
-              isActive ? 'text-amber-400 scale-105' : 'text-slate-400 hover:text-slate-200'
-            }`
-          }
-        >
-          <IconZap className="w-5 h-5" />
-          <span>Cashout</span>
-        </NavLink>
+            <NavLink
+              to="/wallet"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                  isActive ? 'text-amber-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                }`
+              }
+            >
+              <IconZap className="w-5 h-5" />
+              <span>Cashout</span>
+            </NavLink>
+          </>
+        )}
 
         {isAdvertiser && (
           <NavLink
             to="/advertiser"
             className={({ isActive }) =>
               `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
-                isActive ? 'text-purple-400 scale-105' : 'text-slate-400 hover:text-slate-200'
+                isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
               }`
             }
           >
             <IconBuilding className="w-5 h-5" />
-            <span>Ads</span>
+            <span>Campaigns</span>
           </NavLink>
+        )}
+
+        {isAdmin && (
+          <>
+            <NavLink
+              to="/admin"
+              end
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                  isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                }`
+              }
+            >
+              <IconShieldCheck className="w-5 h-5" />
+              <span>Control</span>
+            </NavLink>
+
+            <NavLink
+              to="/admin/payouts"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                  isActive ? 'text-amber-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                }`
+              }
+            >
+              <IconZap className="w-5 h-5" />
+              <span>Payouts</span>
+            </NavLink>
+
+            <NavLink
+              to="/advertiser"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                  isActive ? 'text-purple-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                }`
+              }
+            >
+              <IconBuilding className="w-5 h-5" />
+              <span>Ads</span>
+            </NavLink>
+          </>
         )}
 
         <NavLink
           to="/settings"
           className={({ isActive }) =>
             `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
-              isActive ? 'text-white scale-105' : 'text-slate-400 hover:text-slate-200'
+              isActive ? 'text-white scale-105' : 'text-zinc-400 hover:text-zinc-200'
             }`
           }
         >
           <IconSettings className="w-5 h-5" />
-          <span>Profile</span>
+          <span>{isViewer ? 'Profile' : 'Settings'}</span>
         </NavLink>
       </nav>
     </div>

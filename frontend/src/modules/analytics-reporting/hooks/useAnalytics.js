@@ -1,55 +1,61 @@
 import { useState, useEffect, useCallback } from 'react';
 import { fetchCampaignAnalyticsApi, fetchAdminOverviewApi } from '../api/analyticsApi';
 
-export function useAnalytics(campaignId) {
+export function useAnalytics(campaignId, days = 30) {
   const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(Boolean(campaignId));
   const [error, setError] = useState(null);
 
-  const fetchMetrics = useCallback(async (id = campaignId) => {
-    if (!id) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetchCampaignAnalyticsApi(id);
-      setMetrics(response.data || response);
-    } catch (err) {
-      setError(err.message || 'Failed to load campaign analytics.');
-    } finally {
-      setLoading(false);
-    }
-  }, [campaignId]);
+  const fetchMetrics = useCallback(
+    async (id = campaignId, rangeDays = days) => {
+      if (!id) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await fetchCampaignAnalyticsApi(id, rangeDays);
+        setMetrics(response.data || response);
+      } catch (err) {
+        setError(err.message || 'Failed to load campaign analytics.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [campaignId, days]
+  );
 
   useEffect(() => {
     if (campaignId) {
-      fetchMetrics(campaignId);
+      fetchMetrics(campaignId, days);
     }
-  }, [campaignId, fetchMetrics]);
+  }, [campaignId, days, fetchMetrics]);
 
   return { metrics, loading, error, refetch: fetchMetrics };
 }
 
-export function useAdminOverview() {
+export function useAdminOverview(days = 30) {
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetchOverview = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetchAdminOverviewApi();
-      setOverview(response.data || response);
-    } catch (err) {
-      setError(err.message || 'Failed to load platform overview.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchOverview = useCallback(
+    async (rangeDays = days) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await fetchAdminOverviewApi(rangeDays);
+        setOverview(response.data || response);
+      } catch (err) {
+        setError(err.message || 'Failed to load platform overview.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [days]
+  );
 
   useEffect(() => {
-    fetchOverview();
-  }, [fetchOverview]);
+    fetchOverview(days);
+  }, [days, fetchOverview]);
 
   return { overview, loading, error, refetch: fetchOverview };
 }
