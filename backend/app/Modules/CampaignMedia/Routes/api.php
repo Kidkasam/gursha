@@ -28,6 +28,9 @@ Route::prefix('api/campaigns')->name('api.campaigns.')->group(function () {
         Route::post('/top-up', [CampaignManagementController::class, 'topUp'])
             ->middleware(['idempotent', 'throttle:campaign-mutations'])
             ->name('topUp');
+        Route::post('/deposits/{reference}/verify', [CampaignManagementController::class, 'verifyDeposit'])
+            ->middleware('throttle:campaign-mutations')
+            ->name('deposits.verify');
         Route::patch('/{id}/status', [CampaignManagementController::class, 'updateStatus'])
             ->middleware('throttle:campaign-mutations')
             ->name('updateStatus');

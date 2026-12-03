@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia\Services;
 
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
+use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use App\Shared\ValueObjects\Money;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -15,89 +18,197 @@ use Throwable;
 
 class ChapaCheckoutService
 {
-    /**
-     * Initialize a Chapa checkout session for a campaign deposit.
-     *
-     * @param Campaign $campaign The target campaign
-     * @param User $advertiser The authenticated advertiser
-     * @param Money $amount Deposit amount in ETB
-     * @return CampaignDeposit The persisted deposit record containing the checkout URL
-     */
     public function initializeDeposit(Campaign $campaign, User $advertiser, Money $amount): CampaignDeposit
     {
-        $reference = 'CAMP-DEP-' . $campaign->id . '-' . Str::upper(Str::random(8));
-        $secretKey = config('services.chapa.secret_key');
-        $baseUrl   = config('services.chapa.base_url', 'https://api.chapa.co/v1');
+        $reference = 'CAMP-DEP-'.$campaign->id.'-'.Str::upper(Str::random(8));
+        $secretKey = (string) config('services.chapa.secret_key', '');
+        $baseUrl = rtrim((string) config('services.chapa.base_url', 'https://api.chapa.co/v1'), '/');
 
         $callbackUrl = route('api.campaigns.webhooks.deposit', ['gateway' => 'chapa']);
-        $returnUrl   = config('app.url') . "/advertiser?deposit=success&campaign_id={$campaign->id}&reference={$reference}";
+        $frontendUrl = rtrim((string) config('services.chapa.frontend_url', config('app.url')), '/');
+        $returnUrl = "{$frontendUrl}/advertiser?deposit=callback&campaign_id={$campaign->id}&reference={$reference}";
 
-        // Normalize phone to Ethiopian domestic 09... or 07...
-        $phone = preg_replace('/[\s\-\(\)\+]/', '', trim((string) $advertiser->phone));
-        if (str_starts_with($phone, '251')) {
-            $phone = '0' . substr($phone, 3);
-        }
+        $localPhone = PhoneNumberNormalizer::toLocal($advertiser->phone);
 
-        // Development / Sandbox fallback when live API secret key is missing
-        if (empty($secretKey) || app()->environment('local', 'testing')) {
-            $mockCheckoutUrl = config('app.url') . "/advertiser?mock_checkout=1&reference={$reference}&amount={$amount->amount}&campaign_id={$campaign->id}";
+        // Fallback to local mock only when no Chapa key is configured or inside automated unit tests.
+        if ($this->shouldUseMock($secretKey)) {
+            $mockCheckoutUrl = "{$frontendUrl}/advertiser?mock_checkout=1&reference={$reference}&amount={$amount->amount}&campaign_id={$campaign->id}";
             Log::info("DEV CHAPA CHECKOUT INITIALIZED: Ref [{$reference}], Amount [{$amount->amount} ETB], Campaign [#{$campaign->id}]");
 
             return CampaignDeposit::create([
-                'campaign_id'       => $campaign->id,
-                'advertiser_id'     => $advertiser->id,
-                'reference'         => $reference,
-                'amount'            => $amount->amount,
-                'gateway'           => 'chapa',
-                'gateway_reference' => 'chapa_init_' . Str::random(12),
-                'status'            => 'pending',
-                'checkout_url'      => $mockCheckoutUrl,
+                'campaign_id' => $campaign->id,
+                'advertiser_id' => $advertiser->id,
+                'reference' => $reference,
+                'amount' => $amount->amount,
+                'gateway' => 'chapa',
+                'gateway_reference' => 'chapa_init_'.Str::random(12),
+                'status' => 'pending',
+                'checkout_url' => $mockCheckoutUrl,
             ]);
         }
 
-        try {
-            $response = Http::timeout(25)
-                ->withHeaders([
-                    'Authorization' => "Bearer {$secretKey}",
-                    'Content-Type'  => 'application/json',
-                ])
-                ->post("{$baseUrl}/transaction/initialize", [
-                    'amount'       => (string) $amount->amount,
-                    'currency'     => 'ETB',
-                    'phone_number' => $phone,
-                    'first_name'   => $advertiser->name ?: 'Advertiser',
-                    'tx_ref'       => $reference,
-                    'callback_url' => $callbackUrl,
-                    'return_url'   => $returnUrl,
-                    'customization' => [
-                        'title'       => "Fund Campaign #{$campaign->id}",
-                        'description' => "Escrow deposit for '{$campaign->title}' ad campaign",
-                    ],
-                ]);
+        $nameParts = preg_split('/\s+/', trim((string) ($advertiser->name ?: 'Gursha Advertiser')), 2);
+        $firstName = $nameParts[0] ?: 'Gursha';
+        $lastName = $nameParts[1] ?? 'Advertiser';
 
-            if ($response->successful()) {
+        $payload = [
+            'amount' => (string) $amount->amount,
+            'currency' => 'ETB',
+            'email' => "advertiser-{$advertiser->id}@gursha.et",
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'tx_ref' => $reference,
+            'callback_url' => $callbackUrl,
+            'return_url' => $returnUrl,
+            'customization' => [
+                'title' => Str::limit("Fund Campaign #{$campaign->id}", 16, ''),
+                'description' => "Escrow deposit for {$campaign->title}",
+            ],
+        ];
+
+        if (PhoneNumberNormalizer::isValidEthiopianLocal($localPhone)) {
+            $payload['phone_number'] = $localPhone;
+        }
+
+        try {
+            $response = $this->chapaHttp($secretKey)->post("{$baseUrl}/transaction/initialize", $payload);
+
+            if ($response->successful() && ($response->json('status') === 'success' || ! empty($response->json('data.checkout_url')))) {
                 $body = $response->json();
                 $checkoutUrl = $body['data']['checkout_url'] ?? null;
 
                 return CampaignDeposit::create([
-                    'campaign_id'       => $campaign->id,
-                    'advertiser_id'     => $advertiser->id,
-                    'reference'         => $reference,
-                    'amount'            => $amount->amount,
-                    'gateway'           => 'chapa',
-                    'gateway_reference' => $body['data']['id'] ?? $reference,
-                    'status'            => 'pending',
-                    'checkout_url'      => $checkoutUrl,
+                    'campaign_id' => $campaign->id,
+                    'advertiser_id' => $advertiser->id,
+                    'reference' => $reference,
+                    'amount' => $amount->amount,
+                    'gateway' => 'chapa',
+                    'gateway_reference' => (string) ($body['data']['id'] ?? $reference),
+                    'status' => 'pending',
+                    'checkout_url' => $checkoutUrl,
                 ]);
             }
 
-            $errorMessage = $response->json('message') ?? "Chapa checkout error (HTTP {$response->status()})";
+            $errorMessage = $this->formatChapaError($response->json('message'), $response->status());
             Log::error("Chapa Checkout Initialization Failed [{$reference}]: {$errorMessage}");
 
             throw new \RuntimeException($errorMessage);
         } catch (Throwable $e) {
-            Log::error("Chapa Checkout Exception [{$reference}]: " . $e->getMessage());
+            Log::error("Chapa Checkout Exception [{$reference}]: ".$e->getMessage());
             throw $e;
         }
+    }
+
+    /**
+     * Actively verify a deposit against Chapa's /transaction/verify endpoint so both
+     * localhost testing (without inbound webhooks) and return-URL callbacks stay consistent.
+     *
+     * @return array{verified: bool, already_completed: bool, status: string, message: string, campaign?: Campaign}
+     */
+    public function verifyDeposit(CampaignDeposit $deposit, FinalizeCampaignDepositAction $finalizer): array
+    {
+        if ($deposit->isCompleted()) {
+            return [
+                'verified' => true,
+                'already_completed' => true,
+                'status' => 'completed',
+                'message' => 'Deposit already finalized.',
+                'campaign' => $deposit->campaign()->first(),
+            ];
+        }
+
+        $secretKey = (string) config('services.chapa.secret_key', '');
+        $isMockUrl = str_contains((string) $deposit->checkout_url, 'mock_checkout=1');
+
+        if ($isMockUrl || $this->shouldUseMock($secretKey)) {
+            $finalizer->execute($deposit, $deposit->gateway_reference);
+
+            return [
+                'verified' => true,
+                'already_completed' => false,
+                'status' => 'completed',
+                'message' => 'Simulated deposit verified and campaign activated.',
+                'campaign' => $deposit->campaign()->first(),
+            ];
+        }
+
+        $baseUrl = rtrim((string) config('services.chapa.base_url', 'https://api.chapa.co/v1'), '/');
+        $response = $this->chapaHttp($secretKey)->get("{$baseUrl}/transaction/verify/{$deposit->reference}");
+
+        if (! $response->successful()) {
+            return [
+                'verified' => false,
+                'already_completed' => false,
+                'status' => 'pending',
+                'message' => $this->formatChapaError($response->json('message'), $response->status()),
+            ];
+        }
+
+        $data = $response->json('data') ?? [];
+        $txStatus = strtolower((string) ($data['status'] ?? ''));
+        $paidAmount = (float) ($data['amount'] ?? 0);
+        $currency = strtoupper((string) ($data['currency'] ?? 'ETB'));
+
+        if ($txStatus !== 'success' || $currency !== 'ETB' || $paidAmount + 0.01 < (float) $deposit->amount) {
+            return [
+                'verified' => false,
+                'already_completed' => false,
+                'status' => $txStatus ?: 'pending',
+                'message' => 'Payment is not completed on Chapa yet. Please finish checkout on Chapa first.',
+            ];
+        }
+
+        $gatewayRef = (string) ($data['reference'] ?? $data['id'] ?? $deposit->gateway_reference);
+        $finalizer->execute($deposit, $gatewayRef);
+
+        Log::info("Campaign #{$deposit->campaign_id} verified directly via Chapa API ({$paidAmount} ETB, Ref: {$deposit->reference}).");
+
+        return [
+            'verified' => true,
+            'already_completed' => false,
+            'status' => 'completed',
+            'message' => 'Chapa payment verified and campaign budget activated.',
+            'campaign' => $deposit->campaign()->first(),
+        ];
+    }
+
+    private function shouldUseMock(string $secretKey): bool
+    {
+        if (trim($secretKey) === '') {
+            return true;
+        }
+
+        return app()->runningUnitTests() && ! config('services.chapa.force_http_in_tests', false);
+    }
+
+    private function chapaHttp(string $secretKey): PendingRequest
+    {
+        $options = [
+            'force_ip_resolve' => 'v4',
+            'connect_timeout' => 10,
+        ];
+
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            $options['curl'] = [
+                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                CURLOPT_CONNECTTIMEOUT => 10,
+            ];
+        }
+
+        return Http::timeout(25)
+            ->withOptions($options)
+            ->withHeaders([
+                'Authorization' => "Bearer {$secretKey}",
+                'Content-Type' => 'application/json',
+            ]);
+    }
+
+    private function formatChapaError(mixed $message, int $status): string
+    {
+        if (is_array($message)) {
+            return (string) json_encode($message);
+        }
+
+        return is_string($message) && $message !== '' ? $message : "Chapa API error (HTTP {$status})";
     }
 }

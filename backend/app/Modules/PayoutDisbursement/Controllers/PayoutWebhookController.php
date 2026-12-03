@@ -22,23 +22,26 @@ class PayoutWebhookController extends Controller
         Request $request,
         WalletBalanceInterface $walletBalance
     ): JsonResponse {
-        Log::info("Incoming Payout Webhook [{$gateway}]: " . $request->getContent());
+        Log::info("Incoming Payout Webhook [{$gateway}]: ".$request->getContent());
 
         // 1. Source IP Whitelist validation
         if (! $this->validateSourceIp($request)) {
             Log::warning("Forbidden Webhook source IP [{$request->ip()}] for gateway [{$gateway}]");
+
             return response()->json(['message' => 'Forbidden webhook source IP address.'], 403);
         }
 
         // 2. Replay Attack Window validation
         if (! $this->validateReplayWindow($request)) {
             Log::warning("Expired or out-of-bounds webhook timestamp for gateway [{$gateway}]");
+
             return response()->json(['message' => 'Webhook timestamp expired or out of permitted replay window.'], 400);
         }
 
         // 3. Signature validation
         if (! $this->validateSignature($gateway, $request)) {
             Log::warning("Unauthorized Webhook signature for [{$gateway}]");
+
             return response()->json(['message' => 'Invalid webhook signature.'], 401);
         }
 
@@ -53,6 +56,7 @@ class PayoutWebhookController extends Controller
 
         if (! $withdrawal) {
             Log::warning("Webhook received for unknown withdrawal reference [{$reference}]");
+
             return response()->json(['message' => 'Withdrawal record not found.'], 404);
         }
 
@@ -65,9 +69,9 @@ class PayoutWebhookController extends Controller
 
         if (in_array($statusStr, ['success', 'completed', 'paid', 'successful'], true)) {
             $withdrawal->update([
-                'status'            => WithdrawalStatus::COMPLETED,
+                'status' => WithdrawalStatus::COMPLETED,
                 'gateway_reference' => $payload['gateway_reference'] ?? $payload['transaction_id'] ?? $withdrawal->gateway_reference,
-                'processed_at'      => now(),
+                'processed_at' => now(),
             ]);
 
             PayoutDisbursedEvent::dispatch($withdrawal);
@@ -80,13 +84,13 @@ class PayoutWebhookController extends Controller
                 $reason = $payload['failure_reason'] ?? $payload['message'] ?? 'Gateway reported transaction failure.';
 
                 $withdrawal->update([
-                    'status'         => WithdrawalStatus::REJECTED,
+                    'status' => WithdrawalStatus::REJECTED,
                     'failure_reason' => $reason,
-                    'processed_at'   => now(),
+                    'processed_at' => now(),
                 ]);
 
                 // Auto-refund held funds back to viewer wallet
-                $refundReference = 'REF-' . $withdrawal->reference;
+                $refundReference = 'REF-'.$withdrawal->reference;
                 $amount = Money::fromETB((float) $withdrawal->amount);
                 $walletBalance->credit($withdrawal->user_id, $amount, $refundReference);
             });
@@ -108,12 +112,13 @@ class PayoutWebhookController extends Controller
                 return false;
             }
 
-            $signature = $request->header('x-chapa-signature');
+            $signature = $request->header('x-chapa-signature') ?? $request->header('chapa-signature');
             if (empty($signature)) {
                 return false;
             }
 
             $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
+
             return hash_equals($expected, (string) $signature);
         }
 
@@ -132,6 +137,7 @@ class PayoutWebhookController extends Controller
             }
 
             $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
+
             return hash_equals($expected, (string) $signature);
         }
 

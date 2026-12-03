@@ -12,7 +12,8 @@ import {
   IconSparkles,
   IconWallet,
 } from '@/shared/ui';
-import { createCampaignApi, confirmCampaignDepositApi } from '../api/campaignApi';
+import { createCampaignApi } from '../api/campaignApi';
+import CampaignCheckoutActions from './CampaignCheckoutActions';
 import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
@@ -261,48 +262,15 @@ export default function CampaignCreateModal({
     }
   };
 
-  // Fund Escrow & Activate Campaign
-  const handleFundAndActivate = async () => {
-    if (!createdData) return;
-
-    // Extract reference from deposit_reference or checkout_url query string
-    let ref = createdData.deposit_reference;
-    if (!ref && createdData.checkout_url) {
-      try {
-        const urlObj = new URL(createdData.checkout_url);
-        ref = urlObj.searchParams.get('reference');
-      } catch {
-        const match = createdData.checkout_url.match(/reference=([^&]+)/);
-        if (match) ref = match[1];
-      }
-    }
-
-    setActivating(true);
-    try {
-      await confirmCampaignDepositApi({ tx_ref: ref });
-      setModalPhase('live');
-      showToast(
-        lang === 'am'
-          ? 'የዋስትና በጀቱ ተሞልቶ ማስታወቂያው ነቅቷል! አሁን በተልዕኮ ገጹ ይታያል።'
-          : 'Escrow funded & campaign activated! Now live in feed.',
-        'success'
-      );
-      onSuccess?.(createdData?.data);
-    } catch (err) {
-      console.error('Failed to activate campaign deposit:', err);
-      showToast(
-        err?.response?.data?.message || (lang === 'am' ? 'ክፍያ ማረጋገጥ አልተቻለም።' : 'Payment simulation failed.'),
-        'error'
-      );
-    } finally {
-      setActivating(false);
-    }
-  };
-
-  const handleOpenGatewayCheckout = () => {
-    if (createdData?.checkout_url) {
-      window.open(createdData.checkout_url, '_blank', 'noopener,noreferrer');
-    }
+  const handleCampaignActivated = () => {
+    setModalPhase('live');
+    showToast(
+      lang === 'am'
+        ? 'የዋስትና በጀቱ ተሞልቶ ማስታወቂያው ነቅቷል! አሁን በተልዕኮ ገጹ ይታያል።'
+        : 'Escrow funded & campaign activated! Now live in feed.',
+      'success'
+    );
+    onSuccess?.(createdData?.data);
   };
 
   const parsedBudget = parseFloat(budget) || 0;
@@ -818,35 +786,15 @@ export default function CampaignCreateModal({
           </div>
 
           {/* Action Buttons */}
-          <div className="space-y-2 pt-2">
-            <Button
-              type="button"
-              variant="primary"
-              size="lg"
-              onClick={handleFundAndActivate}
-              loading={activating}
-              disabled={activating}
-              className="w-full font-bold shadow-sm shadow-emerald-600/20 text-sm py-3"
-            >
-              {activating
-                ? t('common.saving')
-                : lang === 'am'
+          <CampaignCheckoutActions
+            depositData={createdData}
+            mockLabel={
+              lang === 'am'
                 ? `${formatETB(parsedBudget)} ከፍለህ ማስታወቂያውን አንቃ`
-                : `Fund ${formatETB(parsedBudget)} & Activate Campaign`}
-            </Button>
-
-            {createdData?.checkout_url && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={handleOpenGatewayCheckout}
-                className="w-full text-xs text-slate-400 hover:text-white"
-              >
-                {lang === 'am' ? 'የክፍያ ገጽ ክፈት ↗' : 'Open External Gateway Checkout ↗'}
-              </Button>
-            )}
-          </div>
+                : `Fund ${formatETB(parsedBudget)} & Activate Campaign`
+            }
+            onActivated={handleCampaignActivated}
+          />
         </div>
       )}
 

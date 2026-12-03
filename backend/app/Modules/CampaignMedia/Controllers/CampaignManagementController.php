@@ -6,11 +6,14 @@ namespace App\Modules\CampaignMedia\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\CampaignMedia\Actions\CreateCampaignAction;
+use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
 use App\Modules\CampaignMedia\Actions\TopUpCampaignBudgetAction;
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use App\Modules\CampaignMedia\Requests\CreateCampaignRequest;
 use App\Modules\CampaignMedia\Requests\TopUpCampaignBudgetRequest;
 use App\Modules\CampaignMedia\Resources\CampaignResource;
+use App\Modules\CampaignMedia\Services\ChapaCheckoutService;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Http\JsonResponse;
@@ -38,8 +41,8 @@ class CampaignManagementController extends Controller
 
         return response()->json([
             'message' => 'Managed campaigns retrieved successfully.',
-            'count'   => $campaigns->count(),
-            'data'    => CampaignResource::collection($campaigns),
+            'count' => $campaigns->count(),
+            'data' => CampaignResource::collection($campaigns),
         ], 200);
     }
 
@@ -48,10 +51,11 @@ class CampaignManagementController extends Controller
         $result = $action->execute($request->validated(), $request->user()->id);
 
         return response()->json([
-            'message'           => 'Campaign created in Draft status. Complete payment to activate.',
-            'data'              => new CampaignResource($result['campaign']),
-            'checkout_url'      => $result['checkout_url'],
-            'deposit_id'        => $result['deposit']->id,
+            'message' => 'Campaign created in Draft status. Complete payment to activate.',
+            'data' => new CampaignResource($result['campaign']),
+            'checkout_url' => $result['checkout_url'],
+            'is_mock' => str_contains((string) $result['checkout_url'], 'mock_checkout=1'),
+            'deposit_id' => $result['deposit']->id,
             'deposit_reference' => $result['deposit']->reference,
         ], 201);
     }
@@ -64,11 +68,49 @@ class CampaignManagementController extends Controller
         $result = $action->execute((int) $request->validated('campaign_id'), $money, $advertiserId);
 
         return response()->json([
-            'message'           => 'Top-up checkout session created. Complete payment to credit budget.',
-            'data'              => new CampaignResource($result['campaign']),
-            'checkout_url'      => $result['checkout_url'],
-            'deposit_id'        => $result['deposit']->id,
+            'message' => 'Top-up checkout session created. Complete payment to credit budget.',
+            'data' => new CampaignResource($result['campaign']),
+            'checkout_url' => $result['checkout_url'],
+            'is_mock' => str_contains((string) $result['checkout_url'], 'mock_checkout=1'),
+            'deposit_id' => $result['deposit']->id,
             'deposit_reference' => $result['deposit']->reference,
+        ], 200);
+    }
+
+    /**
+     * POST /api/campaigns/deposits/{reference}/verify
+     * Actively checks Chapa /transaction/verify and activates the campaign on success.
+     */
+    public function verifyDeposit(
+        string $reference,
+        Request $request,
+        ChapaCheckoutService $chapaCheckout,
+        FinalizeCampaignDepositAction $finalizer
+    ): JsonResponse {
+        $deposit = CampaignDeposit::where('reference', $reference)->firstOrFail();
+        $user = $request->user();
+
+        if (! $user->isAdmin() && (int) $deposit->advertiser_id !== (int) $user->id) {
+            return response()->json([
+                'message' => 'Unauthorized to verify this campaign deposit.',
+            ], 403);
+        }
+
+        $result = $chapaCheckout->verifyDeposit($deposit, $finalizer);
+
+        if (! $result['verified']) {
+            return response()->json([
+                'message' => $result['message'],
+                'status' => $result['status'],
+            ], 422);
+        }
+
+        $campaign = $result['campaign']?->load('advertiser:id,name')->loadCount('adInteractions');
+
+        return response()->json([
+            'message' => $result['message'],
+            'already_completed' => $result['already_completed'],
+            'data' => $campaign ? new CampaignResource($campaign) : null,
         ], 200);
     }
 
@@ -103,7 +145,7 @@ class CampaignManagementController extends Controller
 
         return response()->json([
             'message' => 'Campaign status updated.',
-            'data'    => new CampaignResource($campaign->fresh(['advertiser:id,name'])->loadCount('adInteractions')),
+            'data' => new CampaignResource($campaign->fresh(['advertiser:id,name'])->loadCount('adInteractions')),
         ], 200);
     }
 }

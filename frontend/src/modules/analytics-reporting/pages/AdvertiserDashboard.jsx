@@ -1,10 +1,15 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import CsvExportButton from '../components/CsvExportButton';
 import AudienceDemographicsPanel from '../components/AudienceDemographicsPanel';
 import ViewerOutcomesReportPanel from '../components/ViewerOutcomesReportPanel';
 import { useAnalytics } from '../hooks/useAnalytics';
-import { useManagedCampaigns, CampaignCreateModal, CampaignTopUpModal } from '@/modules/campaign-media';
+import {
+  useManagedCampaigns,
+  CampaignCreateModal,
+  CampaignTopUpModal,
+  verifyCampaignDepositApi,
+} from '@/modules/campaign-media';
 import { useTranslation } from '@/shared/i18n';
 import { formatETB, formatDate } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
@@ -33,6 +38,8 @@ const TIME_RANGES = [
 
 export default function AdvertiserDashboard({ initialCampaignId = null, section = 'overview' }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const handledCallbackRef = useRef('');
   const {
     campaigns,
     loading: campaignsLoading,
@@ -76,6 +83,37 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
       selectCampaign(campaigns[0].id);
     }
   }, [campaigns, selectedCampaignId]);
+
+  // Verify Chapa deposit automatically when redirected back from Chapa Hosted Checkout
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const depositParam = params.get('deposit');
+    const ref = params.get('reference');
+    if ((depositParam !== 'callback' && depositParam !== 'success') || !ref) return;
+    if (handledCallbackRef.current === ref) return;
+    handledCallbackRef.current = ref;
+
+    verifyCampaignDepositApi(ref)
+      .then(() => {
+        showToast(
+          lang === 'am'
+            ? 'የቻፓ ክፍያ ተረጋግጦ የማስታወቂያው በጀት ነቅቷል!'
+            : 'Chapa payment verified and campaign escrow activated!',
+          'success'
+        );
+        refetchCampaigns();
+      })
+      .catch((err) => {
+        showToast(
+          err?.response?.data?.message ||
+            (lang === 'am' ? 'ክፍያው በቻፓ ላይ ገና አልተረጋገጠም።' : 'Chapa payment could not be verified yet.'),
+          'info'
+        );
+      })
+      .finally(() => {
+        navigate(location.pathname, { replace: true });
+      });
+  }, [location.search, location.pathname, lang, navigate, refetchCampaigns, showToast]);
 
   const activeCampaign =
     campaigns.find((c) => c.id === selectedCampaignId) || campaigns[0] || null;

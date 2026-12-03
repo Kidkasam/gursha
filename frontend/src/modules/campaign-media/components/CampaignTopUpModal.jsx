@@ -8,7 +8,8 @@ import {
   IconAlertCircle,
   IconSparkles,
 } from '@/shared/ui';
-import { topUpCampaignApi, confirmCampaignDepositApi } from '../api/campaignApi';
+import { topUpCampaignApi } from '../api/campaignApi';
+import CampaignCheckoutActions from './CampaignCheckoutActions';
 import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
@@ -28,7 +29,6 @@ export default function CampaignTopUpModal({
   const [amount, setAmount] = useState('500');
   const [customAmount, setCustomAmount] = useState('');
   const [loading, setLoading] = useState(false);
-  const [activating, setActivating] = useState(false);
   const [depositData, setDepositData] = useState(null);
   const [error, setError] = useState('');
 
@@ -41,7 +41,6 @@ export default function CampaignTopUpModal({
     setAmount('500');
     setCustomAmount('');
     setLoading(false);
-    setActivating(false);
     setDepositData(null);
     setError('');
   };
@@ -85,38 +84,13 @@ export default function CampaignTopUpModal({
     }
   };
 
-  const handleConfirmPayment = async () => {
-    if (!depositData) return;
-
-    let ref = depositData.deposit_reference;
-    if (!ref && depositData.checkout_url) {
-      try {
-        const urlObj = new URL(depositData.checkout_url);
-        ref = urlObj.searchParams.get('reference');
-      } catch {
-        const match = depositData.checkout_url.match(/reference=([^&]+)/);
-        if (match) ref = match[1];
-      }
-    }
-
-    setActivating(true);
-    try {
-      await confirmCampaignDepositApi({ tx_ref: ref });
-      setPhase('success');
-      showToast(
-        lang === 'am' ? 'የማስታወቂያው በጀት በተሳካ ሁኔታ ተጨምሯል!' : 'Escrow topped up successfully!',
-        'success'
-      );
-      onSuccess?.();
-    } catch (err) {
-      console.error('Failed to confirm top up deposit:', err);
-      showToast(
-        err?.response?.data?.message || (lang === 'am' ? 'ክፍያውን ማረጋገጥ አልተቻለም።' : 'Payment simulation failed.'),
-        'error'
-      );
-    } finally {
-      setActivating(false);
-    }
+  const handleTopUpActivated = () => {
+    setPhase('success');
+    showToast(
+      lang === 'am' ? 'የማስታወቂያው በጀት በተሳካ ሁኔታ ተጨምሯል!' : 'Escrow topped up successfully!',
+      'success'
+    );
+    onSuccess?.();
   };
 
   return (
@@ -251,33 +225,26 @@ export default function CampaignTopUpModal({
             <span className="text-zinc-500">{lang === 'am' ? 'ቻፓ' : 'Chapa Engine'}</span>
           </div>
 
-          <div className="space-y-2 pt-2">
-            <Button
-              type="button"
-              variant="primary"
-              size="lg"
-              onClick={handleConfirmPayment}
-              loading={activating}
-              disabled={activating}
-              className="w-full font-bold shadow-sm shadow-emerald-600/20 text-sm py-3"
-            >
-              {activating
-                ? t('common.saving')
-                : lang === 'am'
+          <CampaignCheckoutActions
+            depositData={depositData}
+            mockLabel={
+              lang === 'am'
                 ? `${formatETB(activeAmount)} ወደ በጀት አስገባ`
-                : `Fund ${formatETB(activeAmount)} to Escrow Pool`}
-            </Button>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setPhase('amount')}
-              className="w-full text-xs text-slate-400 hover:text-white"
-            >
-              {lang === 'am' ? '← መጠኑን ቀይር' : '← Change Amount'}
-            </Button>
-          </div>
+                : `Fund ${formatETB(activeAmount)} to Escrow Pool`
+            }
+            onActivated={handleTopUpActivated}
+            secondaryButton={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setPhase('amount')}
+                className="w-full text-xs text-slate-400 hover:text-white"
+              >
+                {lang === 'am' ? '← መጠኑን ቀይር' : '← Change Amount'}
+              </Button>
+            }
+          />
         </div>
       )}
 

@@ -60,6 +60,11 @@ return [
         'public_key' => env('CHAPA_PUBLIC_KEY'),
         'webhook_secret' => env('CHAPA_WEBHOOK_SECRET'),
         'base_url' => env('CHAPA_BASE_URL', 'https://api.chapa.co/v1'),
+        'frontend_url' => env('FRONTEND_URL', 'http://localhost:4173'),
+        'telebirr_bank_code' => env('CHAPA_TELEBIRR_BANK_CODE'),
+        'cbe_bank_code' => env('CHAPA_CBE_BANK_CODE'),
+        'test_transfer_status' => env('CHAPA_TEST_TRANSFER_STATUS', 'success'),
+        'force_http_in_tests' => false,
     ],
 
     'santimpay' => [

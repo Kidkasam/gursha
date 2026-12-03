@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
-use App\Shared\Enums\CampaignStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class CampaignDepositWebhookController extends Controller
@@ -18,25 +16,28 @@ class CampaignDepositWebhookController extends Controller
     /**
      * Handle incoming payment status webhook callbacks from payment gateways.
      */
-    public function handle(string $gateway, Request $request): JsonResponse
+    public function handle(string $gateway, Request $request, FinalizeCampaignDepositAction $finalizer): JsonResponse
     {
-        Log::info("Incoming Campaign Deposit Webhook [{$gateway}]: " . $request->getContent());
+        Log::info("Incoming Campaign Deposit Webhook [{$gateway}]: ".$request->getContent());
 
         // 1. Source IP Whitelist validation
         if (! $this->validateSourceIp($request)) {
             Log::warning("Forbidden Campaign Deposit Webhook source IP [{$request->ip()}] for [{$gateway}]");
+
             return response()->json(['message' => 'Forbidden webhook source IP address.'], 403);
         }
 
         // 2. Replay Attack Window validation
         if (! $this->validateReplayWindow($request)) {
             Log::warning("Expired or out-of-bounds campaign deposit webhook timestamp for [{$gateway}]");
+
             return response()->json(['message' => 'Webhook timestamp expired or out of permitted replay window.'], 400);
         }
 
         // 3. Signature validation
         if (! $this->validateSignature($gateway, $request)) {
             Log::warning("Unauthorized Campaign Deposit Webhook signature for [{$gateway}]");
+
             return response()->json(['message' => 'Invalid webhook signature.'], 401);
         }
 
@@ -51,6 +52,7 @@ class CampaignDepositWebhookController extends Controller
 
         if (! $deposit) {
             Log::warning("Campaign deposit webhook received for unknown reference [{$reference}]");
+
             return response()->json(['message' => 'Deposit record not found.'], 404);
         }
 
@@ -62,24 +64,8 @@ class CampaignDepositWebhookController extends Controller
         $statusStr = strtolower((string) ($payload['status'] ?? $payload['event'] ?? ''));
 
         if (in_array($statusStr, ['success', 'completed', 'paid', 'successful'], true)) {
-            DB::transaction(function () use ($deposit, $payload): void {
-                $deposit->update([
-                    'status'            => 'completed',
-                    'gateway_reference' => $payload['data']['id'] ?? $payload['transaction_id'] ?? $deposit->gateway_reference,
-                    'completed_at'      => now(),
-                ]);
-
-                // Atomically credit campaign remaining budget and activate it
-                $campaign = Campaign::lockForUpdate()->findOrFail($deposit->campaign_id);
-                $campaign->budget += $deposit->amount;
-                $campaign->remaining_budget += $deposit->amount;
-
-                if ($campaign->status === CampaignStatus::DRAFT || $campaign->status === CampaignStatus::DEPLETED) {
-                    $campaign->status = CampaignStatus::ACTIVE;
-                }
-
-                $campaign->save();
-            });
+            $gatewayRef = $payload['data']['id'] ?? $payload['transaction_id'] ?? $deposit->gateway_reference;
+            $finalizer->execute($deposit, $gatewayRef ? (string) $gatewayRef : null);
 
             Log::info("Campaign #{$deposit->campaign_id} funded with {$deposit->amount} ETB via {$gateway}. Status: ACTIVE.");
 
@@ -88,7 +74,7 @@ class CampaignDepositWebhookController extends Controller
 
         if (in_array($statusStr, ['failed', 'rejected', 'cancelled'], true)) {
             $deposit->update([
-                'status'            => 'failed',
+                'status' => 'failed',
                 'gateway_reference' => $payload['data']['id'] ?? $deposit->gateway_reference,
             ]);
 
@@ -109,12 +95,13 @@ class CampaignDepositWebhookController extends Controller
                 return false;
             }
 
-            $signature = $request->header('x-chapa-signature');
+            $signature = $request->header('x-chapa-signature') ?? $request->header('chapa-signature');
             if (empty($signature)) {
                 return false;
             }
 
             $computed = hash_hmac('sha256', (string) $request->getContent(), $secret);
+
             return hash_equals($computed, (string) $signature);
         }
 
@@ -133,6 +120,7 @@ class CampaignDepositWebhookController extends Controller
             }
 
             $computed = hash_hmac('sha256', (string) $request->getContent(), $secret);
+
             return hash_equals($computed, (string) $signature);
         }
 

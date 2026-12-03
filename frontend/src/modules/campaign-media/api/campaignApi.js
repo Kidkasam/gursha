@@ -37,3 +37,8 @@ export async function confirmCampaignDepositApi({ tx_ref, gateway = 'chapa' }) {
   });
   return response.data;
 }
+
+export async function verifyCampaignDepositApi(reference) {
+  const response = await apiClient.post(`/campaigns/deposits/${encodeURIComponent(reference)}/verify`);
+  return response.data;
+}
