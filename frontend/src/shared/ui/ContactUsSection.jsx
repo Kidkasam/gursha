@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useTranslation } from '@/shared/i18n/LanguageContext';
 import Button from './Button';
 import SpotlightCard from './SpotlightCard';
 import SlidingTabs from './SlidingTabs';
@@ -15,6 +16,7 @@ import { IconCopy, IconCheck, IconClock, IconShieldCheck } from './icons';
  * Sliding Tabs, Icon/Text Swap click-to-copy, and SVG Path SuccessCheck.
  */
 export default function ContactUsSection() {
+  const { t } = useTranslation();
   const [topic, setTopic] = useState('viewer');
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
@@ -23,26 +25,7 @@ export default function ContactUsSection() {
   const [submittedTicket, setSubmittedTicket] = useState(null);
   const [copiedKey, setCopiedKey] = useState(null);
 
-  const channels = [
-    {
-      key: 'support',
-      label: 'Viewer Support Desk',
-      value: 'support@gursha.et',
-      sub: 'Account, verification, and 15s quiz questions',
-    },
-    {
-      key: 'brands',
-      label: 'Advertiser Campaigns',
-      value: 'brands@gursha.et',
-      sub: 'Ethiopian business promos & Chapa escrow setup',
-    },
-    {
-      key: 'office',
-      label: 'Addis Ababa Office',
-      value: '+251 11 667 0000',
-      sub: 'Bole Medhanialem · Mon–Sat 8:30 AM – 6:00 PM EAT',
-    },
-  ];
+  const channels = t('landing.contactSection.channels');
 
   const handleCopy = (key, val) => {
     navigator.clipboard?.writeText(val);
@@ -55,10 +38,10 @@ export default function ContactUsSection() {
   const handleSubmit = (e) => {
     e.preventDefault();
     const errs = {};
-    if (!name.trim()) errs.name = 'Please enter your name';
-    if (!contact.trim()) errs.contact = 'Enter your email or +251 phone number';
+    if (!name.trim()) errs.name = t('landing.contactSection.nameErr');
+    if (!contact.trim()) errs.contact = t('landing.contactSection.contactErr');
     if (!message.trim() || message.trim().length < 6) {
-      errs.message = 'Please enter a short message (min 6 characters)';
+      errs.message = t('landing.contactSection.messageErr');
     }
 
     if (Object.keys(errs).length > 0) {
@@ -72,10 +55,10 @@ export default function ContactUsSection() {
       code,
       topicLabel:
         topic === 'viewer'
-          ? 'Viewer Support'
+          ? t('landing.contactSection.topicViewerLabel')
           : topic === 'payout'
-          ? 'Payout Help'
-          : 'Advertiser Sales',
+          ? t('landing.contactSection.topicPayoutLabel')
+          : t('landing.contactSection.topicAdvertiserLabel'),
       contact: contact.trim(),
     });
   };
@@ -98,30 +81,30 @@ export default function ContactUsSection() {
         <ScrollReveal className="lg:col-span-5 space-y-6">
           <div className="space-y-2">
             <span className="t-stagger-line text-[11px] font-bold uppercase tracking-widest text-emerald-400">
-              Contact Gursha
+              {t('landing.contactSection.eyebrow')}
             </span>
             <h2 className="font-display t-stagger-line t-stagger-line--2 text-3xl sm:text-4xl font-bold text-white tracking-tight leading-[1.08]">
-              Need help or launching a brand campaign?
+              {t('landing.contactSection.title')}
             </h2>
             <p className="t-stagger-line t-stagger-line--3 text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Reach our Addis Ababa support desk directly by email, phone, or the message form.
+              {t('landing.contactSection.subtitle')}
             </p>
           </div>
 
           <div className="flex items-center gap-2.5 text-xs font-mono text-slate-400 pt-3 border-t border-white/[0.07]">
             <IconClock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>Typical response under 2 hours · 08:00–20:00 EAT</span>
+            <span>{t('landing.contactSection.slaLine')}</span>
           </div>
 
           <div className="space-y-3">
-            {channels.map((ch) => {
+            {(Array.isArray(channels) ? channels : []).map((ch) => {
               const isCopied = copiedKey === ch.key;
               return (
                 <motion.div
                   key={ch.key}
                   whileHover={{ y: -2 }}
                   transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                  className="p-4 rounded-2xl bg-[#0e121b] border border-white/[0.07] hover:border-white/[0.16] transition-colors flex items-center justify-between gap-3"
+                  className="p-4 rounded-xl bg-[#111113] border border-white/[0.08] hover:border-white/[0.16] transition-colors flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
@@ -138,14 +121,14 @@ export default function ContactUsSection() {
                   <button
                     type="button"
                     onClick={() => handleCopy(ch.key, ch.value)}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#080a0f] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-bold text-slate-300 hover:text-white transition"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#09090b] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-bold text-slate-300 hover:text-white transition"
                   >
                     <IconSwap
                       state={isCopied ? 'b' : 'a'}
                       iconA={<IconCopy className="w-3.5 h-3.5" />}
                       iconB={<IconCheck className="w-3.5 h-3.5 text-emerald-400" />}
                     />
-                    <TextSwap text={isCopied ? 'Copied' : 'Copy'} />
+                    <TextSwap text={isCopied ? t('landing.contactSection.copiedBtn') : t('landing.contactSection.copyBtn')} />
                   </button>
                 </motion.div>
               );
@@ -172,13 +155,15 @@ export default function ContactUsSection() {
 
                   <div className="space-y-1.5">
                     <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-emerald-400 block">
-                      Ref #{submittedTicket.code}
+                      {t('landing.contactSection.refPrefix', { code: submittedTicket.code })}
                     </span>
                     <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
-                      Message Received
+                      {t('landing.contactSection.receivedTitle')}
                     </h3>
                     <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
-                      Thank you. Your <strong className="text-white">{submittedTicket.topicLabel}</strong> inquiry has been queued for{' '}
+                      {t('landing.contactSection.receivedBodyPrefix')}{' '}
+                      <strong className="text-white">{submittedTicket.topicLabel}</strong>{' '}
+                      {t('landing.contactSection.receivedBodyMid')}{' '}
                       <span className="font-mono text-emerald-300">{submittedTicket.contact}</span>.
                     </p>
                   </div>
@@ -190,7 +175,7 @@ export default function ContactUsSection() {
                     onClick={handleResetForm}
                     className="bg-white/[0.06] hover:bg-white/[0.1] border-white/[0.1] text-slate-200 rounded-xl"
                   >
-                    Send Another Message
+                    {t('landing.contactSection.sendAnother')}
                   </Button>
                 </motion.div>
               ) : (
@@ -205,16 +190,18 @@ export default function ContactUsSection() {
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/[0.07]">
                     <div>
-                      <h3 className="font-display text-lg font-bold text-white">Send Us a Message</h3>
+                      <h3 className="font-display text-lg font-bold text-white">
+                        {t('landing.contactSection.formTitle')}
+                      </h3>
                       <p className="text-[11px] text-slate-400">
-                        Choose a topic below so the right team responds fastest.
+                        {t('landing.contactSection.formSub')}
                       </p>
                     </div>
                     <SlidingTabs
                       tabs={[
-                        { id: 'viewer', label: 'Viewer' },
-                        { id: 'payout', label: 'Payouts' },
-                        { id: 'advertiser', label: 'Brands' },
+                        { id: 'viewer', label: t('landing.contactSection.tabViewer') },
+                        { id: 'payout', label: t('landing.contactSection.tabPayout') },
+                        { id: 'advertiser', label: t('landing.contactSection.tabBrands') },
                       ]}
                       activeId={topic}
                       onChange={setTopic}
@@ -223,8 +210,8 @@ export default function ContactUsSection() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <TextInput
-                      label="Full Name"
-                      placeholder="Abebe Bikila"
+                      label={t('landing.contactSection.nameLabel')}
+                      placeholder={t('landing.contactSection.namePlaceholder')}
                       value={name}
                       onChange={(e) => {
                         setName(e.target.value);
@@ -233,8 +220,8 @@ export default function ContactUsSection() {
                       error={errors.name}
                     />
                     <TextInput
-                      label="Email or Phone (+251)"
-                      placeholder="name@example.com or 0911..."
+                      label={t('landing.contactSection.contactLabel')}
+                      placeholder={t('landing.contactSection.contactPlaceholder')}
                       value={contact}
                       onChange={(e) => {
                         setContact(e.target.value);
@@ -246,11 +233,11 @@ export default function ContactUsSection() {
 
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                      Message
+                      {t('landing.contactSection.messageLabel')}
                     </label>
                     <textarea
                       rows={4}
-                      placeholder="Tell us how we can help..."
+                      placeholder={t('landing.contactSection.messagePlaceholder')}
                       value={message}
                       onChange={(e) => {
                         setMessage(e.target.value);
@@ -270,7 +257,7 @@ export default function ContactUsSection() {
                   <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <span className="text-[11px] text-slate-500 flex items-center gap-1.5">
                       <IconShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      Direct Addis Ababa Desk · Or email support@gursha.et
+                      {t('landing.contactSection.deskFooter')}
                     </span>
 
                     <Button
@@ -279,7 +266,7 @@ export default function ContactUsSection() {
                       size="md"
                       className="font-bold text-xs px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 rounded-xl shadow-[0_0_20px_rgba(16,185,129,0.25)]"
                     >
-                      Send Message →
+                      {t('landing.contactSection.sendBtn')}
                     </Button>
                   </div>
                 </motion.form>

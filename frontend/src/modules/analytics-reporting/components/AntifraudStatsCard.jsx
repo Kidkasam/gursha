@@ -23,7 +23,7 @@ export default function AntifraudStatsCard({ blockedSkips = 0, attentionScore = 
       </div>
 
       <div className="my-5 grid grid-cols-2 gap-3">
-        <div className="p-3.5 bg-slate-950 rounded-2xl border border-slate-800">
+        <div className="p-3.5 bg-[#09090b] rounded-lg border border-white/[0.08]">
           <span className="text-[10px] font-bold uppercase text-slate-400 block">
             Integrity Score
           </span>
@@ -33,7 +33,7 @@ export default function AntifraudStatsCard({ blockedSkips = 0, attentionScore = 
           <span className="text-[10px] text-slate-500">Valid attention streams</span>
         </div>
 
-        <div className="p-3.5 bg-slate-950 rounded-2xl border border-slate-800">
+        <div className="p-3.5 bg-[#09090b] rounded-lg border border-white/[0.08]">
           <span className="text-[10px] font-bold uppercase text-slate-400 block">
             Blocked Scrub / Skips
           </span>

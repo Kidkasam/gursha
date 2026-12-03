@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Button, Spinner, IconCheck, IconSparkles } from '@/shared/ui';
+import { useTranslation } from '@/shared/i18n';
 
 export default function MarketSurveyStep({ survey, campaignTitle, onSubmit, onSkip, submitting = false }) {
+  const { t, lang } = useTranslation();
   const [selected, setSelected] = useState('');
 
   const handleFormSubmit = (e) => {
@@ -12,19 +14,22 @@ export default function MarketSurveyStep({ survey, campaignTitle, onSubmit, onSk
   };
 
   return (
-    <div className="max-w-xl mx-auto p-6 bg-[#0e121b] border border-white/[0.08] rounded-3xl shadow-2xl space-y-6 animate-fade-in">
+    <div className="max-w-xl mx-auto p-6 bg-[#111113] border border-white/[0.08] rounded-xl shadow-2xl space-y-6 animate-fade-in">
       <div className="text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/25">
-          <IconSparkles className="w-6 h-6" />
+        <div className="w-11 h-11 rounded-lg bg-[#09090b] border border-emerald-500/35 text-emerald-400 flex items-center justify-center mx-auto">
+          <IconSparkles className="w-5 h-5" />
         </div>
-        <div className="inline-block px-3 py-0.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold rounded-full uppercase tracking-wider">
-          Market Feedback • Optional
+        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-emerald-400">
+          {t('quest.surveyKicker')}
         </div>
-        <h3 className="text-lg sm:text-xl font-black text-white tracking-tight">
-          {survey?.question || `How likely are you to recommend ${campaignTitle || 'this brand'}?`}
+        <h3 className="font-display text-lg sm:text-xl font-bold text-white tracking-tight">
+          {survey?.question ||
+            (lang === 'am'
+              ? `${campaignTitle || 'ይህን ብራንድ'} ለሌሎች ምን ያህል ይመክራሉ?`
+              : `How likely are you to recommend ${campaignTitle || 'this brand'}?`)}
         </h3>
-        <p className="text-xs text-slate-400 max-w-sm mx-auto">
-          Help Ethiopian advertisers shape upcoming promotions with quick 1-tap sentiment.
+        <p className="text-xs text-zinc-400 max-w-sm mx-auto">
+          {t('quest.surveySub')}
         </p>
       </div>
 
@@ -37,7 +42,7 @@ export default function MarketSurveyStep({ survey, campaignTitle, onSubmit, onSk
               type="button"
               disabled={submitting}
               onClick={() => setSelected(opt)}
-              className={`p-3.5 rounded-2xl border text-left text-sm font-medium transition-all flex items-center justify-between group ${
+              className={`p-3.5 rounded-lg border text-left text-sm font-medium transition-all flex items-center justify-between group ${
                 isSelected
                   ? 'border-emerald-500 bg-emerald-500/15 text-white shadow-[0_0_20px_rgba(16,185,129,0.12)] ring-1 ring-emerald-500/40'
                   : 'border-white/[0.07] bg-[#080a0f] hover:border-white/[0.16] hover:bg-[#141926] text-slate-200'
@@ -68,25 +73,25 @@ export default function MarketSurveyStep({ survey, campaignTitle, onSubmit, onSk
           <Button
             type="button"
             variant="secondary"
-            className="flex-1 text-xs bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-slate-300 rounded-xl"
+            className="flex-1 text-xs bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-slate-300 rounded-lg"
             disabled={submitting}
             onClick={onSkip}
           >
-            Skip Feedback
+            {t('quest.skipFeedback')}
           </Button>
         )}
         <Button
           type="button"
-          className="flex-1 text-xs font-black bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 rounded-xl shadow-lg shadow-emerald-500/20"
+          className="flex-1 text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
           disabled={!selected || submitting}
           onClick={handleFormSubmit}
         >
           {submitting ? (
             <span className="flex items-center justify-center gap-2">
-              <Spinner size="sm" /> Submitting...
+              <Spinner size="sm" /> {t('common.loading')}
             </span>
           ) : (
-            'Complete & Claim Reward →'
+            t('quest.completeClaim')
           )}
         </Button>
       </div>

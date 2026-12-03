@@ -16,13 +16,13 @@ export default function SurveySentimentPie({ sentiment = {} }) {
   };
 
   return (
-    <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl flex flex-col justify-between">
+    <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 shadow-xl flex flex-col justify-between">
       <div className="space-y-1">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
             Market Research
           </span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+          <span className="text-[10px] font-mono text-zinc-300 border-l-2 border-emerald-400 pl-2">
             Direct Feedback
           </span>
         </div>

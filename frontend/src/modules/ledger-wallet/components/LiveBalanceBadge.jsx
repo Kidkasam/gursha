@@ -1,38 +1,38 @@
 import React from 'react';
 import { useWallet } from '../hooks/useWallet';
+import { useTranslation } from '@/shared/i18n';
 import { SubtleCounter, IconCoins, IconZap } from '@/shared/ui';
 import { Link } from 'react-router-dom';
 
 export default function LiveBalanceBadge() {
   const { balance } = useWallet();
+  const { t, lang } = useTranslation();
 
   return (
     <div className="flex items-center gap-1.5 sm:gap-2">
-      {/* Live Animated Coin Balance Pill */}
+      {/* Live Balance Readout */}
       <Link
         to="/wallet"
-        title="View Ledger & Cashout"
-        className="group flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0e121b] hover:bg-[#141926] border border-white/[0.08] hover:border-amber-500/40 text-slate-100 text-xs sm:text-sm font-semibold shadow-inner transition-all duration-150 active:scale-95"
+        title={t('wallet.title')}
+        className="group flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#111113] hover:bg-[#18181b] border border-white/[0.08] text-zinc-100 text-xs sm:text-sm font-semibold transition-colors"
       >
-        <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 flex items-center justify-center text-slate-950 shadow-xs shadow-amber-500/40 group-hover:scale-110 transition-transform">
-          <IconCoins className="w-3 h-3 stroke-[2.4]" />
-        </div>
+        <IconCoins className="w-3.5 h-3.5 text-emerald-400" />
 
         <SubtleCounter
           value={balance}
           decimals={2}
-          suffix=" ETB"
-          className="font-mono tabular-nums font-black text-white tracking-tight group-hover:text-amber-300 transition-colors"
+          suffix={` ${t('common.etb')}`}
+          className="font-mono tabular-nums font-bold text-white tracking-tight"
         />
       </Link>
 
-      {/* Quick Cashout Direct Pill Button */}
+      {/* Quick Cashout CTA */}
       <Link
         to="/wallet"
-        className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black shadow-md shadow-emerald-500/20 transition-all active:scale-95"
+        className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-colors"
       >
-        <IconZap className="w-3.5 h-3.5 stroke-[2.4]" />
-        <span>Cashout</span>
+        <IconZap className="w-3.5 h-3.5 stroke-[2.2]" />
+        <span>{lang === 'am' ? 'ገንዘብ አውጣ' : 'Cashout'}</span>
       </Link>
     </div>
   );

@@ -1,7 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '@/shared/ui';
+import { useTranslation } from '@/shared/i18n';
 
-export default function PhoneOtpInput({ onVerify, onResend, devOtp = '', loading = false }) {
+export default function PhoneOtpInput({
+  onVerify,
+  onResend,
+  devOtp = '',
+  loading = false,
+  submitLabel,
+}) {
+  const { t } = useTranslation();
+  const effectiveSubmitLabel = submitLabel || t('auth.verifyAndComplete');
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [timer, setTimer] = useState(60);
   const inputRefs = useRef([]);
@@ -88,23 +97,23 @@ export default function PhoneOtpInput({ onVerify, onResend, devOtp = '', loading
             value={digit}
             onChange={(e) => handleChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
-            className="w-12 h-14 sm:w-14 sm:h-16 text-center text-xl sm:text-2xl font-bold rounded-xl border-2 border-slate-800 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-all bg-slate-950 focus:bg-slate-900 text-white"
+            className="w-11 h-13 sm:w-12 sm:h-14 text-center text-xl font-bold rounded-xl border border-white/[0.1] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition-all bg-[#09090b] text-white font-mono"
           />
         ))}
       </div>
 
       {/* Dev OTP Helper */}
       {devOtp && (
-        <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-950/80 border border-emerald-800 text-xs">
+        <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
           <span className="text-emerald-300 font-medium">
-            Test Code: <strong className="font-mono text-emerald-200 font-bold">{devOtp}</strong>
+            {t('auth.testCode')} <strong className="font-mono text-emerald-200 font-bold">{devOtp}</strong>
           </span>
           <button
             type="button"
             onClick={handleQuickFillDev}
-            className="font-semibold text-emerald-700 hover:text-emerald-900 underline ml-2"
+            className="font-semibold text-emerald-300 hover:text-emerald-200 underline ml-2"
           >
-            Auto-fill
+            {t('auth.autoFill')}
           </button>
         </div>
       )}
@@ -114,22 +123,24 @@ export default function PhoneOtpInput({ onVerify, onResend, devOtp = '', loading
         type="button"
         onClick={() => onVerify(fullCode)}
         disabled={!isComplete || loading}
-        className="w-full py-3 text-base shadow-lg shadow-emerald-600/20"
+        className="w-full py-2.5 text-sm font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
       >
-        {loading ? 'Verifying Phone...' : 'Verify & Complete Registration'}
+        {loading ? t('auth.verifyingOtp') : effectiveSubmitLabel}
       </Button>
 
       {/* Resend Timer */}
       <div className="text-center text-xs text-slate-500">
         {timer > 0 ? (
-          <span>Resend code in <strong className="text-slate-700 font-mono">0:{timer < 10 ? `0${timer}` : timer}</strong></span>
+          <span>
+            {t('auth.resendCodeIn', { s: `0:${timer < 10 ? `0${timer}` : timer}` })}
+          </span>
         ) : (
           <button
             type="button"
             onClick={handleResend}
             className="text-emerald-600 font-bold hover:underline"
           >
-            Resend SMS Code
+            {t('auth.resendSmsBtn')}
           </button>
         )}
       </div>

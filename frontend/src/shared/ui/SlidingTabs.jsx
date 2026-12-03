@@ -16,7 +16,7 @@ export default function SlidingTabs({
 
   return (
     <div
-      className={`relative inline-flex items-center gap-0.5 p-1 rounded-2xl bg-[#0e121b] border border-white/[0.08] overflow-x-auto max-w-full ${className}`}
+      className={`relative inline-flex items-center gap-0.5 p-1 rounded-lg bg-[#09090b] border border-white/[0.08] overflow-x-auto max-w-full ${className}`}
       role="tablist"
     >
       {tabs.map((tab) => {
@@ -28,7 +28,7 @@ export default function SlidingTabs({
             role="tab"
             aria-selected={isSelected}
             onClick={() => onChange?.(tab.id)}
-            className={`relative z-10 px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors duration-200 ${
+            className={`relative z-10 px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors duration-200 ${
               isSelected ? 'text-white' : 'text-slate-400 hover:text-slate-200'
             } ${tabClassName}`}
           >
@@ -36,7 +36,7 @@ export default function SlidingTabs({
               <motion.span
                 layoutId={`gursha-tab-${layoutId}`}
                 transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                className="absolute inset-0 rounded-xl bg-white/[0.08] border border-white/[0.12] pointer-events-none"
+                className="absolute inset-0 rounded-md bg-white/[0.08] border border-white/[0.12] pointer-events-none"
                 aria-hidden="true"
               />
             )}

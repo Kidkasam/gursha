@@ -1,7 +1,9 @@
 import React from 'react';
 import { StatusPill } from '@/shared/ui';
+import { useTranslation } from '@/shared/i18n';
 
 export default function PayoutStatusBadge({ status = 'pending' }) {
+  const { t } = useTranslation();
   const tones = {
     pending: 'amber',
     processing: 'cyan',
@@ -10,19 +12,12 @@ export default function PayoutStatusBadge({ status = 'pending' }) {
     failed: 'rose',
   };
 
-  const labels = {
-    pending: 'Pending Approval',
-    processing: 'Processing',
-    completed: 'Disbursed',
-    rejected: 'Rejected · Refunded',
-    failed: 'Failed',
-  };
-
   const normalized = (status || 'pending').toLowerCase();
+  const label = t(`admin.statusLabels.${normalized}`, normalized);
 
   return (
     <StatusPill
-      status={labels[normalized] || normalized}
+      status={label}
       tone={tones[normalized] || 'neutral'}
     />
   );

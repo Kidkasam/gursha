@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { QuestSessionRunner } from '@/modules/anti-cheat-quiz';
 import { IconX, IconArrowUpRight, IconSparkles } from '@/shared/ui';
+import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 
 /**
@@ -16,6 +17,7 @@ export default function QuestDrawer({
   onRewardClaimed,
 }) {
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -38,7 +40,7 @@ export default function QuestDrawer({
   const reward = Number(campaign.reward_per_view ?? campaign.reward_amount ?? 2.5);
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex justify-end overflow-hidden bg-[#080a0f]/80 backdrop-blur-md animate-fade-in">
+    <div className="fixed inset-0 z-[60] flex justify-end overflow-hidden bg-[#09090b]/85 backdrop-blur-md animate-fade-in">
       {/* Clickable backdrop */}
       <div
         className="flex-1 cursor-pointer"
@@ -46,31 +48,26 @@ export default function QuestDrawer({
         aria-hidden="true"
       />
 
-      {/* Slide-over obsidian sheet */}
+      {/* Slide-over matte zinc sheet */}
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label={campaign.title || 'Quest Session'}
-        className="relative w-full max-w-2xl h-full bg-[#080a0f] border-l border-white/[0.08] shadow-2xl flex flex-col animate-slide-in-right"
+        aria-label={campaign.title || t('feed.activeQuest')}
+        className="relative w-full max-w-2xl h-full bg-[#09090b] border-l border-white/[0.08] shadow-2xl flex flex-col animate-slide-in-right"
       >
-        {/* Top ambient accent glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 inset-x-0 h-40 bg-gradient-to-b from-emerald-500/10 to-transparent"
-        />
-
         {/* Sticky Drawer Header */}
-        <div className="relative z-10 px-5 sm:px-6 py-4 border-b border-white/[0.07] bg-[#080a0f]/90 backdrop-blur-xl flex items-center justify-between gap-4">
+        <div className="relative z-10 px-5 sm:px-6 py-4 border-b border-white/[0.07] bg-[#111113] flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full">
-                <IconSparkles className="w-3 h-3" /> Active Quest
+            <div className="flex items-center gap-2 mb-1 font-mono text-[11px]">
+              <span className="inline-flex items-center gap-1 uppercase tracking-[0.14em] text-emerald-400 font-semibold">
+                <IconSparkles className="w-3 h-3" /> {t('feed.activeQuest')}
               </span>
-              <span className="font-mono text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-full">
+              <span className="text-zinc-600">/</span>
+              <span className="font-bold text-amber-300 tabular-nums">
                 +{formatETB(reward)}
               </span>
             </div>
-            <h2 className="text-base sm:text-lg font-black text-white tracking-tight truncate">
+            <h2 className="font-display text-base sm:text-lg font-bold text-white tracking-tight truncate">
               {campaign.title}
             </h2>
           </div>
@@ -82,17 +79,17 @@ export default function QuestDrawer({
                 onClose?.();
                 navigate(`/watch/${campaign.id}`);
               }}
-              title="Open Fullscreen Page"
+              title={t('feed.fullscreen')}
               className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[11px] font-semibold text-slate-300 hover:text-white transition"
             >
-              <span>Fullscreen</span>
+              <span>{t('feed.fullscreen')}</span>
               <IconArrowUpRight className="w-3.5 h-3.5" />
             </button>
 
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close quest drawer"
+              aria-label={t('common.close')}
               className="w-9 h-9 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] flex items-center justify-center text-slate-400 hover:text-white transition"
             >
               <IconX className="w-4 h-4" />

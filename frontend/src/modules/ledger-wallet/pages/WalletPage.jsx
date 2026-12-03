@@ -4,6 +4,7 @@ import LedgerHistoryTable from '../components/LedgerHistoryTable';
 import { useWallet } from '../hooks/useWallet';
 import { CashoutModal, usePayoutRequest, PayoutMethod } from '@/modules/payout-disbursement';
 import { useToast } from '@/shared/hooks';
+import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import {
   Button,
@@ -20,12 +21,13 @@ import {
 } from '@/shared/ui';
 
 export default function WalletPage() {
-  const { balance, transactions, loading, refetch } = useWallet();
+  const { balance, transactions, pagination, loading, refetch, goToPage } = useWallet();
   const [isCashoutModalOpen, setIsCashoutModalOpen] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(PayoutMethod.TELEBIRR);
   const [vaultReplayKey, setVaultReplayKey] = useState(0);
   const { submitCashout } = usePayoutRequest();
   const { showToast } = useToast();
+  const { t, lang } = useTranslation();
 
   const txList = Array.isArray(transactions)
     ? transactions
@@ -65,93 +67,103 @@ export default function WalletPage() {
     try {
       await submitCashout({ ...payload, provider: payload.method || selectedProvider }, balance);
       showToast(
-        `Withdrawal of ${formatETB(payload.amount)} submitted! Funds locked pending disbursement.`,
+        lang === 'am'
+          ? `የ${formatETB(payload.amount)} የገንዘብ ማውጫ ጥያቄ ተልኳል! ለክፍያ ተይዟል።`
+          : `Withdrawal of ${formatETB(payload.amount)} submitted! Funds locked pending disbursement.`,
         'success'
       );
       await refetch();
       setVaultReplayKey((prev) => prev + 1);
     } catch (err) {
-      showToast(err.message || 'Withdrawal request failed.', 'error');
+      showToast(
+        err.message || (lang === 'am' ? 'የገንዘብ ማውጣት ጥያቄው አልተሳካም።' : 'Withdrawal request failed.'),
+        'error'
+      );
       throw err;
     }
   };
 
   const railStatuses = [
-    { name: 'Telebirr Rail', speed: '< 60s', tone: 'text-amber-300' },
-    { name: 'CBE Birr Rail', speed: 'Operational', tone: 'text-purple-300' },
-    { name: 'Ethio Airtime', speed: '0% Fee', tone: 'text-emerald-300' },
+    { name: lang === 'am' ? 'ቴሌብር (Telebirr)' : 'Telebirr Rail', speed: '< 60s', tone: 'text-zinc-200' },
+    {
+      name: lang === 'am' ? 'ሲቢኢ ብር (CBE Birr)' : 'CBE Birr Rail',
+      speed: lang === 'am' ? 'ዝግጁ' : 'Operational',
+      tone: 'text-zinc-200',
+    },
+    {
+      name: lang === 'am' ? 'ኢትዮ አየር ሰዓት' : 'Ethio Airtime',
+      speed: lang === 'am' ? '0% ክፍያ' : '0% Fee',
+      tone: 'text-emerald-400',
+    },
   ];
 
   const providerCards = [
     {
       id: PayoutMethod.TELEBIRR,
       glow: 'amber',
-      cardBg: 'bg-gradient-to-br from-[#005A9C]/25 via-[#0e121b] to-[#080a0f]',
-      chipColor: 'border-[#8CC63F]/40 bg-white p-1.5',
-      emvColor: 'text-[#8CC63F]/80',
-      badge: 'Popular',
-      badgeStyle: 'bg-[#0066B3]/25 text-[#B8EA6C] border-[#8CC63F]/40',
+      cardBg: 'bg-[#111113]',
+      chipColor: 'border-white/[0.12] bg-white p-1.5',
+      emvColor: 'text-zinc-500',
+      badge: lang === 'am' ? 'ተመራጭ' : 'Popular',
       logoSrc: '/images/brands/telebirr.svg',
-      title: 'ቴሌብር Telebirr',
+      title: lang === 'am' ? 'ቴሌብር (Telebirr)' : 'ቴሌብር Telebirr',
       mask: '•••• •••• 09XX',
-      desc: 'Instant mobile wallet disbursement straight to your registered 09... or 07... line.',
-      metaLeft: 'Instant Settlement',
-      metaColor: 'text-[#B8EA6C]',
-      ctaText: 'Cash Out to Telebirr →',
+      desc: t('wallet.telebirrDesc'),
+      metaLeft: lang === 'am' ? 'ፈጣን ክፍያ' : 'Instant Settlement',
+      metaColor: 'text-zinc-300',
+      ctaText: lang === 'am' ? 'ወደ ቴሌብር አውጣ →' : 'Cash Out to Telebirr →',
       ctaActive:
-        'bg-gradient-to-r from-[#0066B3] to-[#8CC63F] hover:brightness-110 text-white shadow-[0_0_24px_rgba(0,102,179,0.3)]',
+        'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold',
     },
     {
       id: PayoutMethod.CBE_BIRR,
-      glow: 'purple',
-      cardBg: 'bg-gradient-to-br from-[#6D1B7B]/25 via-[#0e121b] to-[#080a0f]',
-      chipColor: 'border-[#D4AF37]/45 bg-white p-1.5',
-      emvColor: 'text-[#D4AF37]/80',
-      badge: 'Bank Verified',
-      badgeStyle: 'bg-[#6D1B7B]/25 text-[#F3D878] border-[#D4AF37]/40',
+      glow: 'amber',
+      cardBg: 'bg-[#111113]',
+      chipColor: 'border-white/[0.12] bg-white p-1.5',
+      emvColor: 'text-zinc-500',
+      badge: lang === 'am' ? 'የተረጋገጠ ባንክ' : 'Bank Verified',
       logoSrc: '/images/brands/cbe-birr.svg',
-      title: 'CBE Birr (ንግድ ባንክ)',
+      title: lang === 'am' ? 'ሲቢኢ ብር (ንግድ ባንክ)' : 'CBE Birr (ንግድ ባንክ)',
       mask: '•••• •••• 1000',
-      desc: 'Direct Commercial Bank of Ethiopia mobile banking transfer to your account.',
-      metaLeft: 'Direct Deposit',
-      metaColor: 'text-[#F3D878]',
-      ctaText: 'Cash Out to CBE Birr →',
+      desc: t('wallet.cbeDesc'),
+      metaLeft: lang === 'am' ? 'ቀጥተኛ ዝውውር' : 'Direct Deposit',
+      metaColor: 'text-zinc-300',
+      ctaText: lang === 'am' ? 'ወደ ሲቢኢ ብር አውጣ →' : 'Cash Out to CBE Birr →',
       ctaActive:
-        'bg-gradient-to-r from-[#6D1B7B] to-[#9333EA] hover:brightness-110 text-white shadow-[0_0_24px_rgba(109,27,123,0.35)]',
+        'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold',
     },
     {
       id: PayoutMethod.AIRTIME,
       glow: 'emerald',
-      cardBg: 'bg-gradient-to-br from-[#16A34A]/20 via-[#0e121b] to-[#080a0f]',
-      chipColor: 'border-[#8CC63F]/45 bg-white px-1.5 py-1',
-      emvColor: 'text-emerald-300/75',
-      badge: 'Instant Top-Up',
-      badgeStyle: 'bg-emerald-500/15 text-emerald-200 border-[#8CC63F]/40',
+      cardBg: 'bg-[#111113]',
+      chipColor: 'border-white/[0.12] bg-white px-1.5 py-1',
+      emvColor: 'text-zinc-500',
+      badge: lang === 'am' ? 'ፈጣን መሙያ' : 'Instant Top-Up',
       logoSrc: '/images/brands/ethio-telecom.png',
-      title: 'Ethio Telecom Airtime',
+      title: lang === 'am' ? 'ኢትዮ ቴሌኮም አየር ሰዓት' : 'Ethio Telecom Airtime',
       mask: '•••• •••• +251',
-      desc: 'Recharge your mobile airtime balance directly with zero processing fees.',
-      metaLeft: '0% Transaction Fee',
-      metaColor: 'text-emerald-300',
-      ctaText: 'Redeem Airtime →',
+      desc: t('wallet.airtimeDesc'),
+      metaLeft: lang === 'am' ? 'ቀጥታ መስመር መሙያ' : 'Direct Line Top-Up',
+      metaColor: 'text-emerald-400',
+      ctaText: lang === 'am' ? 'የአየር ሰዓት ውሰድ →' : 'Redeem Airtime →',
       ctaActive:
-        'bg-gradient-to-r from-[#15803D] to-[#8CC63F] hover:brightness-110 text-slate-950 shadow-[0_0_24px_rgba(22,163,74,0.3)]',
+        'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold',
     },
   ];
 
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-3 border-b border-white/[0.07]">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-3 border-b border-white/[0.08]">
         <div>
-          <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-slate-400 mb-1">
-            Personal Ledger · Double-Entry Protected
+          <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400 mb-1">
+            {t('wallet.eyebrow')}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            Ledger &amp; Cashout Shop
+            {t('wallet.title')}
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Immutable audit record of verified attention rewards and direct Ethiopian disbursements.
+          <p className="text-xs text-zinc-400 mt-0.5">
+            {t('wallet.subtitle')}
           </p>
         </div>
 
@@ -161,10 +173,10 @@ export default function WalletPage() {
           onClick={handleRefreshVault}
           disabled={loading}
           loading={loading}
-          className="bg-[#0e121b] border-white/[0.08] text-slate-300 hover:text-white hover:bg-[#141926] self-start sm:self-auto"
+          className="bg-[#111113] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-[#18181b] rounded-lg self-start sm:self-auto"
         >
           <IconRefresh className="w-3.5 h-3.5" />
-          <span>Refresh Vault</span>
+          <span>{t('wallet.refreshVault')}</span>
         </Button>
       </div>
 
@@ -185,34 +197,38 @@ export default function WalletPage() {
         <div className="xl:col-span-5 flex flex-col gap-3.5">
           <div className="grid grid-cols-2 gap-3.5">
             <KpiSparklineCard
-              label="Lifetime Earned"
+              label={t('wallet.lifetimeEarned')}
               value={
                 <SpinningCounter
                   value={totalEarned || numBalance}
                   decimals={2}
-                  suffix=" ETB"
+                  suffix={` ${t('common.etb')}`}
                   replayKey={vaultReplayKey}
                 />
               }
-              deltaText={`${creditTxs.length} quest${creditTxs.length === 1 ? '' : 's'}`}
-              subtext="verified"
+              deltaText={
+                lang === 'am'
+                  ? `${creditTxs.length} ተልዕኮ`
+                  : `${creditTxs.length} quest${creditTxs.length === 1 ? '' : 's'}`
+              }
+              subtext={t('common.verified')}
               tone="emerald"
               icon={<IconSparkles className="w-4 h-4" />}
               series={[12, 18, 22, 28, 34, 41, 49, 60]}
             />
 
             <KpiSparklineCard
-              label="Total Cashed Out"
+              label={t('wallet.totalCashedOut')}
               value={
                 <SpinningCounter
                   value={totalWithdrawn}
                   decimals={2}
-                  suffix=" ETB"
+                  suffix={` ${t('common.etb')}`}
                   replayKey={vaultReplayKey}
                 />
               }
-              deltaText="0% fee"
-              subtext="settled home"
+              deltaText={lang === 'am' ? '0% ክፍያ' : '0% fee'}
+              subtext={t('wallet.settledHome')}
               tone="amber"
               icon={<IconZap className="w-4 h-4" />}
               series={[10, 14, 18, 17, 25, 31, 38, 45]}
@@ -223,11 +239,11 @@ export default function WalletPage() {
           <div className="flex-1 rounded-xl bg-[#111113] border border-white/[0.08] p-4 flex flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-                Domestic Settlement Rails
+                {t('wallet.domesticRails')}
               </span>
               <span className="text-[11px] font-mono text-emerald-400 flex items-center gap-1">
                 <IconShieldCheck className="w-3.5 h-3.5" />
-                3 Active
+                {t('wallet.activeRailsCount')}
               </span>
             </div>
 
@@ -259,13 +275,13 @@ export default function WalletPage() {
           <div>
             <h2 className="font-display text-lg font-bold text-white tracking-tight flex items-center gap-2.5">
               <IconZap className="w-4 h-4 text-amber-400" />
-              <span>Cashout Shop</span>
+              <span>{t('wallet.cashoutShopHeading')}</span>
               <span className="text-[11px] font-mono font-normal text-slate-400 ml-1">
-                / Select rail
+                {t('wallet.selectRailSub')}
               </span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Select a 3D disbursement card to cash out straight to your domestic account once you reach 100 ETB.
+              {t('wallet.cashoutShopDesc')}
             </p>
           </div>
         </div>
@@ -297,9 +313,7 @@ export default function WalletPage() {
                         <IconContactless className="w-4 h-4 opacity-60" />
                       </div>
                     </div>
-                    <span
-                      className={`whitespace-nowrap shrink-0 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${card.badgeStyle}`}
-                    >
+                    <span className={`whitespace-nowrap shrink-0 text-[10px] font-mono uppercase tracking-[0.14em] ${card.metaColor}`}>
                       {card.badge}
                     </span>
                   </div>
@@ -319,7 +333,7 @@ export default function WalletPage() {
                   <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-400">
                     <span className={card.metaColor}>{card.metaLeft}</span>
                     <span className="text-white/20">|</span>
-                    <span>0% Fee</span>
+                    <span>{lang === 'am' ? '0% ክፍያ' : '0% Fee'}</span>
                   </div>
                 </div>
 
@@ -331,7 +345,7 @@ export default function WalletPage() {
                       : 'bg-white/[0.05] text-slate-400 border border-white/[0.07] hover:bg-white/[0.08]'
                   }`}
                 >
-                  {isEligible ? card.ctaText : 'Min. 100 ETB Required'}
+                  {isEligible ? card.ctaText : t('wallet.minRequiredBtn')}
                 </button>
               </div>
             </TiltCard>
@@ -342,7 +356,12 @@ export default function WalletPage() {
       {/* ========================================================
           3. IMMUTABLE FINANCIAL LEDGER
           ======================================================== */}
-      <LedgerHistoryTable transactions={transactions} />
+      <LedgerHistoryTable
+        transactions={transactions}
+        pagination={pagination}
+        onPageChange={goToPage}
+        loading={loading}
+      />
 
       {/* Cashout Modal with Pre-selected Provider Card */}
       <CashoutModal

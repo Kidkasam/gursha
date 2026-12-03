@@ -15,7 +15,11 @@ final readonly class AnalyticsMetricsDTO
         public int $blockedSkipsCount,
         public array $sentimentScores,
         public array $demographicsBreakdown,
-        public array $timeSeries = []
+        public array $timeSeries = [],
+        public array $outcomes = [],
+        public array $watchRetention = [],
+        public array $financialSummary = [],
+        public array $recentSessions = []
     ) {}
 
     public function toArray(): array
@@ -30,6 +34,10 @@ final readonly class AnalyticsMetricsDTO
             'sentiment' => $this->sentimentScores,
             'demographics' => $this->demographicsBreakdown,
             'time_series' => $this->timeSeries,
+            'outcomes' => $this->outcomes,
+            'watch_retention' => $this->watchRetention,
+            'financial_summary' => $this->financialSummary,
+            'recent_sessions' => $this->recentSessions,
         ];
     }
 }

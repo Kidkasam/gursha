@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useManagedCampaigns } from '@/modules/campaign-media';
 import { formatETB, formatDate } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
+import { useTranslation } from '@/shared/i18n';
 import {
   Button,
   KpiSparklineCard,
@@ -18,6 +19,7 @@ import {
 export default function AdminCampaignsPage() {
   const { campaigns, loading, updatingId, refetch, toggleStatus } = useManagedCampaigns();
   const { showToast } = useToast();
+  const { t, lang } = useTranslation();
 
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -56,22 +58,25 @@ export default function AdminCampaignsPage() {
     try {
       await toggleStatus(camp.id, nextStatus);
       showToast(
-        `Campaign #${camp.id} is now ${nextStatus}.`,
+        lang === 'am'
+          ? `ማስታወቂያ #${camp.id} አሁን ${t(`common.${nextStatus}`, nextStatus)} ነው።`
+          : `Campaign #${camp.id} is now ${nextStatus}.`,
         nextStatus === 'active' ? 'success' : 'info'
       );
     } catch (err) {
       showToast(
-        err?.response?.data?.message || `Unable to update campaign #${camp.id}.`,
+        err?.response?.data?.message ||
+          (lang === 'am' ? `ማስታወቂያ #${camp.id} ማዘመን አልተቻለም።` : `Unable to update campaign #${camp.id}.`),
         'error'
       );
     }
   };
 
   const tabs = [
-    { id: 'all', label: `All (${campaigns.length})` },
-    { id: 'active', label: `Active (${counts.active})` },
-    { id: 'paused', label: `Paused (${counts.paused})` },
-    { id: 'draft', label: `Draft (${counts.draft})` },
+    { id: 'all', label: `${t('common.all')} (${campaigns.length})` },
+    { id: 'active', label: `${t('common.active')} (${counts.active})` },
+    { id: 'paused', label: `${t('common.paused')} (${counts.paused})` },
+    { id: 'draft', label: `${t('common.draft')} (${counts.draft})` },
   ];
 
   return (
@@ -80,13 +85,13 @@ export default function AdminCampaignsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-white/[0.08]">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400 mb-1">
-            Platform Governance · Campaign Moderation
+            {t('admin.campaignsModEyebrow')}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            All Brand Campaigns &amp; Moderation
+            {t('admin.campaignsModTitle')}
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Inspect active, draft, paused, and depleted advertiser quests across Gursha and enforce escrow or quality pauses.
+            {t('admin.campaignsModSub')}
           </p>
         </div>
 
@@ -99,35 +104,35 @@ export default function AdminCampaignsPage() {
           className="bg-[#111113] border-white/[0.08] text-zinc-200 hover:text-white rounded-lg"
         >
           <IconRefresh className="w-3.5 h-3.5" />
-          <span>Refresh Campaigns</span>
+          <span>{t('admin.refreshCampaigns')}</span>
         </Button>
       </div>
 
       {/* KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <KpiSparklineCard
-          label="Total Platform Quests"
+          label={t('admin.totalPlatformQuests')}
           value={String(campaigns.length)}
-          deltaText={`${counts.active} live`}
-          subtext="across all advertisers"
+          deltaText={lang === 'am' ? `${counts.active} ንቁ` : `${counts.active} live`}
+          subtext={lang === 'am' ? 'በሁሉም አስተዋዋቂዎች' : 'across all advertisers'}
           tone="emerald"
           icon={<IconBuilding className="w-4 h-4" />}
           series={[Math.max(1, campaigns.length - 3), Math.max(1, campaigns.length - 1), campaigns.length]}
         />
         <KpiSparklineCard
-          label="Paused / Draft Review"
+          label={t('admin.pausedDraftReview')}
           value={String(counts.paused + counts.draft)}
-          deltaText={`${counts.draft} draft`}
-          subtext={`${counts.paused} paused`}
+          deltaText={`${counts.draft} ${t('common.draft').toLowerCase()}`}
+          subtext={`${counts.paused} ${t('common.paused').toLowerCase()}`}
           tone="amber"
           icon={<IconShieldCheck className="w-4 h-4" />}
           series={[counts.draft, counts.paused, counts.paused + counts.draft]}
         />
         <KpiSparklineCard
-          label="Total Verified Views"
+          label={t('admin.totalVerifiedViews')}
           value={String(campaigns.reduce((s, c) => s + Number(c.views_count || 0), 0))}
-          deltaText="All campaigns"
-          subtext="tracked interactions"
+          deltaText={lang === 'am' ? 'ሁሉም ማስታወቂያዎች' : 'All campaigns'}
+          subtext={lang === 'am' ? 'የተረጋገጡ እይታዎች' : 'tracked interactions'}
           tone="cyan"
           icon={<IconCheck className="w-4 h-4" />}
           series={
@@ -148,7 +153,7 @@ export default function AdminCampaignsPage() {
           </span>
           <input
             type="text"
-            placeholder="Search brand, ID, or campaign..."
+            placeholder={t('admin.searchCampaignsPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-8 pr-3 py-2 text-xs rounded-lg bg-[#111113] border border-white/[0.08] focus:border-emerald-500/50 focus:outline-none text-white placeholder-zinc-500"
@@ -162,19 +167,19 @@ export default function AdminCampaignsPage() {
           <table className="min-w-full divide-y divide-white/[0.06] text-xs">
             <thead className="bg-[#09090b] text-left text-[10px] font-mono text-zinc-400 uppercase tracking-[0.14em]">
               <tr>
-                <th className="px-4 py-3">Campaign &amp; Brand</th>
-                <th className="px-4 py-3">Escrow Left / Budget</th>
-                <th className="px-4 py-3">CPV</th>
-                <th className="px-4 py-3">Views</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Moderation</th>
+                <th className="px-4 py-3">{t('advertiser.colCampaignSchedule')}</th>
+                <th className="px-4 py-3">{t('advertiser.colEscrowReserve')}</th>
+                <th className="px-4 py-3">{t('advertiser.colCpv')}</th>
+                <th className="px-4 py-3">{lang === 'am' ? 'እይታዎች' : 'Views'}</th>
+                <th className="px-4 py-3">{t('advertiser.colStatus')}</th>
+                <th className="px-4 py-3 text-right">{t('advertiser.colControls')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05] text-zinc-300">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="px-4 py-12 text-center text-zinc-500">
-                    No campaigns match the current filter.
+                    {t('common.noData')}
                   </td>
                 </tr>
               ) : (
@@ -190,7 +195,7 @@ export default function AdminCampaignsPage() {
                       <td className="px-4 py-3.5">
                         <p className="font-semibold text-white">{camp.title}</p>
                         <p className="text-[10px] font-mono text-zinc-500">
-                          #{camp.id} · {camp.advertiser_name || `Advertiser #${camp.advertiser_id}`} ·{' '}
+                          #{camp.id} · {camp.advertiser_name || `${t('auth.demoAdvertiser')} #${camp.advertiser_id}`} ·{' '}
                           {formatDate(camp.created_at)}
                         </p>
                       </td>
@@ -216,7 +221,7 @@ export default function AdminCampaignsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <StatusPill
-                          status={camp.status || 'draft'}
+                          status={t(`common.${st}`, camp.status || 'draft')}
                           tone={
                             st === 'active'
                               ? 'emerald'
@@ -243,18 +248,18 @@ export default function AdminCampaignsPage() {
                                   : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold'
                               }`}
                             >
-                              {st === 'active' ? 'Pause' : 'Activate'}
+                              {st === 'active' ? t('common.pause') : t('common.activate')}
                             </Button>
                           ) : (
                             <span className="text-[11px] font-mono text-zinc-500 uppercase">
-                              {st}
+                              {t(`common.${st}`, st)}
                             </span>
                           )}
                           <Link
                             to="/advertiser"
                             className="text-[11px] font-mono text-zinc-400 hover:text-white px-2 py-1 rounded bg-[#09090b] border border-white/[0.08]"
                           >
-                            Analytics
+                            {t('common.analytics')}
                           </Link>
                         </div>
                       </td>

@@ -1,12 +1,13 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
-import { 
-  loginApi, 
-  registerApi, 
-  sendOtpApi, 
-  verifyOtpApi, 
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import {
+  loginApi,
+  registerApi,
+  sendOtpApi,
+  verifyOtpApi,
   logoutApi,
-  getMeApi
+  getMeApi,
 } from '../api/authApi';
+import { generateDeviceFingerprint } from './useDeviceFingerprint';
 
 const AuthContext = createContext(null);
 
@@ -41,6 +42,39 @@ export function AuthProvider({ children }) {
       setUser(userData);
     }
   }, []);
+
+  const refreshUser = useCallback(async () => {
+    const activeToken = typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
+    if (!activeToken) return null;
+
+    try {
+      const res = await getMeApi();
+      const freshUser = res?.data || res;
+      if (freshUser && freshUser.id) {
+        localStorage.setItem('gursha_user', JSON.stringify(freshUser));
+        setUser(freshUser);
+      }
+      return freshUser;
+    } catch (err) {
+      if (err?.response?.status === 401) {
+        localStorage.removeItem('gursha_token');
+        localStorage.removeItem('gursha_user');
+        setToken(null);
+        setUser(null);
+      }
+      return null;
+    }
+  }, []);
+
+  // Ensure deterministic hardware fingerprint and sync server user state on boot
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      generateDeviceFingerprint();
+    }
+    if (token) {
+      refreshUser();
+    }
+  }, [token, refreshUser]);
 
   const register = async (payload, onSuccess) => {
     setLoading(true);
@@ -81,7 +115,8 @@ export function AuthProvider({ children }) {
     setError(null);
     try {
       const data = await verifyOtpApi({ phone, code });
-      if (user) {
+      const refreshed = await refreshUser();
+      if (!refreshed && user) {
         const updated = { ...user, phone_verified: true };
         saveSession(null, updated);
       }
@@ -125,6 +160,7 @@ export function AuthProvider({ children }) {
     register,
     verifyOtp,
     sendOtpApi,
+    refreshUser,
     logout,
     setUser,
     setToken,
@@ -153,6 +189,7 @@ export function useAuth() {
       register: async () => {},
       verifyOtp: async () => {},
       sendOtpApi: async () => {},
+      refreshUser: async () => null,
       logout: async () => {},
       setUser: () => {},
       setToken: () => {},

@@ -22,6 +22,9 @@ apiClient.interceptors.request.use((config) => {
     config.headers['X-Device-Fingerprint'] = fingerprint;
   }
 
+  const lang = localStorage.getItem('gursha_lang') || 'en';
+  config.headers['Accept-Language'] = lang;
+
   return config;
 });
 

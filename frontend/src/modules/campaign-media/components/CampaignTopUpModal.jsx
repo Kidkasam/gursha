@@ -9,6 +9,7 @@ import {
   IconSparkles,
 } from '@/shared/ui';
 import { topUpCampaignApi, confirmCampaignDepositApi } from '../api/campaignApi';
+import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
 
@@ -21,6 +22,7 @@ export default function CampaignTopUpModal({
   onSuccess,
 }) {
   const { showToast } = useToast();
+  const { t, lang } = useTranslation();
 
   const [phase, setPhase] = useState('amount'); // 'amount' | 'funding' | 'success'
   const [amount, setAmount] = useState('500');
@@ -59,7 +61,7 @@ export default function CampaignTopUpModal({
     setError('');
 
     if (activeAmount < 1) {
-      setError('Minimum top-up amount is 1 ETB.');
+      setError(lang === 'am' ? 'ዝቅተኛው መጠን 1 ብር ነው።' : 'Minimum top-up amount is 1 ETB.');
       return;
     }
 
@@ -71,10 +73,13 @@ export default function CampaignTopUpModal({
       });
       setDepositData(res);
       setPhase('funding');
-      showToast('Top-up checkout created! Complete payment to activate.', 'info');
+      showToast(
+        lang === 'am' ? 'የበጀት መጨመሪያ ትዕዛዝ ተፈጥሯል! ክፍያውን ያረጋግጡ።' : 'Top-up checkout created! Complete payment to activate.',
+        'info'
+      );
     } catch (err) {
       console.error('Failed to create top-up checkout:', err);
-      setError(err?.response?.data?.message || 'Failed to initiate top-up.');
+      setError(err?.response?.data?.message || (lang === 'am' ? 'በጀት መጨመር አልተቻለም።' : 'Failed to initiate top-up.'));
     } finally {
       setLoading(false);
     }
@@ -98,11 +103,17 @@ export default function CampaignTopUpModal({
     try {
       await confirmCampaignDepositApi({ tx_ref: ref });
       setPhase('success');
-      showToast('Escrow topped up successfully!', 'success');
+      showToast(
+        lang === 'am' ? 'የማስታወቂያው በጀት በተሳካ ሁኔታ ተጨምሯል!' : 'Escrow topped up successfully!',
+        'success'
+      );
       onSuccess?.();
     } catch (err) {
       console.error('Failed to confirm top up deposit:', err);
-      showToast(err?.response?.data?.message || 'Payment simulation failed.', 'error');
+      showToast(
+        err?.response?.data?.message || (lang === 'am' ? 'ክፍያውን ማረጋገጥ አልተቻለም።' : 'Payment simulation failed.'),
+        'error'
+      );
     } finally {
       setActivating(false);
     }
@@ -114,9 +125,13 @@ export default function CampaignTopUpModal({
       onClose={handleClose}
       title={
         phase === 'amount'
-          ? 'Top Up Campaign Escrow'
+          ? t('advertiser.topUpModal')
           : phase === 'funding'
-          ? 'Confirm Escrow Payment'
+          ? lang === 'am'
+            ? 'የዋስትና ክፍያ ያረጋግጡ'
+            : 'Confirm Escrow Payment'
+          : lang === 'am'
+          ? 'በጀቱ በተሳካ ሁኔታ ተጨምሯል'
           : 'Top-Up Completed'
       }
     >
@@ -130,23 +145,24 @@ export default function CampaignTopUpModal({
             </div>
           )}
 
-          <div className="bg-slate-950/80 rounded-2xl border border-slate-800 p-3.5 space-y-1">
+          <div className="bg-[#09090b] rounded-lg border border-white/[0.08] p-3.5 space-y-1">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Active Campaign
+              {lang === 'am' ? 'ንቁ ማስታወቂያ' : 'Active Campaign'}
             </span>
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-white truncate max-w-[220px]">
                 {campaign?.title}
               </h4>
               <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/80">
-                Reserves: {formatETB(campaign?.remaining_budget ?? 0)}
+                {lang === 'am' ? 'ቀሪ፡ ' : 'Reserves: '}
+                {formatETB(campaign?.remaining_budget ?? 0)}
               </span>
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
-              Select Top-Up Amount (ETB)
+              {lang === 'am' ? `የሚጨመር መጠን (${t('common.etb')})` : 'Select Top-Up Amount (ETB)'}
             </label>
             <div className="grid grid-cols-3 gap-2">
               {PRESET_AMOUNTS.map((val) => {
@@ -162,7 +178,7 @@ export default function CampaignTopUpModal({
                         : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
                     }`}
                   >
-                    {val} ETB
+                    {val} {t('common.etb')}
                   </button>
                 );
               })}
@@ -170,7 +186,7 @@ export default function CampaignTopUpModal({
           </div>
 
           <TextInput
-            label="Or Enter Custom Amount (ETB)"
+            label={lang === 'am' ? `ወይም ሌላ መጠን ያስገቡ (${t('common.etb')})` : 'Or Enter Custom Amount (ETB)'}
             placeholder="e.g. 1500"
             type="number"
             min="1"
@@ -184,15 +200,17 @@ export default function CampaignTopUpModal({
 
           {/* Reach Projection */}
           <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
-            <span className="text-slate-400 font-medium">Additional Verified Views:</span>
+            <span className="text-slate-400 font-medium">
+              {lang === 'am' ? 'ተጨማሪ የተረጋገጡ እይታዎች፡' : 'Additional Verified Views:'}
+            </span>
             <span className="font-mono font-black text-emerald-400">
-              +{estimatedViews} verified views
+              {lang === 'am' ? `+${estimatedViews} እይታዎች` : `+${estimatedViews} verified views`}
             </span>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
             <Button type="button" variant="secondary" size="md" onClick={handleClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -202,7 +220,7 @@ export default function CampaignTopUpModal({
               disabled={loading || activeAmount < 1}
               className="font-bold shadow-xs"
             >
-              Continue to Payment →
+              {lang === 'am' ? 'ወደ ክፍያ ቀጥል →' : 'Continue to Payment →'}
             </Button>
           </div>
         </form>
@@ -212,24 +230,25 @@ export default function CampaignTopUpModal({
       {phase === 'funding' && depositData && (
         <div className="space-y-4 py-1">
           <div className="text-center space-y-1">
-            <div className="w-12 h-12 rounded-2xl bg-amber-950/80 text-amber-400 flex items-center justify-center text-xl mx-auto border border-amber-800 shadow-xs">
-              <IconWallet className="w-6 h-6 text-amber-400" />
+            <div className="w-11 h-11 rounded-lg bg-[#09090b] text-emerald-400 flex items-center justify-center text-xl mx-auto border border-emerald-500/35">
+              <IconWallet className="w-5 h-5 text-emerald-400" />
             </div>
             <h3 className="text-base font-black text-white">
-              Confirm Escrow Funding
+              {lang === 'am' ? 'የዋስትና ክፍያ ያረጋግጡ' : 'Confirm Escrow Funding'}
             </h3>
             <p className="text-xs text-slate-400">
-              Top up <strong className="text-white">{formatETB(activeAmount)}</strong> to extend reach by{' '}
-              <strong className="text-emerald-400">~{estimatedViews} views</strong>.
+              {lang === 'am'
+                ? `${formatETB(activeAmount)} ለ ~${estimatedViews} ተጨማሪ እይታዎች`
+                : `Top up ${formatETB(activeAmount)} to extend reach by ~${estimatedViews} views.`}
             </p>
           </div>
 
-          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
-            <span className="font-semibold text-amber-400">Telebirr</span>
-            <span>&bull;</span>
-            <span className="font-semibold text-purple-400">CBE Birr</span>
-            <span>&bull;</span>
-            <span className="text-slate-500">Chapa Engine</span>
+          <div className="flex items-center justify-center gap-2 text-[11px] font-mono text-zinc-400">
+            <span className="text-zinc-200">{lang === 'am' ? 'ቴሌብር' : 'Telebirr'}</span>
+            <span>·</span>
+            <span className="text-zinc-200">{lang === 'am' ? 'ሲቢኢ ብር' : 'CBE Birr'}</span>
+            <span>·</span>
+            <span className="text-zinc-500">{lang === 'am' ? 'ቻፓ' : 'Chapa Engine'}</span>
           </div>
 
           <div className="space-y-2 pt-2">
@@ -243,7 +262,9 @@ export default function CampaignTopUpModal({
               className="w-full font-bold shadow-sm shadow-emerald-600/20 text-sm py-3"
             >
               {activating
-                ? 'Processing Deposit...'
+                ? t('common.saving')
+                : lang === 'am'
+                ? `${formatETB(activeAmount)} ወደ በጀት አስገባ`
                 : `Fund ${formatETB(activeAmount)} to Escrow Pool`}
             </Button>
 
@@ -254,7 +275,7 @@ export default function CampaignTopUpModal({
               onClick={() => setPhase('amount')}
               className="w-full text-xs text-slate-400 hover:text-white"
             >
-              &larr; Change Amount
+              {lang === 'am' ? '← መጠኑን ቀይር' : '← Change Amount'}
             </Button>
           </div>
         </div>
@@ -263,20 +284,22 @@ export default function CampaignTopUpModal({
       {/* PHASE 3: SUCCESS CELEBRATION */}
       {phase === 'success' && (
         <div className="space-y-4 py-2 text-center">
-          <div className="w-14 h-14 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto shadow-md shadow-emerald-500/20">
-            <IconCheck className="w-7 h-7 text-white stroke-[3]" />
+          <div className="w-12 h-12 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center mx-auto">
+            <IconCheck className="w-6 h-6 stroke-[3]" />
           </div>
 
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-950/80 text-emerald-400 border border-emerald-800">
-              <IconSparkles className="w-3.5 h-3.5 text-emerald-400" /> Escrow Credited
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-400">
+              <IconSparkles className="w-3.5 h-3.5 text-emerald-400" />{' '}
+              {lang === 'am' ? 'ዋስትና ተሞልቷል' : 'Escrow Credited'}
             </div>
             <h3 className="text-lg font-black text-white">
-              Budget Successfully Credited!
+              {lang === 'am' ? 'በጀቱ በተሳካ ሁኔታ ተጨምሯል!' : 'Budget Successfully Credited!'}
             </h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              Your campaign escrow pool has been boosted with an additional{' '}
-              <strong className="text-white">{formatETB(activeAmount)}</strong>.
+              {lang === 'am'
+                ? `የማስታወቂያው የዋስትና በጀት በ ${formatETB(activeAmount)} ተጨምሯል።`
+                : `Your campaign escrow pool has been boosted with an additional ${formatETB(activeAmount)}.`}
             </p>
           </div>
 
@@ -288,7 +311,7 @@ export default function CampaignTopUpModal({
               onClick={handleClose}
               className="w-full font-bold text-xs"
             >
-              Return to Dashboard
+              {lang === 'am' ? 'ወደ ዳሽቦርድ ተመለስ' : 'Return to Dashboard'}
             </Button>
           </div>
         </div>

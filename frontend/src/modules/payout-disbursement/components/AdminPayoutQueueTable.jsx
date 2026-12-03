@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Button, Modal, TextInput, StatusPill, IconSearch } from '@/shared/ui';
+import { useTranslation } from '@/shared/i18n';
 import { formatETB, formatDate } from '@/shared/utils';
 import PayoutStatusBadge from './PayoutStatusBadge';
 import { WithdrawalStatus, PayoutMethod } from '../types';
@@ -11,13 +12,18 @@ export default function AdminPayoutQueueTable({
   actionLoadingId = null,
   loading = false,
 }) {
+  const { t, lang } = useTranslation();
   const [rejectModalItem, setRejectModalItem] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
   const handleOpenRejectModal = (item) => {
     setRejectModalItem(item);
-    setRejectReason('Rejected by administrator. Ledger balance refunded.');
+    setRejectReason(
+      lang === 'am'
+        ? 'በአስተዳዳሪ ውድቅ ተደርጓል። ቀሪ ሂሳብ ተመልሷል።'
+        : 'Rejected by administrator. Ledger balance refunded.'
+    );
   };
 
   const handleConfirmReject = async () => {
@@ -47,11 +53,11 @@ export default function AdminPayoutQueueTable({
   const renderMethodPill = (method) => {
     switch (method) {
       case PayoutMethod.TELEBIRR:
-        return <StatusPill status="Telebirr" tone="amber" />;
+        return <StatusPill status={lang === 'am' ? 'ቴሌብር' : 'Telebirr'} tone="amber" />;
       case PayoutMethod.CBE_BIRR:
-        return <StatusPill status="CBE Birr" tone="purple" />;
+        return <StatusPill status={lang === 'am' ? 'ሲቢኢ ብር' : 'CBE Birr'} tone="purple" />;
       case PayoutMethod.AIRTIME:
-        return <StatusPill status="Airtime" tone="emerald" />;
+        return <StatusPill status={lang === 'am' ? 'አየር ሰዓት' : 'Airtime'} tone="emerald" />;
       default:
         return <StatusPill status={String(method || 'Rail').toUpperCase()} tone="neutral" />;
     }
@@ -67,14 +73,14 @@ export default function AdminPayoutQueueTable({
           </span>
           <input
             type="text"
-            placeholder="Search by ID, phone, reference, or rail..."
+            placeholder={t('admin.searchPayoutsPlaceholder')}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-8 pr-3 py-2 text-xs rounded-lg bg-[#09090b] border border-white/[0.08] focus:border-emerald-500/50 focus:outline-none text-white placeholder-zinc-500 transition-colors"
           />
         </div>
         <span className="text-xs text-zinc-400 whitespace-nowrap font-mono">
-          {filteredQueue.length} {filteredQueue.length === 1 ? 'record' : 'records'}
+          {t('common.shownCount', { count: filteredQueue.length })}
         </span>
       </div>
 
@@ -83,13 +89,13 @@ export default function AdminPayoutQueueTable({
         <table className="min-w-full divide-y divide-white/[0.07] text-xs">
           <thead className="bg-[#09090b] text-left text-[10px] font-mono font-semibold text-zinc-400 uppercase tracking-[0.14em]">
             <tr>
-              <th className="px-5 py-3">ID / Ref</th>
-              <th className="px-5 py-3">Requested At</th>
-              <th className="px-5 py-3">Recipient / Account</th>
-              <th className="px-5 py-3">Rail</th>
-              <th className="px-5 py-3 text-right">Amount</th>
-              <th className="px-5 py-3">Status</th>
-              <th className="px-5 py-3 text-right">Actions</th>
+              <th className="px-5 py-3">{t('admin.colIdRef')}</th>
+              <th className="px-5 py-3">{t('admin.colRequestedAt')}</th>
+              <th className="px-5 py-3">{t('admin.colRecipient')}</th>
+              <th className="px-5 py-3">{t('admin.colRail')}</th>
+              <th className="px-5 py-3 text-right">{t('admin.colAmount')}</th>
+              <th className="px-5 py-3">{t('admin.colStatus')}</th>
+              <th className="px-5 py-3 text-right">{t('admin.colActions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.05] text-zinc-300">
@@ -98,18 +104,16 @@ export default function AdminPayoutQueueTable({
                 <td colSpan="7" className="px-5 py-12 text-center text-zinc-400">
                   <div className="flex items-center justify-center gap-2">
                     <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-                    <span>Loading payout queue...</span>
+                    <span>{t('common.loading')}</span>
                   </div>
                 </td>
               </tr>
             ) : filteredQueue.length === 0 ? (
               <tr>
                 <td colSpan="7" className="px-5 py-12 text-center text-zinc-400">
-                  <p className="font-semibold text-white text-sm">No payout requests found</p>
+                  <p className="font-semibold text-white text-sm">{t('admin.noPayoutsFound')}</p>
                   <p className="text-xs text-zinc-500 mt-1">
-                    {searchTerm
-                      ? 'Try adjusting your search criteria'
-                      : 'Pending withdrawal requests will appear here'}
+                    {searchTerm ? t('common.noData') : t('admin.noPayoutsSub')}
                   </p>
                 </td>
               </tr>
@@ -142,14 +146,14 @@ export default function AdminPayoutQueueTable({
                           </div>
                           {req.user_id && (
                             <div className="text-[10px] text-zinc-500 font-mono">
-                              Viewer #{req.user_id}
+                              {t('admin.viewerPrefix', { id: req.user_id })}
                             </div>
                           )}
                         </div>
                       </div>
                     </td>
                     <td className="px-5 py-3.5">{renderMethodPill(req.method)}</td>
-                    <td className="px-5 py-3.5 text-right font-mono font-bold text-amber-300 whitespace-nowrap tabular-nums">
+                    <td className="px-5 py-3.5 text-right font-mono font-bold text-white whitespace-nowrap tabular-nums">
                       {formatETB(req.amount)}
                     </td>
                     <td className="px-5 py-3.5">
@@ -174,7 +178,7 @@ export default function AdminPayoutQueueTable({
                             disabled={isActionDisabled}
                             className="font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
                           >
-                            Approve
+                            {t('common.approve')}
                           </Button>
                           <Button
                             variant="danger"
@@ -183,16 +187,16 @@ export default function AdminPayoutQueueTable({
                             disabled={isActionDisabled}
                             className="rounded-lg text-xs"
                           >
-                            Reject
+                            {t('common.reject')}
                           </Button>
                         </div>
                       ) : (
                         <span className="text-[11px] text-zinc-500 font-mono">
                           {req.status === WithdrawalStatus.COMPLETED
-                            ? 'Disbursed'
+                            ? t('admin.disbursedWord')
                             : req.status === WithdrawalStatus.REJECTED
-                            ? 'Refunded'
-                            : 'Finalized'}
+                            ? t('admin.refundedWord')
+                            : t('admin.finalizedWord')}
                         </span>
                       )}
                     </td>
@@ -209,35 +213,36 @@ export default function AdminPayoutQueueTable({
         <Modal
           isOpen={true}
           onClose={() => setRejectModalItem(null)}
-          title={`Reject Withdrawal #${rejectModalItem.id}`}
+          title={t('admin.rejectTitle', { id: rejectModalItem.id })}
         >
           <div className="flex flex-col gap-4">
             <p className="text-sm text-zinc-300">
-              Rejecting this request marks it as{' '}
-              <span className="font-semibold text-rose-400">REJECTED</span> and refunds{' '}
+              {t('admin.rejectWarningPrefix')}{' '}
+              <span className="font-semibold text-rose-400">{t('admin.rejectWarningMid')}</span>{' '}
+              {t('admin.rejectWarningRefund')}{' '}
               <span className="font-semibold text-emerald-400 font-mono">
                 {formatETB(rejectModalItem.amount)}
               </span>{' '}
-              back to Viewer #{rejectModalItem.user_id}&apos;s ledger balance.
+              {t('admin.rejectWarningSuffix', { id: rejectModalItem.user_id })}
             </p>
 
             <TextInput
-              label="Rejection Reason (recorded in audit log)"
-              placeholder="e.g. Account name mismatch or suspicious activity"
+              label={t('admin.rejectReasonLabel')}
+              placeholder={t('admin.rejectReasonPlaceholder')}
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
             />
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/[0.08]">
               <Button variant="outline" onClick={() => setRejectModalItem(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 variant="danger"
                 onClick={handleConfirmReject}
                 loading={actionLoadingId === rejectModalItem.id}
               >
-                Confirm Reject &amp; Refund
+                {t('admin.confirmRejectRefund')}
               </Button>
             </div>
           </div>

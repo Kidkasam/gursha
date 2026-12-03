@@ -1,0 +1,23 @@
+# Dependencies & Vendored Code
+node_modules/
+**/node_modules/
+vendor/
+**/vendor/
+
+# Build Outputs & Caches
+dist/
+backend/storage/
+backend/bootstrap/cache/
+frontend/public/
+graphify-out/
+
+# VCS & Agent Metadata
+.agents/
+.git/
+
+# Environment, Databases & Logs
+.env
+.env.*
+*.sqlite
+*.sqlite3
+*.log

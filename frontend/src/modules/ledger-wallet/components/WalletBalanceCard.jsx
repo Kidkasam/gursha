@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatETB } from '@/shared/utils';
+import { useTranslation } from '@/shared/i18n';
 import {
   Button,
   SpotlightCard,
@@ -15,6 +16,7 @@ export default function WalletBalanceCard({
   replayKey = 0,
   onOpenCashout,
 }) {
+  const { t, lang } = useTranslation();
   const numBalance = Number(balance) || 0;
   const progress = Math.min(100, (numBalance / threshold) * 100);
   const isEligible = numBalance >= threshold;
@@ -22,7 +24,7 @@ export default function WalletBalanceCard({
   return (
     <SpotlightCard
       glowColor="emerald"
-      className="p-6 sm:p-7 bg-gradient-to-br from-[#0e121b] via-[#0e1520] to-[#080a0f] shadow-2xl h-full"
+      className="p-6 sm:p-7 bg-[#111113] border border-white/[0.08] rounded-xl h-full"
     >
       {/* Metallic sheen & ambient vault aura */}
       <div
@@ -39,35 +41,35 @@ export default function WalletBalanceCard({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
-              <span>Verified Obsidian Vault</span>
+              <span>{t('wallet.vaultCardEyebrow')}</span>
               <span className="text-slate-600">/</span>
               <span className="inline-flex items-center gap-1 text-emerald-400">
                 <IconShieldCheck className="w-3.5 h-3.5" />
-                <span>Double-Entry Protected</span>
+                <span>{t('wallet.doubleEntryProtected')}</span>
               </span>
             </div>
 
             <span className="text-[11px] font-bold text-amber-300/90 font-amharic">
-              የተጠራቀመ ጉርሻ
+              {lang === 'am' ? 'የተጠራቀመ ጉርሻ' : 'Verified ETB Vault'}
             </span>
           </div>
 
           <div className="flex items-center gap-4 pt-1">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 flex items-center justify-center text-slate-950 shadow-[0_0_24px_rgba(245,158,11,0.35)] shrink-0">
-              <IconCoins className="w-6 h-6 stroke-[2.2]" />
+            <div className="w-11 h-11 rounded-lg bg-[#09090b] border border-white/[0.1] flex items-center justify-center text-emerald-400 shrink-0">
+              <IconCoins className="w-5 h-5" />
             </div>
             <h2 className="font-display text-4xl sm:text-5xl font-bold text-white tracking-tight font-mono tabular-nums">
               <SpinningCounter
                 value={numBalance}
                 decimals={2}
-                suffix=" ETB"
+                suffix={` ${t('common.etb')}`}
                 replayKey={replayKey}
               />
             </h2>
           </div>
 
           <p className="pt-2 border-t border-white/[0.06] text-[11px] font-mono text-slate-400 tracking-wide">
-            Telebirr · CBE Birr · Ethio Airtime · 0% Fee (T+0)
+            {t('wallet.railsLine')}
           </p>
         </div>
 
@@ -76,7 +78,7 @@ export default function WalletBalanceCard({
           <div className="flex-1 space-y-2 min-w-0">
             <div className="flex justify-between items-center text-xs gap-2">
               <span className="text-slate-400 font-medium flex items-center gap-1.5">
-                <span>Cashout Gate</span>
+                <span>{t('wallet.cashoutGate')}</span>
                 <span className="text-white font-mono tabular-nums bg-white/[0.06] px-1.5 py-0.5 rounded text-[11px] font-bold">
                   <SubtleCounter value={Math.round(progress)} decimals={0} suffix="%" />
                 </span>
@@ -86,12 +88,10 @@ export default function WalletBalanceCard({
               </span>
             </div>
 
-            <div className="w-full bg-[#080a0f] rounded-full h-2.5 overflow-hidden border border-white/[0.07] p-0.5">
+            <div className="w-full bg-[#09090b] rounded-full h-2 overflow-hidden border border-white/[0.07]">
               <div
                 className={`h-full rounded-full transition-all duration-700 ${
-                  isEligible
-                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_14px_rgba(16,185,129,0.55)]'
-                    : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-yellow-300'
+                  isEligible ? 'bg-emerald-500' : 'bg-zinc-300'
                 }`}
                 style={{ width: `${progress}%` }}
               />
@@ -104,13 +104,15 @@ export default function WalletBalanceCard({
               size="md"
               onClick={onOpenCashout}
               disabled={!isEligible}
-              className={`whitespace-nowrap shrink-0 font-black text-xs px-5 py-2.5 rounded-xl transition-all ${
+              className={`whitespace-nowrap shrink-0 font-bold text-xs px-5 py-2.5 rounded-lg transition-colors ${
                 isEligible
-                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-[0_0_24px_rgba(16,185,129,0.3)]'
-                  : 'bg-white/[0.05] text-slate-400 border-white/[0.08] cursor-not-allowed opacity-75'
+                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                  : 'bg-[#09090b] text-zinc-400 border border-white/[0.08] cursor-not-allowed opacity-75'
               }`}
             >
-              {isEligible ? 'Withdraw Now →' : `Need ${formatETB(threshold - numBalance)} more`}
+              {isEligible
+                ? t('feed.withdrawNow')
+                : t('wallet.needMore', { amount: formatETB(threshold - numBalance) })}
             </Button>
           )}
         </div>

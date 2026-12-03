@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { formatETB, formatDate } from '@/shared/utils';
+import { useTranslation } from '@/shared/i18n';
 import {
   SlidingTabs,
   StatusPill,
@@ -10,7 +11,13 @@ import {
   IconSearch,
 } from '@/shared/ui';
 
-export default function LedgerHistoryTable({ transactions = [] }) {
+export default function LedgerHistoryTable({
+  transactions = [],
+  pagination = null,
+  onPageChange,
+  loading = false,
+}) {
+  const { t, lang } = useTranslation();
   const [copiedId, setCopiedId] = useState(null);
   const [filterType, setFilterType] = useState('all'); // 'all' | 'credit' | 'debit' | 'refund'
   const [searchQuery, setSearchQuery] = useState('');
@@ -59,18 +66,18 @@ export default function LedgerHistoryTable({ transactions = [] }) {
 
   const getReadableType = (type, ref = '') => {
     if (ref.startsWith('REF-') || type?.includes('REFUND') || type?.includes('refund')) {
-      return 'Refund Reversal';
+      return t('wallet.refundType');
     }
-    if (type === 'credit_reward' || type === 'CREDIT_REWARD') return 'Ad Reward';
-    if (type === 'debit_withdrawal' || type === 'DEBIT_WITHDRAWAL') return 'Cashout Withdrawal';
-    return type || 'Transaction';
+    if (type === 'credit_reward' || type === 'CREDIT_REWARD') return t('wallet.adRewardType');
+    if (type === 'debit_withdrawal' || type === 'DEBIT_WITHDRAWAL') return t('wallet.cashoutType');
+    return type || (lang === 'am' ? 'ግብይት' : 'Transaction');
   };
 
   const filterTabs = [
-    { id: 'all', label: 'All' },
-    { id: 'credit', label: 'Rewards' },
-    { id: 'debit', label: 'Withdrawals' },
-    { id: 'refund', label: 'Refunds' },
+    { id: 'all', label: t('wallet.tabAll') },
+    { id: 'credit', label: t('wallet.tabRewards') },
+    { id: 'debit', label: t('wallet.tabWithdrawals') },
+    { id: 'refund', label: t('wallet.tabRefunds') },
   ];
 
   return (
@@ -80,10 +87,10 @@ export default function LedgerHistoryTable({ transactions = [] }) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-display font-bold text-base text-white tracking-tight">
-              Immutable Financial Ledger
+              {t('wallet.ledgerHeading')}
             </h3>
             <p className="text-xs text-zinc-400">
-              Double-entry audit trail of verified attention rewards and disbursements
+              {t('wallet.ledgerSub')}
             </p>
           </div>
 
@@ -101,14 +108,17 @@ export default function LedgerHistoryTable({ transactions = [] }) {
             </span>
             <input
               type="text"
-              placeholder="Search reference or entry type..."
+              placeholder={t('wallet.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-[#09090b] border border-white/[0.08] focus:border-emerald-500/50 focus:outline-none text-white placeholder-zinc-500 transition-colors"
             />
           </div>
           <span className="text-xs font-mono text-zinc-500">
-            {filteredTransactions.length} {filteredTransactions.length === 1 ? 'entry' : 'entries'}
+            {t('common.shownCount', { count: filteredTransactions.length })}
+            {pagination?.total > filteredTransactions.length
+              ? ` ${t('common.totalSuffix', { total: pagination.total })}`
+              : ''}
           </span>
         </div>
       </div>
@@ -118,11 +128,11 @@ export default function LedgerHistoryTable({ transactions = [] }) {
           <div className="w-11 h-11 rounded-xl bg-[#09090b] text-zinc-400 border border-white/[0.07] flex items-center justify-center mx-auto">
             <IconWallet className="w-5 h-5" />
           </div>
-          <h4 className="text-xs font-bold text-white">No transactions found</h4>
+          <h4 className="text-xs font-bold text-white">{t('wallet.emptyLedger')}</h4>
           <p className="text-[11px] text-zinc-400 max-w-xs mx-auto">
             {filterType === 'all' && !searchQuery
-              ? 'Watch sponsored ads on the feed to start accumulating verified ETB in your ledger.'
-              : 'No ledger entries match the current filter criteria.'}
+              ? t('wallet.emptyLedgerSub')
+              : t('common.noData')}
           </p>
         </div>
       ) : (
@@ -130,11 +140,11 @@ export default function LedgerHistoryTable({ transactions = [] }) {
           <table className="min-w-full divide-y divide-white/[0.06] text-xs">
             <thead className="bg-[#09090b] text-left font-mono font-semibold text-zinc-400 uppercase tracking-[0.14em] text-[10px]">
               <tr>
-                <th className="px-5 py-3">Date &amp; Time</th>
-                <th className="px-5 py-3">Reference / Tx ID</th>
-                <th className="px-5 py-3">Type</th>
-                <th className="px-5 py-3 text-right">Amount</th>
-                <th className="px-5 py-3 text-right">Balance After</th>
+                <th className="px-5 py-3">{t('wallet.colDate')}</th>
+                <th className="px-5 py-3">{t('wallet.colRef')}</th>
+                <th className="px-5 py-3">{t('wallet.colType')}</th>
+                <th className="px-5 py-3 text-right">{t('wallet.colAmount')}</th>
+                <th className="px-5 py-3 text-right">{t('wallet.colBalanceAfter')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05] text-zinc-300">
@@ -152,7 +162,7 @@ export default function LedgerHistoryTable({ transactions = [] }) {
                         <button
                           type="button"
                           onClick={() => handleCopyReference(tx.reference, tx.id)}
-                          title={isCopied ? 'Copied!' : 'Copy reference ID'}
+                          title={isCopied ? (lang === 'am' ? 'ተቀድቷል!' : 'Copied!') : (lang === 'am' ? 'መለያ ቅዳ' : 'Copy reference ID')}
                           className="p-1.5 rounded-md hover:bg-white/[0.08] text-zinc-400 hover:text-white transition"
                         >
                           <IconSwap
@@ -184,6 +194,39 @@ export default function LedgerHistoryTable({ transactions = [] }) {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Server-side Pagination Controls */}
+      {pagination && pagination.last_page > 1 && (
+        <div className="px-5 py-3 bg-[#09090b] border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+          <span className="text-zinc-400">
+            {t('common.showingRange', {
+              from: pagination.from ?? 1,
+              to: pagination.to ?? filteredTransactions.length,
+              total: pagination.total,
+              page: pagination.current_page,
+              lastPage: pagination.last_page,
+            })}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={loading || pagination.current_page <= 1}
+              onClick={() => onPageChange?.(pagination.current_page - 1)}
+              className="px-2.5 py-1 rounded-md border border-white/[0.08] bg-[#111113] text-zinc-300 hover:text-white hover:border-white/[0.16] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              {t('common.prev')}
+            </button>
+            <button
+              type="button"
+              disabled={loading || pagination.current_page >= pagination.last_page}
+              onClick={() => onPageChange?.(pagination.current_page + 1)}
+              className="px-2.5 py-1 rounded-md border border-white/[0.08] bg-[#111113] text-zinc-300 hover:text-white hover:border-white/[0.16] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              {t('common.next')}
+            </button>
+          </div>
         </div>
       )}
     </div>

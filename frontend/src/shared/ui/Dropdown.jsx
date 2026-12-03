@@ -23,21 +23,21 @@ export default function Dropdown({
           value={value}
           onChange={onChange}
           disabled={disabled}
-          className={`w-full rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm text-white bg-slate-950 placeholder-slate-500 appearance-none pr-9 transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+          className={`w-full rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm text-white bg-[#09090b] placeholder-zinc-500 appearance-none pr-9 transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
             error
               ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20'
-              : 'border-slate-800 hover:border-slate-700 focus:border-emerald-500'
-          } ${disabled ? 'bg-slate-900 text-slate-500 cursor-not-allowed border-slate-850' : 'cursor-pointer'} ${className}`}
+              : 'border-white/[0.09] hover:border-white/[0.18] focus:border-emerald-500'
+          } ${disabled ? 'bg-[#18181b] text-zinc-500 cursor-not-allowed border-white/[0.05]' : 'cursor-pointer'} ${className}`}
           {...props}
         >
-          <option value="" disabled className="bg-slate-950 text-slate-400">
+          <option value="" disabled className="bg-[#09090b] text-zinc-500">
             {placeholder}
           </option>
           {options.map((opt) => {
             const val = typeof opt === 'object' ? opt.value : opt;
             const lbl = typeof opt === 'object' ? opt.label : opt;
             return (
-              <option key={val} value={val} className="bg-slate-900 text-white">
+              <option key={val} value={val} className="bg-[#111113] text-white">
                 {lbl}
               </option>
             );

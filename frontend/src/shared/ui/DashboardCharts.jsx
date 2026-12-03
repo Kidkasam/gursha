@@ -5,35 +5,35 @@ const TONE_MAP = {
   emerald: {
     stroke: '#10b981',
     fillId: 'grad-emerald',
-    iconBg: 'bg-emerald-500/12 text-emerald-400 border-emerald-500/20',
+    iconBg: 'bg-[#09090b] text-emerald-400 border-emerald-500/25',
     delta: 'text-emerald-400',
     dot: 'bg-emerald-400',
   },
   cyan: {
-    stroke: '#06b6d4',
-    fillId: 'grad-cyan',
-    iconBg: 'bg-cyan-500/12 text-cyan-400 border-cyan-500/20',
-    delta: 'text-cyan-400',
-    dot: 'bg-cyan-400',
+    stroke: '#d4d4d8',
+    fillId: 'grad-silver',
+    iconBg: 'bg-[#09090b] text-zinc-300 border-white/[0.08]',
+    delta: 'text-zinc-300',
+    dot: 'bg-zinc-300',
   },
   blue: {
-    stroke: '#3b82f6',
-    fillId: 'grad-blue',
-    iconBg: 'bg-blue-500/12 text-blue-400 border-blue-500/20',
-    delta: 'text-blue-400',
-    dot: 'bg-blue-400',
+    stroke: '#a1a1aa',
+    fillId: 'grad-zinc',
+    iconBg: 'bg-[#09090b] text-zinc-300 border-white/[0.08]',
+    delta: 'text-zinc-300',
+    dot: 'bg-zinc-400',
   },
   amber: {
-    stroke: '#f59e0b',
-    fillId: 'grad-amber',
-    iconBg: 'bg-amber-500/12 text-amber-400 border-amber-500/20',
-    delta: 'text-amber-400',
-    dot: 'bg-amber-400',
+    stroke: '#71717a',
+    fillId: 'grad-muted',
+    iconBg: 'bg-[#09090b] text-zinc-300 border-white/[0.08]',
+    delta: 'text-zinc-300',
+    dot: 'bg-zinc-500',
   },
   rose: {
     stroke: '#f43f5e',
     fillId: 'grad-rose',
-    iconBg: 'bg-rose-500/12 text-rose-400 border-rose-500/20',
+    iconBg: 'bg-[#09090b] text-rose-400 border-rose-500/25',
     delta: 'text-rose-400',
     dot: 'bg-rose-400',
   },
@@ -103,20 +103,19 @@ export function KpiSparklineCard({
       className={`relative rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden flex flex-col justify-between transition-colors hover:border-white/[0.14] ${className}`}
     >
       <div className="p-4 sm:p-5 pb-2">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <span className="text-xs font-medium text-zinc-400 block truncate">{label}</span>
-            <div className="mt-2 font-display text-lg sm:text-xl 2xl:text-[23px] font-bold text-white tracking-tight font-mono tabular-nums whitespace-nowrap">
-              {value}
-            </div>
-          </div>
+        <div className="flex items-center justify-between gap-2.5">
+          <span className="text-xs font-medium text-zinc-400 truncate">{label}</span>
           {icon && (
             <div
-              className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${style.iconBg}`}
+              className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${style.iconBg}`}
             >
               {icon}
             </div>
           )}
+        </div>
+
+        <div className="mt-1.5 font-display text-lg sm:text-xl font-bold text-white tracking-tight font-mono tabular-nums truncate">
+          {value}
         </div>
 
         <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
@@ -402,7 +401,7 @@ export function DonutSplitChart({
         <div className="py-10 text-center text-xs text-zinc-500 font-mono">{emptyText}</div>
       ) : (
         <div className="flex flex-col sm:flex-row xl:flex-col 2xl:flex-row items-center gap-5 my-auto">
-          <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+          <div className="relative w-40 h-40 shrink-0 flex items-center justify-center">
             <svg viewBox="0 0 124 124" className="w-full h-full -rotate-90">
               <circle
                 cx="62"
@@ -410,7 +409,7 @@ export function DonutSplitChart({
                 r={radius}
                 fill="none"
                 stroke="rgba(255,255,255,0.06)"
-                strokeWidth="12"
+                strokeWidth="10"
               />
               {segments.map((seg) => {
                 const val = Number(seg.value) || 0;
@@ -427,7 +426,7 @@ export function DonutSplitChart({
                     r={radius}
                     fill="none"
                     stroke={seg.color || '#10b981'}
-                    strokeWidth="12"
+                    strokeWidth="10"
                     strokeDasharray={`${segLength} ${circumference}`}
                     strokeDashoffset={dashOffset}
                     strokeLinecap="round"
@@ -435,12 +434,16 @@ export function DonutSplitChart({
                 );
               })}
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-              <span className="font-display text-xl font-bold text-white font-mono">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-6">
+              <span
+                className={`font-display font-bold text-white font-mono leading-tight tracking-tight ${
+                  String(centerValue || '').length >= 8 ? 'text-xs' : 'text-lg'
+                }`}
+              >
                 {centerValue}
               </span>
               {centerLabel && (
-                <span className="text-[10px] font-mono text-zinc-400">{centerLabel}</span>
+                <span className="text-[10px] font-mono text-zinc-400 mt-0.5">{centerLabel}</span>
               )}
             </div>
           </div>
@@ -491,8 +494,8 @@ export function ConcentricRadialRings({
         {subtitle && <p className="text-xs text-zinc-400 mt-0.5">{subtitle}</p>}
       </div>
 
-      <div className="flex flex-col sm:flex-row items-center gap-6 my-auto">
-        <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+      <div className="flex flex-col 2xl:flex-row items-center gap-5 my-auto">
+        <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
           <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90">
             {rings.slice(0, 4).map((ring, idx) => {
               const r = 56 - idx * 12;
@@ -656,7 +659,7 @@ export function FunnelProgressCard({
                   initial={{ width: 0 }}
                   animate={{ width: `${pct}%` }}
                   transition={{ duration: 0.65, delay: idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
-                  className="h-full rounded bg-gradient-to-r from-emerald-500 to-teal-400"
+                  className="h-full rounded bg-emerald-500"
                   style={{ opacity: Math.max(0.45, 1 - idx * 0.14) }}
                 />
               </div>
@@ -676,24 +679,24 @@ export function FunnelProgressCard({
 }
 
 /**
- * Restrained flat status badge (no heavy rounded neon capsules).
+ * Architectural inline status indicator (sharp geometric mark + crisp label, zero boxed pill chrome).
  */
 export function StatusPill({ status, tone = 'neutral', className = '' }) {
   const styles = {
-    emerald: 'bg-emerald-500/12 text-emerald-400 border-emerald-500/20',
-    amber: 'bg-amber-500/12 text-amber-300 border-amber-500/20',
-    rose: 'bg-rose-500/12 text-rose-400 border-rose-500/20',
-    purple: 'bg-purple-500/12 text-purple-300 border-purple-500/20',
-    cyan: 'bg-cyan-500/12 text-cyan-300 border-cyan-500/20',
-    neutral: 'bg-white/[0.05] text-zinc-300 border-white/[0.08]',
+    emerald: { mark: 'bg-emerald-400 rotate-45', text: 'text-emerald-300' },
+    amber: { mark: 'bg-zinc-300', text: 'text-zinc-200' },
+    rose: { mark: 'bg-rose-400 rotate-45', text: 'text-rose-300' },
+    purple: { mark: 'bg-zinc-400', text: 'text-zinc-300' },
+    cyan: { mark: 'bg-zinc-300 rotate-45', text: 'text-zinc-200' },
+    neutral: { mark: 'bg-zinc-500', text: 'text-zinc-400' },
   };
+  const cfg = styles[tone] || styles.neutral;
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap ${
-        styles[tone] || styles.neutral
-      } ${className}`}
+      className={`inline-flex items-center gap-2 text-xs font-medium whitespace-nowrap ${cfg.text} ${className}`}
     >
-      {status}
+      <span className={`w-1.5 h-1.5 rounded-[1px] shrink-0 ${cfg.mark}`} aria-hidden="true" />
+      <span>{status}</span>
     </span>
   );
 }

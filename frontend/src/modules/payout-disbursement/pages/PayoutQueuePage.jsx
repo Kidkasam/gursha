@@ -2,6 +2,7 @@ import React from 'react';
 import AdminPayoutQueueTable from '../components/AdminPayoutQueueTable';
 import { usePayoutQueue } from '../hooks/usePayoutQueue';
 import { useToast } from '@/shared/hooks';
+import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import {
   Button,
@@ -29,32 +30,54 @@ export default function PayoutQueuePage() {
   } = usePayoutQueue(WithdrawalStatus.PENDING);
 
   const { showToast } = useToast();
+  const { t, lang } = useTranslation();
 
   const handleApprove = async (id) => {
     try {
       await approveRequest(id);
-      showToast(`Payout #${id} approved and disbursed successfully!`, 'success');
+      showToast(
+        lang === 'am'
+          ? `ክፍያ #${id} ጸድቆ ተከፍሏል!`
+          : `Payout #${id} approved and disbursed successfully!`,
+        'success'
+      );
     } catch (err) {
-      showToast(err.message || `Failed to approve payout #${id}`, 'error');
+      showToast(
+        err.message || (lang === 'am' ? `ክፍያ #${id}ን ማጽደቅ አልተቻለም` : `Failed to approve payout #${id}`),
+        'error'
+      );
     }
   };
 
   const handleReject = async (id, reason) => {
     try {
       await rejectRequest(id, reason);
-      showToast(`Payout #${id} rejected and refunded to viewer wallet.`, 'info');
+      showToast(
+        lang === 'am'
+          ? `ክፍያ #${id} ውድቅ ተደርጎ ወደ ተመልካቹ መዝገብ ተመልሷል።`
+          : `Payout #${id} rejected and refunded to viewer wallet.`,
+        'info'
+      );
     } catch (err) {
-      showToast(err.message || `Failed to reject payout #${id}`, 'error');
+      showToast(
+        err.message || (lang === 'am' ? `ክፍያ #${id}ን ውድቅ ማድረግ አልተቻለም` : `Failed to reject payout #${id}`),
+        'error'
+      );
     }
   };
 
   const filterTabs = [
-    { id: WithdrawalStatus.PENDING, label: 'Pending Queue' },
-    { id: WithdrawalStatus.PROCESSING, label: 'Processing' },
-    { id: WithdrawalStatus.COMPLETED, label: 'Disbursed' },
-    { id: WithdrawalStatus.REJECTED, label: 'Rejected' },
-    { id: 'all', label: 'All History' },
+    { id: WithdrawalStatus.PENDING, label: t('admin.payoutTabPending') },
+    { id: WithdrawalStatus.PROCESSING, label: t('admin.payoutTabProcessing') },
+    { id: WithdrawalStatus.COMPLETED, label: t('admin.payoutTabDisbursed') },
+    { id: WithdrawalStatus.REJECTED, label: t('admin.payoutTabRejected') },
+    { id: 'all', label: t('admin.payoutTabAll') },
   ];
+
+  const statusFilterDisplay =
+    statusFilter === 'all'
+      ? t('common.all')
+      : t(`admin.payoutTab${statusFilter === 'completed' ? 'Disbursed' : statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}`, statusFilter.toUpperCase());
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -62,13 +85,13 @@ export default function PayoutQueuePage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-3 border-b border-white/[0.08]">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-400 mb-1">
-            Disbursement Operations · 100 ETB Gate
+            {t('admin.payoutsEyebrow')}
           </p>
           <h1 className="font-display text-2xl font-bold text-white tracking-tight">
-            Disbursement Queue Management
+            {t('admin.payoutsTitle')}
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Review and settle outgoing Telebirr, CBE Birr, and Airtime requests with double-entry ledger locks.
+            {t('admin.payoutsSub')}
           </p>
         </div>
 
@@ -81,37 +104,39 @@ export default function PayoutQueuePage() {
           className="bg-[#111113] border-white/[0.08] text-zinc-200 hover:text-white hover:bg-[#18181b] rounded-lg"
         >
           <IconRefresh className="w-3.5 h-3.5" />
-          <span>Refresh Queue</span>
+          <span>{t('admin.refreshQueue')}</span>
         </Button>
       </div>
 
       {/* Apex-style Sparkline Summary Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <KpiSparklineCard
-          label="Pending Queue"
+          label={t('admin.pendingQueue')}
           value={formatETB(metrics.pendingAmount)}
-          deltaText={`${metrics.pendingCount} requests`}
-          subtext="awaiting payout settlement"
+          deltaText={
+            lang === 'am' ? `${metrics.pendingCount} ጥያቄዎች` : `${metrics.pendingCount} requests`
+          }
+          subtext={lang === 'am' ? 'ክፍያ በመጠባበቅ ላይ' : 'awaiting payout settlement'}
           tone="amber"
           icon={<IconClock className="w-4 h-4" />}
           series={[18, 22, 20, 28, 26, 32, 30, Math.max(12, metrics.pendingCount * 10 + 15)]}
         />
 
         <KpiSparklineCard
-          label="Disbursed Total"
+          label={t('admin.disbursedTotal')}
           value={formatETB(metrics.completedAmount)}
-          deltaText={`${metrics.completedCount} settled`}
-          subtext="completed domestic rails"
+          deltaText={lang === 'am' ? `${metrics.completedCount} ተከፍሏል` : `${metrics.completedCount} settled`}
+          subtext={lang === 'am' ? 'የሀገር ውስጥ መንገዶች' : 'completed domestic rails'}
           tone="emerald"
           icon={<IconCheck className="w-4 h-4" />}
           series={[12, 18, 24, 30, 42, 49, 60, Math.max(20, metrics.completedCount * 12 + 30)]}
         />
 
         <KpiSparklineCard
-          label="Active Filter Records"
+          label={t('admin.activeFilterRecords')}
           value={String(queue.length)}
-          deltaText={String(statusFilter).toUpperCase()}
-          subtext="filtered queue view"
+          deltaText={statusFilterDisplay}
+          subtext={lang === 'am' ? 'የተጣራ ዝርዝር' : 'filtered queue view'}
           tone="cyan"
           icon={<IconZap className="w-4 h-4" />}
           series={[15, 25, 22, 34, 38, 44, 48, Math.max(10, queue.length * 8 + 18)]}
@@ -136,7 +161,7 @@ export default function PayoutQueuePage() {
             onClick={() => fetchQueue(statusFilter)}
             className="text-xs font-bold underline hover:no-underline ml-4"
           >
-            Retry
+            {lang === 'am' ? 'እንደገና ሞክር' : 'Retry'}
           </button>
         </div>
       )}

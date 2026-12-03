@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { Button } from '@/shared/ui';
 import { apiClient } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
+import { useTranslation } from '@/shared/i18n';
 
 export default function CsvExportButton({ campaignId, campaignTitle = 'campaign' }) {
   const [downloading, setDownloading] = useState(false);
   const { showToast } = useToast();
+  const { t, lang } = useTranslation();
 
   const handleDownload = async () => {
     if (!campaignId) return;
@@ -25,10 +27,17 @@ export default function CsvExportButton({ campaignId, campaignTitle = 'campaign'
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-      showToast('Opt-in leads CSV exported successfully.', 'success');
+      showToast(
+        lang === 'am' ? 'የተረጋገጡ መሪዎች CSV በተሳካ ሁኔታ ወርዷል።' : 'Opt-in leads CSV exported successfully.',
+        'success'
+      );
     } catch (err) {
       console.error('Failed to export leads CSV:', err);
-      showToast(err?.response?.data?.message || 'Unable to export leads CSV.', 'error');
+      showToast(
+        err?.response?.data?.message ||
+          (lang === 'am' ? 'CSV መረጃውን ማውረድ አልተቻለም።' : 'Unable to export leads CSV.'),
+        'error'
+      );
     } finally {
       setDownloading(false);
     }
@@ -43,7 +52,7 @@ export default function CsvExportButton({ campaignId, campaignTitle = 'campaign'
       loading={downloading}
       className="font-semibold text-xs whitespace-nowrap"
     >
-      Export Leads (.CSV)
+      {t('advertiser.exportLeadsCsv')}
     </Button>
   );
 }

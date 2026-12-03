@@ -13,6 +13,7 @@ import {
   IconWallet,
 } from '@/shared/ui';
 import { createCampaignApi, confirmCampaignDepositApi } from '../api/campaignApi';
+import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
 
@@ -36,6 +37,7 @@ export default function CampaignCreateModal({
 }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { t, lang } = useTranslation();
 
   // Wizard Phase: 'form' | 'funding' | 'live'
   const [modalPhase, setModalPhase] = useState('form');
@@ -49,6 +51,8 @@ export default function CampaignCreateModal({
   const [durationSeconds, setDurationSeconds] = useState(30);
   const [budget, setBudget] = useState('500');
   const [rewardPerView, setRewardPerView] = useState('2.50');
+  const [startedAt, setStartedAt] = useState('');
+  const [completedAt, setCompletedAt] = useState('');
 
   // Demographic & Geo Targeting
   const [targetCities, setTargetCities] = useState([]);
@@ -79,6 +83,8 @@ export default function CampaignCreateModal({
     setDurationSeconds(30);
     setBudget('500');
     setRewardPerView('2.50');
+    setStartedAt('');
+    setCompletedAt('');
     setTargetCities([]);
     setTargetGender('all');
     setMinAge('18');
@@ -115,7 +121,9 @@ export default function CampaignCreateModal({
 
     if (!title.trim() || !videoUrl.trim() || !budget || !rewardPerView) {
       setActiveTab('general');
-      setFormError('Please fill in all required campaign fields.');
+      setFormError(
+        lang === 'am' ? 'እባክዎ ሁሉንም አስፈላጊ የማስታወቂያ ሳጥኖች ይሙሉ።' : 'Please fill in all required campaign fields.'
+      );
       return;
     }
 
@@ -124,19 +132,25 @@ export default function CampaignCreateModal({
 
     if (isNaN(parsedBudget) || parsedBudget < 1) {
       setActiveTab('general');
-      setFormError('Total budget must be at least 1 ETB.');
+      setFormError(
+        lang === 'am' ? 'ጠቅላላ በጀት ቢያንስ 1 ብር መሆን አለበት።' : 'Total budget must be at least 1 ETB.'
+      );
       return;
     }
 
     if (isNaN(parsedReward) || parsedReward < 0.1) {
       setActiveTab('general');
-      setFormError('Reward per view must be at least 0.10 ETB.');
+      setFormError(
+        lang === 'am' ? 'የእይታ ክፍያ ቢያንስ 0.10 ብር መሆን አለበት።' : 'Reward per view must be at least 0.10 ETB.'
+      );
       return;
     }
 
     if (parsedReward > parsedBudget) {
       setActiveTab('general');
-      setFormError('Reward per view cannot exceed total budget.');
+      setFormError(
+        lang === 'am' ? 'የአንድ እይታ ክፍያ ከጠቅላላ በጀት ሊበልጥ አይችልም።' : 'Reward per view cannot exceed total budget.'
+      );
       return;
     }
 
@@ -145,7 +159,21 @@ export default function CampaignCreateModal({
 
     if (parsedMinAge < 18 || parsedMaxAge > 100 || parsedMinAge > parsedMaxAge) {
       setActiveTab('targeting');
-      setFormError('Invalid age range: Min age must be at least 18 and cannot exceed Max age.');
+      setFormError(
+        lang === 'am'
+          ? 'የተሳሳተ የዕድሜ ክልል፡ ዝቅተኛው ዕድሜ ቢያንስ 18 መሆን አለበት።'
+          : 'Invalid age range: Min age must be at least 18 and cannot exceed Max age.'
+      );
+      return;
+    }
+
+    if (startedAt && completedAt && new Date(completedAt) <= new Date(startedAt)) {
+      setActiveTab('general');
+      setFormError(
+        lang === 'am'
+          ? 'የመጨረሻ ቀን ከመጀመሪያ ቀን በኋላ መሆን አለበት።'
+          : 'Campaign end date must be after the start date.'
+      );
       return;
     }
 
@@ -159,12 +187,18 @@ export default function CampaignCreateModal({
       target_genders: targetGender === 'all' ? null : [targetGender],
       min_age: parsedMinAge,
       max_age: parsedMaxAge,
+      ...(startedAt ? { started_at: new Date(startedAt).toISOString() } : {}),
+      ...(completedAt ? { completed_at: new Date(completedAt).toISOString() } : {}),
     };
 
     if (enableCustomQuiz) {
       if (!quizQuestion.trim() || !quizOptionA.trim() || !quizOptionB.trim()) {
         setActiveTab('quiz');
-        setFormError('Please enter at least the question and Options A & B.');
+        setFormError(
+          lang === 'am'
+            ? 'እባክዎ ቢያንስ ጥያቄውን እና ምርጫ A እና B ያስገቡ።'
+            : 'Please enter at least the question and Options A & B.'
+        );
         return;
       }
 
@@ -182,7 +216,11 @@ export default function CampaignCreateModal({
       const selectedAnswerText = correctMapping[quizCorrectOption];
       if (!selectedAnswerText) {
         setActiveTab('quiz');
-        setFormError('Please select a valid option that has text for the correct answer.');
+        setFormError(
+          lang === 'am'
+            ? 'እባክዎ ጽሑፍ ያለበት ትክክለኛ ምርጫ ይምረጡ።'
+            : 'Please select a valid option that has text for the correct answer.'
+        );
         return;
       }
 
@@ -206,10 +244,18 @@ export default function CampaignCreateModal({
       const res = await createCampaignApi(payload);
       setCreatedData(res);
       setModalPhase('funding');
-      showToast('Campaign drafted! Fund the escrow pool to activate.', 'info');
+      showToast(
+        lang === 'am'
+          ? 'ማስታወቂያው በረቂቅ ተመዝግቧል! ለማንቃት የዋስትና በጀቱን ይሙሉ።'
+          : 'Campaign drafted! Fund the escrow pool to activate.',
+        'info'
+      );
     } catch (err) {
       console.error('Failed to create campaign:', err);
-      setFormError(err?.response?.data?.message || 'Failed to create campaign.');
+      setFormError(
+        err?.response?.data?.message ||
+          (lang === 'am' ? 'ማስታወቂያ መፍጠር አልተቻለም።' : 'Failed to create campaign.')
+      );
     } finally {
       setCreating(false);
     }
@@ -235,11 +281,19 @@ export default function CampaignCreateModal({
     try {
       await confirmCampaignDepositApi({ tx_ref: ref });
       setModalPhase('live');
-      showToast('Escrow funded & campaign activated! Now live in feed.', 'success');
+      showToast(
+        lang === 'am'
+          ? 'የዋስትና በጀቱ ተሞልቶ ማስታወቂያው ነቅቷል! አሁን በተልዕኮ ገጹ ይታያል።'
+          : 'Escrow funded & campaign activated! Now live in feed.',
+        'success'
+      );
       onSuccess?.(createdData?.data);
     } catch (err) {
       console.error('Failed to activate campaign deposit:', err);
-      showToast(err?.response?.data?.message || 'Payment simulation failed.', 'error');
+      showToast(
+        err?.response?.data?.message || (lang === 'am' ? 'ክፍያ ማረጋገጥ አልተቻለም።' : 'Payment simulation failed.'),
+        'error'
+      );
     } finally {
       setActivating(false);
     }
@@ -261,9 +315,13 @@ export default function CampaignCreateModal({
       onClose={handleClose}
       title={
         modalPhase === 'form'
-          ? 'Create New Ad Campaign'
+          ? t('advertiser.createCampaignModal')
           : modalPhase === 'funding'
-          ? 'Fund Campaign Escrow Pool'
+          ? lang === 'am'
+            ? 'የማስታወቂያ የዋስትና በጀት ይሙሉ'
+            : 'Fund Campaign Escrow Pool'
+          : lang === 'am'
+          ? 'ማስታወቂያው ነቅቷል እና በቀጥታ እየታየ ነው'
           : 'Campaign Activated & Live'
       }
     >
@@ -291,7 +349,7 @@ export default function CampaignCreateModal({
               }`}
             >
               <IconPlay className="w-3.5 h-3.5 text-current" />
-              <span>1. Video & Budget</span>
+              <span>{t('advertiser.tabVideoBudget')}</span>
             </button>
             <button
               type="button"
@@ -303,7 +361,7 @@ export default function CampaignCreateModal({
               }`}
             >
               <IconFilter className="w-3.5 h-3.5 text-current" />
-              <span>2. Targeting</span>
+              <span>{t('advertiser.tabTargeting')}</span>
             </button>
             <button
               type="button"
@@ -315,7 +373,7 @@ export default function CampaignCreateModal({
               }`}
             >
               <IconShieldCheck className="w-3.5 h-3.5 text-current" />
-              <span>3. Anti-Cheat Quiz</span>
+              <span>{t('advertiser.tabQuiz')}</span>
             </button>
           </div>
 
@@ -323,8 +381,8 @@ export default function CampaignCreateModal({
           {activeTab === 'general' && (
             <div className="space-y-4 animate-fade-in">
               <TextInput
-                label="Campaign Title"
-                placeholder="e.g. Ethiopian Airlines Holiday Promo"
+                label={lang === 'am' ? 'የማስታወቂያ ርዕስ' : 'Campaign Title'}
+                placeholder={lang === 'am' ? 'ምሳሌ፡ የኢትዮጵያ አየር መንገድ ልዩ ቅናሽ' : 'e.g. Ethiopian Airlines Holiday Promo'}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
@@ -332,7 +390,7 @@ export default function CampaignCreateModal({
 
               <div>
                 <TextInput
-                  label="Video Stream URL (HLS / Cloudflare Stream / MP4)"
+                  label={lang === 'am' ? 'የቪዲዮ አድራሻ (HLS / Cloudflare / MP4 URL)' : 'Video Stream URL (HLS / Cloudflare Stream / MP4)'}
                   placeholder="https://commondatastorage.googleapis.com/.../sample.mp4"
                   value={videoUrl}
                   onChange={(e) => setVideoUrl(e.target.value)}
@@ -340,7 +398,9 @@ export default function CampaignCreateModal({
                   required
                 />
                 <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                  <span className="text-[10px] text-slate-400 font-medium">Quick Sample Videos:</span>
+                  <span className="text-[10px] text-slate-400 font-medium">
+                    {lang === 'am' ? 'ፈጣን የሙከራ ቪዲዮዎች፡' : 'Quick Sample Videos:'}
+                  </span>
                   <button
                     type="button"
                     onClick={() =>
@@ -350,7 +410,7 @@ export default function CampaignCreateModal({
                     }
                     className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                   >
-                    Telebirr Ad (30s)
+                    {lang === 'am' ? 'ቴሌብር (30 ሰ)' : 'Telebirr Ad (30s)'}
                   </button>
                   <button
                     type="button"
@@ -361,7 +421,7 @@ export default function CampaignCreateModal({
                     }
                     className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                   >
-                    Airlines Ad (60s)
+                    {lang === 'am' ? 'አየር መንገድ (60 ሰ)' : 'Airlines Ad (60s)'}
                   </button>
                   <button
                     type="button"
@@ -372,14 +432,14 @@ export default function CampaignCreateModal({
                     }
                     className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                   >
-                    Ride Hailing (30s)
+                    {lang === 'am' ? 'ታክሲ (30 ሰ)' : 'Ride Hailing (30s)'}
                   </button>
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                  Target Video Duration
+                  {lang === 'am' ? 'የቪዲዮ ርዝመት' : 'Target Video Duration'}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[15, 30, 60].map((dur) => (
@@ -393,7 +453,7 @@ export default function CampaignCreateModal({
                           : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
                       }`}
                     >
-                      {dur} Seconds
+                      {dur} {lang === 'am' ? 'ሰከንድ' : 'Seconds'}
                     </button>
                   ))}
                 </div>
@@ -401,7 +461,7 @@ export default function CampaignCreateModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <TextInput
-                  label="Total Budget (ETB)"
+                  label={lang === 'am' ? `ጠቅላላ በጀት (${t('common.etb')})` : 'Total Budget (ETB)'}
                   placeholder="500"
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
@@ -411,7 +471,7 @@ export default function CampaignCreateModal({
                   required
                 />
                 <TextInput
-                  label="Reward Per View (ETB)"
+                  label={lang === 'am' ? `ክፍያ በአንድ እይታ (${t('common.etb')})` : 'Reward Per View (ETB)'}
                   placeholder="2.50"
                   value={rewardPerView}
                   onChange={(e) => setRewardPerView(e.target.value)}
@@ -422,11 +482,78 @@ export default function CampaignCreateModal({
                 />
               </div>
 
+              {/* Optional Campaign Schedule Dates */}
+              <div className="p-3.5 rounded-xl bg-[#09090b] border border-white/[0.08] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold text-zinc-200 block">
+                      {t('advertiser.flightScheduleTitle')}
+                    </span>
+                    <span className="text-[11px] text-zinc-500">
+                      {t('advertiser.flightScheduleSub')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = new Date();
+                        const end = new Date(now.getTime() + 7 * 86400000);
+                        setStartedAt(now.toISOString().slice(0, 16));
+                        setCompletedAt(end.toISOString().slice(0, 16));
+                      }}
+                      className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#111113] border border-white/[0.08] text-zinc-300 hover:text-white"
+                    >
+                      {lang === 'am' ? '+7 ቀን' : '+7 Days'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = new Date();
+                        const end = new Date(now.getTime() + 30 * 86400000);
+                        setStartedAt(now.toISOString().slice(0, 16));
+                        setCompletedAt(end.toISOString().slice(0, 16));
+                      }}
+                      className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#111113] border border-white/[0.08] text-zinc-300 hover:text-white"
+                    >
+                      {lang === 'am' ? '+30 ቀን' : '+30 Days'}
+                    </button>
+                    {(startedAt || completedAt) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStartedAt('');
+                          setCompletedAt('');
+                        }}
+                        className="px-2 py-0.5 rounded text-[10px] font-mono text-zinc-500 hover:text-rose-400"
+                      >
+                        {lang === 'am' ? 'አጽዳ' : 'Clear'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <TextInput
+                    label={t('advertiser.startDate')}
+                    type="datetime-local"
+                    value={startedAt}
+                    onChange={(e) => setStartedAt(e.target.value)}
+                  />
+                  <TextInput
+                    label={t('advertiser.endDate')}
+                    type="datetime-local"
+                    value={completedAt}
+                    onChange={(e) => setCompletedAt(e.target.value)}
+                  />
+                </div>
+              </div>
+
               {/* Estimated Reach Micro-Card */}
-              <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-medium">Estimated Reach:</span>
-                <span className="font-mono font-black text-emerald-400">
-                  ~{estimatedViews} verified views
+              <div className="p-3 bg-[#09090b] rounded-xl border border-white/[0.08] flex items-center justify-between text-xs">
+                <span className="text-zinc-400 font-medium">{t('advertiser.estimatedReach')}</span>
+                <span className="font-mono font-bold text-emerald-400">
+                  {t('advertiser.verifiedViewsCount', { count: estimatedViews })}
                 </span>
               </div>
             </div>
@@ -437,7 +564,7 @@ export default function CampaignCreateModal({
             <div className="space-y-4 animate-fade-in">
               <div>
                 <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                  Target Ethiopian Cities
+                  {lang === 'am' ? 'የኢትዮጵያ ከተሞችን ይምረጡ' : 'Target Ethiopian Cities'}
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {ETHIOPIAN_CITIES.map((city) => {
@@ -454,25 +581,27 @@ export default function CampaignCreateModal({
                         }`}
                       >
                         {isSelected ? '✓ ' : ''}
-                        {city}
+                        {t(`common.cities.${city}`, city)}
                       </button>
                     );
                   })}
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1">
-                  Leave all unselected to target all nationwide viewers.
+                  {lang === 'am'
+                    ? 'በመላው ሀገሪቱ እንዲታይ ሁሉንም ባዶ ይተዉት።'
+                    : 'Leave all unselected to target all nationwide viewers.'}
                 </p>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                  Target Gender
+                  {lang === 'am' ? 'የፆታ ምርጫ' : 'Target Gender'}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'all', label: 'All Genders' },
-                    { id: 'male', label: 'Male Only' },
-                    { id: 'female', label: 'Female Only' },
+                    { id: 'all', label: lang === 'am' ? 'ሁሉም ፆታ' : 'All Genders' },
+                    { id: 'male', label: lang === 'am' ? 'ወንድ ብቻ' : 'Male Only' },
+                    { id: 'female', label: lang === 'am' ? 'ሴት ብቻ' : 'Female Only' },
                   ].map((g) => (
                     <button
                       key={g.id}
@@ -492,7 +621,7 @@ export default function CampaignCreateModal({
 
               <div className="grid grid-cols-2 gap-4">
                 <TextInput
-                  label="Min Age (≥ 18)"
+                  label={lang === 'am' ? 'ዝቅተኛ ዕድሜ (≥ 18)' : 'Min Age (≥ 18)'}
                   value={minAge}
                   onChange={(e) => setMinAge(e.target.value)}
                   type="number"
@@ -500,7 +629,7 @@ export default function CampaignCreateModal({
                   max="100"
                 />
                 <TextInput
-                  label="Max Age"
+                  label={lang === 'am' ? 'ከፍተኛ ዕድሜ' : 'Max Age'}
                   value={maxAge}
                   onChange={(e) => setMaxAge(e.target.value)}
                   type="number"
@@ -517,7 +646,10 @@ export default function CampaignCreateModal({
               <div className="p-3.5 bg-emerald-950/40 rounded-xl border border-emerald-800/80 flex items-start gap-2.5">
                 <IconShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div className="text-xs text-emerald-200">
-                  <strong className="text-emerald-300">Proof of Attention:</strong> Viewers must answer this question within 15 seconds of video completion to earn their ETB reward.
+                  <strong className="text-emerald-300">{t('quest.recallProof')}:</strong>{' '}
+                  {lang === 'am'
+                    ? 'ተመልካቾች ሽልማታቸውን ለመቀበል ቪዲዮው ሲያልቅ በ15 ሰከንድ ውስጥ ይህን ጥያቄ መመለስ አለባቸው።'
+                    : 'Viewers must answer this question within 15 seconds of video completion to earn their ETB reward.'}
                 </div>
               </div>
 
@@ -528,14 +660,20 @@ export default function CampaignCreateModal({
                   onChange={(e) => setEnableCustomQuiz(e.target.checked)}
                   className="rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 w-4 h-4"
                 />
-                <span>Add custom brand recall question</span>
+                <span>
+                  {lang === 'am' ? 'ብጁ የብራንድ ትውስታ ጥያቄ ጨምር' : 'Add custom brand recall question'}
+                </span>
               </label>
 
               {enableCustomQuiz && (
                 <div className="space-y-3 pt-1">
                   <TextInput
-                    label="Recall Question"
-                    placeholder="e.g. What discount code was displayed at the end?"
+                    label={lang === 'am' ? 'የትውስታ ጥያቄ' : 'Recall Question'}
+                    placeholder={
+                      lang === 'am'
+                        ? 'ምሳሌ፡ በቪዲዮው መጨረሻ የታየው የቅናሽ ኮድ ምን ነበር?'
+                        : 'e.g. What discount code was displayed at the end?'
+                    }
                     value={quizQuestion}
                     onChange={(e) => setQuizQuestion(e.target.value)}
                     required={enableCustomQuiz}
@@ -543,27 +681,27 @@ export default function CampaignCreateModal({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <TextInput
-                      label="Option A"
+                      label={lang === 'am' ? 'ምርጫ A' : 'Option A'}
                       placeholder="e.g. GURSHA2026"
                       value={quizOptionA}
                       onChange={(e) => setQuizOptionA(e.target.value)}
                       required={enableCustomQuiz}
                     />
                     <TextInput
-                      label="Option B"
+                      label={lang === 'am' ? 'ምርጫ B' : 'Option B'}
                       placeholder="e.g. FREEBIRR"
                       value={quizOptionB}
                       onChange={(e) => setQuizOptionB(e.target.value)}
                       required={enableCustomQuiz}
                     />
                     <TextInput
-                      label="Option C (Optional)"
+                      label={lang === 'am' ? 'ምርጫ C (አማራጭ)' : 'Option C (Optional)'}
                       placeholder="e.g. TELEBIRR50"
                       value={quizOptionC}
                       onChange={(e) => setQuizOptionC(e.target.value)}
                     />
                     <TextInput
-                      label="Option D (Optional)"
+                      label={lang === 'am' ? 'ምርጫ D (አማራጭ)' : 'Option D (Optional)'}
                       placeholder="e.g. ETHIOPIAN10"
                       value={quizOptionD}
                       onChange={(e) => setQuizOptionD(e.target.value)}
@@ -572,7 +710,7 @@ export default function CampaignCreateModal({
 
                   <div>
                     <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                      Correct Answer
+                      {lang === 'am' ? 'ትክክለኛ መልስ' : 'Correct Answer'}
                     </label>
                     <div className="grid grid-cols-4 gap-2">
                       {['A', 'B', 'C', 'D'].map((letter) => (
@@ -586,7 +724,7 @@ export default function CampaignCreateModal({
                               : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
                           }`}
                         >
-                          Option {letter}
+                          {lang === 'am' ? `ምርጫ ${letter}` : `Option ${letter}`}
                         </button>
                       ))}
                     </div>
@@ -599,7 +737,7 @@ export default function CampaignCreateModal({
           {/* Action Footer */}
           <div className="flex items-center justify-between pt-3 border-t border-slate-800 gap-3">
             <Button type="button" variant="secondary" size="md" onClick={handleClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -609,7 +747,11 @@ export default function CampaignCreateModal({
               disabled={creating || loading}
               className="font-bold shadow-xs"
             >
-              {creating ? 'Drafting Campaign...' : 'Continue to Escrow Funding →'}
+              {creating
+                ? t('common.saving')
+                : lang === 'am'
+                ? 'ወደ የዋስትና ክፍያ ቀጥል →'
+                : 'Continue to Escrow Funding →'}
             </Button>
           </div>
         </form>
@@ -621,52 +763,58 @@ export default function CampaignCreateModal({
       {modalPhase === 'funding' && createdData && (
         <div className="space-y-5 animate-fade-in py-1">
           <div className="text-center space-y-1">
-            <div className="w-12 h-12 rounded-2xl bg-amber-950/80 text-amber-400 flex items-center justify-center text-xl mx-auto border border-amber-800 shadow-xs">
-              <IconWallet className="w-6 h-6 text-amber-400" />
+            <div className="w-11 h-11 rounded-lg bg-[#09090b] text-emerald-400 flex items-center justify-center text-xl mx-auto border border-emerald-500/35">
+              <IconWallet className="w-5 h-5 text-emerald-400" />
             </div>
             <h3 className="text-lg font-black text-white tracking-tight">
-              Deposit Campaign Escrow Pool
+              {lang === 'am' ? 'የማስታወቂያ ዋስትና በጀት ያስገቡ' : 'Deposit Campaign Escrow Pool'}
             </h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              Campaign #{createdData?.data?.id || ''} has been created in Draft status. Complete escrow funding to activate viewer distribution.
+              {lang === 'am'
+                ? `ማስታወቂያ #${createdData?.data?.id || ''} በረቂቅ ተመዝግቧል። ስርጭቱን ለማስጀመር ክፍያውን ያረጋግጡ።`
+                : `Campaign #${createdData?.data?.id || ''} has been created in Draft status. Complete escrow funding to activate viewer distribution.`}
             </p>
           </div>
 
           {/* Escrow Summary Box */}
-          <div className="bg-slate-950/80 rounded-2xl border border-slate-800 p-4 space-y-3">
+          <div className="bg-[#09090b] rounded-lg border border-white/[0.08] p-4 space-y-3">
             <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-400 font-medium">Campaign:</span>
+              <span className="text-slate-400 font-medium">{t('advertiser.campaignLabel')}</span>
               <span className="font-bold text-white truncate max-w-[200px]">
                 {createdData?.data?.title || title}
               </span>
             </div>
             <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-400 font-medium">Escrow Deposit:</span>
+              <span className="text-slate-400 font-medium">
+                {lang === 'am' ? 'የዋስትና ተቀማጭ፡' : 'Escrow Deposit:'}
+              </span>
               <span className="font-black text-emerald-400 text-sm font-mono">
                 {formatETB(parsedBudget)}
               </span>
             </div>
             <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-400 font-medium">Reward / Verified View:</span>
+              <span className="text-slate-400 font-medium">
+                {lang === 'am' ? 'ክፍያ በተረጋገጠ እይታ፡' : 'Reward / Verified View:'}
+              </span>
               <span className="font-bold text-slate-200">
                 {formatETB(parsedReward)}
               </span>
             </div>
-            <div className="flex justify-between items-center text-xs border-t border-slate-800 pt-2">
-              <span className="text-slate-400 font-medium">Estimated Reach:</span>
-              <span className="font-bold text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-2 py-0.5 rounded text-[11px]">
-                ~{estimatedViews} verified views
+            <div className="flex justify-between items-center text-xs border-t border-white/[0.08] pt-2">
+              <span className="text-zinc-400 font-medium">{t('advertiser.estimatedReach')}</span>
+              <span className="font-mono font-bold text-emerald-400">
+                {t('advertiser.verifiedViewsCount', { count: estimatedViews })}
               </span>
             </div>
           </div>
 
-          {/* Gateway Badges */}
-          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
-            <span className="font-semibold text-amber-400">Telebirr</span>
-            <span>&bull;</span>
-            <span className="font-semibold text-purple-400">CBE Birr</span>
-            <span>&bull;</span>
-            <span className="text-slate-500">Chapa Escrow Engine</span>
+          {/* Gateway Summary */}
+          <div className="flex items-center justify-center gap-2 text-[11px] font-mono text-zinc-400">
+            <span className="text-zinc-200">{lang === 'am' ? 'ቴሌብር' : 'Telebirr'}</span>
+            <span>·</span>
+            <span className="text-zinc-200">{lang === 'am' ? 'ሲቢኢ ብር' : 'CBE Birr'}</span>
+            <span>·</span>
+            <span className="text-zinc-500">{lang === 'am' ? 'ቻፓ ዋስትና' : 'Chapa Escrow Engine'}</span>
           </div>
 
           {/* Action Buttons */}
@@ -681,7 +829,9 @@ export default function CampaignCreateModal({
               className="w-full font-bold shadow-sm shadow-emerald-600/20 text-sm py-3"
             >
               {activating
-                ? 'Depositing Escrow & Activating...'
+                ? t('common.saving')
+                : lang === 'am'
+                ? `${formatETB(parsedBudget)} ከፍለህ ማስታወቂያውን አንቃ`
                 : `Fund ${formatETB(parsedBudget)} & Activate Campaign`}
             </Button>
 
@@ -693,7 +843,7 @@ export default function CampaignCreateModal({
                 onClick={handleOpenGatewayCheckout}
                 className="w-full text-xs text-slate-400 hover:text-white"
               >
-                Open External Gateway Checkout ↗
+                {lang === 'am' ? 'የክፍያ ገጽ ክፈት ↗' : 'Open External Gateway Checkout ↗'}
               </Button>
             )}
           </div>
@@ -705,20 +855,22 @@ export default function CampaignCreateModal({
           ======================================================== */}
       {modalPhase === 'live' && (
         <div className="space-y-5 animate-fade-in py-3 text-center">
-          <div className="w-16 h-16 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/30">
-            <IconCheck className="w-8 h-8 text-white stroke-[3]" />
+          <div className="w-14 h-14 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center mx-auto">
+            <IconCheck className="w-7 h-7 stroke-[3]" />
           </div>
 
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-950/80 text-emerald-400 border border-emerald-800 mb-1">
-              <IconSparkles className="w-3.5 h-3.5 text-emerald-400" /> Live in Feed
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-400 mb-1">
+              <IconSparkles className="w-3.5 h-3.5 text-emerald-400" />{' '}
+              {lang === 'am' ? 'በቀጥታ እየታየ ነው' : 'Live in Feed'}
             </div>
             <h3 className="text-xl font-black text-white tracking-tight">
-              Campaign Successfully Activated!
+              {lang === 'am' ? 'ማስታወቂያው በተሳካ ሁኔታ ነቅቷል!' : 'Campaign Successfully Activated!'}
             </h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              Your promotion is now active with an escrow pool of{' '}
-              <strong className="text-white">{formatETB(parsedBudget)}</strong>. Ethiopian viewers can now watch and earn rewards.
+              {lang === 'am'
+                ? `ማስታወቂያዎ በ ${formatETB(parsedBudget)} በጀት አሁን ለኢትዮጵያውያን ተመልካቾች ክፍት ነው።`
+                : `Your promotion is now active with an escrow pool of ${formatETB(parsedBudget)}. Ethiopian viewers can now watch and earn rewards.`}
             </p>
           </div>
 
@@ -733,7 +885,7 @@ export default function CampaignCreateModal({
               }}
               className="flex-1 font-semibold text-xs"
             >
-              Watch in Ad Feed →
+              {lang === 'am' ? 'በተልዕኮ ገጹ ይመልከቱ →' : 'Watch in Ad Feed →'}
             </Button>
             <Button
               type="button"
@@ -742,7 +894,7 @@ export default function CampaignCreateModal({
               onClick={handleClose}
               className="flex-1 font-bold text-xs shadow-xs"
             >
-              Done & View Analytics
+              {lang === 'am' ? 'ተጠናቅቋል · ትንታኔ ይመልከቱ' : 'Done & View Analytics'}
             </Button>
           </div>
         </div>

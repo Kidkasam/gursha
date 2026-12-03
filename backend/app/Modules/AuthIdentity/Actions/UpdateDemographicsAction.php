@@ -12,9 +12,11 @@ class UpdateDemographicsAction
     public function execute(User $user, UserDemographicDTO $dto): bool
     {
         $payload = array_filter([
-            'birth_date' => $dto->birthDate,
-            'gender'     => $dto->gender,
-            'city'       => $dto->city,
+            'name'         => $dto->name !== null && trim($dto->name) !== '' ? trim($dto->name) : null,
+            'company_name' => $dto->companyName !== null ? trim($dto->companyName) : null,
+            'birth_date'   => $dto->birthDate,
+            'gender'       => $dto->gender,
+            'city'         => $dto->city,
         ], fn ($val) => $val !== null);
 
         if (! empty($payload)) {

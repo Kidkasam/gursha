@@ -4,6 +4,7 @@ import {
   sendTelemetryApi,
   submitQuizAndVerifyApi,
 } from '../api/verificationApi';
+import { fetchVideoPlaybackTokenApi } from '@/modules/campaign-media/api/campaignApi';
 import { triggerWalletRefresh } from '@/modules/ledger-wallet';
 
 // Module-level deduplication & short-TTL resume cache for active sessions
@@ -22,6 +23,7 @@ export function useVerificationSession() {
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState(null);
+  const [errorStatus, setErrorStatus] = useState(null);
   const [verified, setVerified] = useState(false);
   const [rewardData, setRewardData] = useState(null);
 
@@ -29,6 +31,7 @@ export function useVerificationSession() {
     const key = Number(campaignId);
     setLoading(true);
     setError(null);
+    setErrorStatus(null);
     setVerified(false);
     setRewardData(null);
 
@@ -44,7 +47,23 @@ export function useVerificationSession() {
         return sessionData;
       }
 
-      const promise = startPlaybackSessionApi(key).then((res) => res?.data || res);
+      const promise = startPlaybackSessionApi(key).then(async (res) => {
+        const sessionData = res?.data || res;
+        // Request signed CDN playback token cleanly alongside session start
+        try {
+          const tokenRes = await fetchVideoPlaybackTokenApi(key);
+          const tokenData = tokenRes?.data || tokenRes;
+          if (tokenData?.token) {
+            sessionData.playback_token = tokenData.token;
+          }
+          if (tokenData?.video_url && !sessionData.video_url) {
+            sessionData.video_url = tokenData.video_url;
+          }
+        } catch {
+          // Graceful fallback to campaign video_url already included in session
+        }
+        return sessionData;
+      });
       activeSessionCache.set(key, { promise, createdAt: Date.now() });
 
       const sessionData = await promise;
@@ -52,7 +71,9 @@ export function useVerificationSession() {
       return sessionData;
     } catch (err) {
       activeSessionCache.delete(key);
+      const status = err?.response?.status ?? null;
       const msg = err?.response?.data?.message || 'Failed to start playback session.';
+      setErrorStatus(status);
       setError(msg);
       throw err;
     } finally {
@@ -102,6 +123,7 @@ export function useVerificationSession() {
     loading,
     verifying,
     error,
+    errorStatus,
     verified,
     rewardData,
     startSession,
@@ -110,6 +132,7 @@ export function useVerificationSession() {
     resetSession: () => {
       setSession(null);
       setError(null);
+      setErrorStatus(null);
       setVerified(false);
       setRewardData(null);
     },

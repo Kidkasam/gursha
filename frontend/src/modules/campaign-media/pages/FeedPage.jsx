@@ -4,6 +4,8 @@ import CampaignFeedList from '../components/CampaignFeedList';
 import QuestDrawer from '../components/QuestDrawer';
 import { useCampaignFeed } from '../hooks/useCampaignFeed';
 import { useWallet } from '@/modules/ledger-wallet';
+import { PhoneVerificationPanel, useAuth } from '@/modules/auth-identity';
+import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import {
   Button,
@@ -19,8 +21,10 @@ import {
 } from '@/shared/ui';
 
 export default function FeedPage() {
+  const { user, refreshUser } = useAuth();
   const { campaigns, loading, refetch } = useCampaignFeed();
   const { balance, transactions } = useWallet();
+  const { t } = useTranslation();
 
   const [activeQuest, setActiveQuest] = useState(null);
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'high' | 'short'
@@ -73,15 +77,24 @@ export default function FeedPage() {
   const totalPool = campaigns.reduce((acc, c) => acc + (Number(c.remaining_budget) || 0), 0);
 
   const filterTabOptions = [
-    { id: 'all', label: 'All Quests' },
-    { id: 'high', label: 'High Payout (≥ 3 ETB)' },
-    { id: 'short', label: 'Quick (≤ 30s)' },
+    { id: 'all', label: t('feed.tabAll') },
+    { id: 'high', label: t('feed.tabHigh') },
+    { id: 'short', label: t('feed.tabShort') },
   ];
 
   const showRightBento = Boolean(featuredCampaign) || loading;
 
   return (
     <div className="space-y-6 animate-fade-in">
+      {/* Unverified Phone Alert & Inline Verification */}
+      {user && !user.phone_verified && (
+        <PhoneVerificationPanel
+          phone={user.phone}
+          compact
+          onVerified={() => refreshUser?.()}
+        />
+      )}
+
       {/* ========================================================
           1. BENTO HERO ROW (Live Vault Progress + Featured Top Quest)
           ======================================================== */}
@@ -98,17 +111,17 @@ export default function FeedPage() {
               <div className="space-y-1.5">
                 <p className="inline-flex items-center gap-2 border-l-2 border-emerald-500/80 pl-2.5 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-400">
                   <IconShieldCheck className="w-3.5 h-3.5" />
-                  <span>Verified Ledger Vault</span>
+                  <span>{t('feed.eyebrow')}</span>
                 </p>
                 <div className="flex items-baseline gap-3">
                   <h2 className="font-display text-3xl sm:text-4xl font-bold text-white font-mono tabular-nums tracking-tight">
-                    <SpinningCounter value={numBalance} decimals={2} suffix=" ETB" />
+                    <SpinningCounter value={numBalance} decimals={2} suffix={` ${t('common.etb')}`} />
                   </h2>
                 </div>
                 <p className="text-xs text-zinc-400 max-w-md">
                   {isCashoutEligible
-                    ? 'You have unlocked the 100.00 ETB withdrawal gate across Telebirr, CBE Birr, and Airtime.'
-                    : `Earn ${formatETB(remainingToGate)} more from verified 15s recall quests to unlock instant 0%-fee cashouts.`}
+                    ? t('feed.cashoutReadyMsg')
+                    : t('feed.cashoutNeededMsg', { remaining: formatETB(remainingToGate) })}
                 </p>
               </div>
 
@@ -123,7 +136,7 @@ export default function FeedPage() {
                   }`}
                 >
                   <IconZap className="w-3.5 h-3.5" />
-                  <span>{isCashoutEligible ? 'Withdraw Now →' : 'View Vault →'}</span>
+                  <span>{isCashoutEligible ? t('feed.withdrawNow') : t('feed.viewVault')}</span>
                 </Button>
               </Link>
             </div>
@@ -132,14 +145,16 @@ export default function FeedPage() {
             <div className="space-y-3 pt-2 border-t border-white/[0.06]">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] font-mono">
-                  <span className="text-zinc-400">Cashout Gate Progress ({progressPct}%)</span>
+                  <span className="text-zinc-400">
+                    {t('feed.gateProgress', { pct: progressPct })}
+                  </span>
                   <span className="text-amber-300 font-semibold">
                     {formatETB(numBalance)} / {formatETB(threshold)}
                   </span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-[#09090b] border border-white/[0.07] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -147,21 +162,27 @@ export default function FeedPage() {
 
               <div className="grid grid-cols-3 gap-3 text-xs">
                 <div className="p-2.5 rounded-lg bg-[#09090b] border border-white/[0.06]">
-                  <span className="text-[10px] font-mono text-zinc-500 block">Quests Credited</span>
+                  <span className="text-[10px] font-mono text-zinc-500 block">
+                    {t('feed.questsCredited')}
+                  </span>
                   <span className="font-mono font-bold text-white mt-0.5 block">
-                    {verifiedCredits} verified
+                    {t('feed.verifiedCount', { count: verifiedCredits })}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-[#09090b] border border-white/[0.06]">
-                  <span className="text-[10px] font-mono text-zinc-500 block">Needed to Cashout</span>
+                  <span className="text-[10px] font-mono text-zinc-500 block">
+                    {t('feed.neededToCashout')}
+                  </span>
                   <span className="font-mono font-bold text-amber-300 mt-0.5 block">
                     {formatETB(remainingToGate)}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-[#09090b] border border-white/[0.06]">
-                  <span className="text-[10px] font-mono text-zinc-500 block">Platform Fee</span>
+                  <span className="text-[10px] font-mono text-zinc-500 block">
+                    {t('feed.platformFee')}
+                  </span>
                   <span className="font-mono font-bold text-emerald-400 mt-0.5 block">
-                    0% Instant
+                    {t('feed.zeroInstant')}
                   </span>
                 </div>
               </div>
@@ -173,29 +194,29 @@ export default function FeedPage() {
         {featuredCampaign ? (
           <SpotlightCard
             glowColor="emerald"
-            className="xl:col-span-5 p-5 sm:p-6 bg-gradient-to-br from-[#0e121b] via-[#0f1723] to-[#080a0f] h-full"
+            className="xl:col-span-5 p-5 sm:p-6 bg-[#111113] border border-white/[0.08] rounded-xl h-full"
           >
             <div className="flex flex-col justify-between h-full gap-5">
               <div className="flex items-start gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500/15 via-[#080a0f] to-[#080a0f] border border-amber-500/30 flex items-center justify-center shrink-0 text-amber-400 shadow-inner">
+                <div className="w-11 h-11 rounded-lg bg-[#09090b] border border-white/[0.1] flex items-center justify-center shrink-0 text-emerald-400">
                   <IconCrown className="w-6 h-6" />
                 </div>
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono text-slate-400">
                     <span className="uppercase tracking-[0.14em] text-amber-300/90">
-                      Featured Quest
+                      {t('feed.featuredQuest')}
                     </span>
                     <span className="text-slate-600">/</span>
                     <span className="flex items-center gap-1">
                       <IconClock className="w-3.5 h-3.5 text-emerald-400" />
-                      {featuredCampaign.duration_seconds || 30}s Stream
+                      {t('feed.streamSeconds', { sec: featuredCampaign.duration_seconds || 30 })}
                     </span>
                   </div>
                   <h3 className="font-display text-base sm:text-lg font-bold text-white tracking-tight truncate">
                     {featuredCampaign.title}
                   </h3>
                   <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                    Highest active payout. Watch attentively and pass the 15s recall check.
+                    {t('feed.featuredSub')}
                   </p>
                 </div>
               </div>
@@ -203,14 +224,14 @@ export default function FeedPage() {
               <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-white/[0.07]">
                 <div className="shrink-0">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Quest Reward
+                    {t('feed.questReward')}
                   </span>
                   <span className="text-2xl font-black text-amber-300 font-mono tabular-nums">
                     <SpinningCounter
                       value={Number(featuredCampaign.reward_per_view) || 0}
                       decimals={2}
                       prefix="+"
-                      suffix=" ETB"
+                      suffix={` ${t('common.etb')}`}
                     />
                   </span>
                 </div>
@@ -218,16 +239,16 @@ export default function FeedPage() {
                   variant="primary"
                   size="md"
                   onClick={() => handleWatchCampaign(featuredCampaign)}
-                  className="whitespace-nowrap shrink-0 font-black text-xs px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-[0_0_25px_rgba(16,185,129,0.3)]"
+                  className="whitespace-nowrap shrink-0 font-bold text-xs px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950"
                 >
-                  Start Quest →
+                  {t('feed.startQuest')} →
                 </Button>
               </div>
             </div>
           </SpotlightCard>
         ) : (
           loading && (
-            <div className="xl:col-span-5 rounded-3xl bg-[#0e121b] border border-white/[0.07] p-6 animate-pulse flex flex-col justify-between gap-4">
+            <div className="xl:col-span-5 rounded-xl bg-[#111113] border border-white/[0.08] p-6 animate-pulse flex flex-col justify-between gap-4">
               <div className="space-y-2.5">
                 <div className="h-4 w-28 rounded bg-white/[0.06]" />
                 <div className="h-6 w-3/4 rounded bg-white/[0.08]" />
@@ -249,15 +270,15 @@ export default function FeedPage() {
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-bold text-white tracking-tight flex items-baseline gap-2.5">
-              <span>Quest Offerwall</span>
+              <span>{t('feed.offerwallTitle')}</span>
               <span className="text-xs font-mono font-normal text-slate-400">
-                / {campaigns.length} Live
+                / {t('feed.liveCount', { count: campaigns.length })}
               </span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-1.5">
-              <span>Available Escrow Pool:</span>
+              <span>{t('feed.availablePool')}</span>
               <strong className="text-emerald-400 font-mono tabular-nums">
-                <SpinningCounter value={totalPool} decimals={2} suffix=" ETB" />
+                <SpinningCounter value={totalPool} decimals={2} suffix={` ${t('common.etb')}`} />
               </strong>
             </p>
           </div>
@@ -269,10 +290,10 @@ export default function FeedPage() {
               onClick={refetch}
               disabled={loading}
               loading={loading}
-              className="bg-[#0e121b] border-white/[0.08] text-slate-300 hover:text-white hover:bg-[#141926]"
+              className="bg-[#111113] border-white/[0.08] text-zinc-300 hover:text-white rounded-lg"
             >
               <IconRefresh className="w-3.5 h-3.5" />
-              <span>Refresh</span>
+              <span>{t('common.refresh')}</span>
             </Button>
           </div>
         </div>
@@ -280,15 +301,15 @@ export default function FeedPage() {
         {/* Search Bar & Sliding Pill Tabs */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-sm">
-            <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500 pointer-events-none">
+            <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
               <IconSearch className="w-3.5 h-3.5" />
             </span>
             <input
               type="text"
-              placeholder="Search quests by brand or keyword..."
+              placeholder={t('feed.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3.5 py-2.5 text-xs rounded-xl border border-white/[0.08] focus:outline-none focus:border-emerald-500/60 bg-[#0e121b] text-white placeholder-slate-500 transition"
+              className="w-full pl-9 pr-3.5 py-2 text-xs rounded-lg border border-white/[0.08] focus:outline-none focus:border-emerald-500/60 bg-[#111113] text-white placeholder-zinc-500 transition"
             />
           </div>
 

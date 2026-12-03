@@ -78,12 +78,12 @@ export default function EthiopianRailMatrix() {
       whileHover={{ y: -6, scale: 1.05 }}
       whileTap={{ scale: 0.98 }}
       transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-      className={`t-tt-trigger group relative shrink-0 w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-gradient-to-br ${rail.bg} border ${rail.border} p-3 flex flex-col items-center justify-center gap-2 shadow-xl hover:shadow-2xl focus:outline-none focus:ring-2 focus:ring-emerald-400/60`}
+      className={`t-tt-trigger group relative shrink-0 w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-[#111113] border border-white/[0.1] hover:border-emerald-500/40 p-3 flex flex-col items-center justify-center gap-2 shadow-xl transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400/60`}
     >
       <div className="transition-transform duration-300 group-hover:scale-110">{rail.mark}</div>
       <div className="text-center leading-tight">
         <span className="text-[11px] font-black text-white block">{rail.name}</span>
-        <span className={`text-[9px] font-bold font-amharic ${rail.badgeText} block`}>
+        <span className="text-[9px] font-bold font-amharic text-zinc-400 block">
           {rail.amharic}
         </span>
       </div>
@@ -94,7 +94,7 @@ export default function EthiopianRailMatrix() {
     <div ref={groupRef} onMouseLeave={handleLeave} className="t-tt-group relative w-full block space-y-5">
       {/* Live Auto-Cycling Rail Spotlight Bar with Framer Motion AnimatePresence */}
       <div className="flex justify-center px-3">
-        <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-[#0e121b] border border-white/[0.09] shadow-xl max-w-full min-h-[54px] overflow-hidden">
+        <div className="inline-flex items-center gap-3 px-4 py-2 rounded-xl bg-[#111113] border border-white/[0.09] shadow-xl max-w-full min-h-[54px] overflow-hidden">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeRail.id}

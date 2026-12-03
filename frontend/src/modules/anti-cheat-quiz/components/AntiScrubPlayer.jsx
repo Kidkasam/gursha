@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { useVisibilityDetector } from '../hooks/useVisibilityDetector';
+import { useTranslation } from '@/shared/i18n';
 import {
   IconPlay,
   IconPause,
@@ -16,6 +17,7 @@ export default function AntiScrubPlayer({
   onCompleted,
   onTelemetryUpdate,
 }) {
+  const { t, lang } = useTranslation();
   const videoRef = useRef(null);
   const { isTabVisible, blurCount } = useVisibilityDetector();
 
@@ -168,19 +170,21 @@ export default function AntiScrubPlayer({
   const remainingSeconds = Math.max(0, Math.ceil((duration || 30) - currentTime));
 
   return (
-    <div className="relative rounded-2xl overflow-hidden bg-[#080a0f] shadow-2xl border border-white/[0.08] select-none">
+    <div className="relative rounded-xl overflow-hidden bg-[#09090b] shadow-2xl border border-white/[0.08] select-none">
       {/* Tab Blur Warning Overlay */}
       {!isTabVisible && (
         <div className="absolute inset-0 z-40 bg-[#080a0f]/90 backdrop-blur-xl flex flex-col items-center justify-center text-center p-6 text-white animate-fade-in">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-3 border border-amber-500/30 animate-pulse">
+          <div className="w-12 h-12 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center mb-3 border border-rose-500/30 animate-pulse">
             <IconShield className="w-6 h-6" />
           </div>
-          <h3 className="text-lg font-black text-amber-300 tracking-tight">Playback Paused: Tab Inactive</h3>
+          <h3 className="text-lg font-black text-rose-300 tracking-tight">
+            {t('quest.tabPausedTitle')}
+          </h3>
           <p className="text-xs text-slate-300 max-w-md mt-2 leading-relaxed">
-            Gursha protects advertisers from fraud. Keep this tab visible and active to verify your attention and claim your ETB reward.
+            {t('quest.tabPausedBody')}
           </p>
-          <div className="mt-4 px-3 py-1.5 bg-amber-500/10 rounded-xl text-xs font-mono text-amber-200 border border-amber-500/25">
-            Tab blur count: {blurCount} / 2 allowed
+          <div className="mt-4 px-3 py-1.5 bg-rose-500/10 rounded-lg text-xs font-mono text-rose-200 border border-rose-500/25">
+            {t('quest.blurCount', { count: blurCount })}
           </div>
         </div>
       )}
@@ -202,28 +206,28 @@ export default function AntiScrubPlayer({
           />
         ) : (
           /* Simulated Streaming Visualizer */
-          <div className="relative w-full h-full flex flex-col items-center justify-center text-center p-8 bg-gradient-to-tr from-[#080a0f] via-emerald-950/25 to-[#080a0f]">
-            <div className="relative mb-4">
-              <div className="w-20 h-20 rounded-full bg-emerald-500/10 border border-emerald-500/35 flex items-center justify-center text-emerald-400 shadow-[0_0_40px_rgba(16,185,129,0.2)]">
+          <div className="relative w-full h-full flex flex-col items-center justify-center text-center p-8 bg-gradient-to-tr from-[#09090b] via-emerald-950/20 to-[#09090b]">
+            <div className="mb-3 flex flex-col items-center gap-2">
+              <div className="w-16 h-16 rounded-xl bg-emerald-500/10 border border-emerald-500/35 flex items-center justify-center text-emerald-400">
                 {isPlaying ? (
-                  <IconPlay className="w-8 h-8 fill-current animate-pulse" />
+                  <IconPlay className="w-7 h-7 fill-current animate-pulse" />
                 ) : (
-                  <IconPause className="w-8 h-8" />
+                  <IconPause className="w-7 h-7" />
                 )}
               </div>
               {isPlaying && (
-                <div className="absolute -bottom-1 -right-1 inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-500 rounded-full text-[10px] font-black text-slate-950 shadow">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-950 animate-pulse" />
-                  LIVE
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-[#111113] border border-emerald-500/35 rounded-md text-[10px] font-mono font-bold text-emerald-400 uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rotate-45 bg-emerald-400 animate-pulse" />
+                  {lang === 'am' ? 'ቀጥታ' : 'LIVE'}
                 </div>
               )}
             </div>
 
             <h4 className="text-base font-black text-white tracking-tight">
-              Attention-Verified Stream
+              {t('quest.liveStreamTitle')}
             </h4>
             <p className="text-xs text-slate-400 max-w-sm mt-1">
-              Analyzing real-time focus telemetry. Keep watching until the countdown completes.
+              {t('quest.liveStreamSub')}
             </p>
 
             {/* Simulated Audio/Engagement Waveform */}
@@ -249,24 +253,23 @@ export default function AntiScrubPlayer({
             onClick={togglePlay}
             className="absolute inset-0 z-30 bg-[#080a0f]/70 backdrop-blur-sm flex flex-col items-center justify-center cursor-pointer group transition"
           >
-            <div className="w-16 h-16 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shadow-[0_0_32px_rgba(16,185,129,0.5)] group-hover:scale-110 transition duration-200">
+            <div className="w-14 h-14 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shadow-[0_0_24px_rgba(16,185,129,0.35)] group-hover:scale-105 transition duration-200">
               <IconPlay className="w-7 h-7 fill-current ml-0.5" />
             </div>
             <span className="text-white text-xs font-black mt-3 group-hover:text-emerald-300 transition uppercase tracking-wider">
-              Click to Start Quest Stream
+              {t('quest.clickToStart')}
             </span>
           </div>
         )}
 
-        {/* Security Watermark Badge */}
-        <div className="absolute top-3.5 left-3.5 z-20 flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#080a0f]/75 backdrop-blur-md border border-white/[0.1] text-xs text-white">
+        {/* Security Watermark & Timer Overlay (minimal HUD telemetry, no rounded pills) */}
+        <div className="absolute top-3.5 left-3.5 z-20 flex items-center gap-2 px-2.5 py-1 rounded bg-[#09090b]/85 border-l-2 border-l-emerald-400 border border-white/[0.08] text-xs text-white">
           <IconShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="font-semibold text-[11px] tracking-wide">Anti-Scrub Active</span>
+          <span className="font-mono text-[11px] tracking-wide">{t('quest.antiScrubActive')}</span>
         </div>
 
-        {/* Remaining Time Badge */}
-        <div className="absolute top-3.5 right-3.5 z-20 px-3 py-1 rounded-full bg-[#080a0f]/75 backdrop-blur-md border border-white/[0.1] font-mono text-xs font-bold text-emerald-400">
-          {remainingSeconds}s left
+        <div className="absolute top-3.5 right-3.5 z-20 px-2.5 py-1 rounded bg-[#09090b]/85 border border-white/[0.08] font-mono text-xs font-bold text-emerald-400 tabular-nums">
+          {t('quest.secLeft', { sec: remainingSeconds })}
         </div>
       </div>
 
@@ -275,7 +278,7 @@ export default function AntiScrubPlayer({
         {/* Anti-Scrub View-Only Progress Bar */}
         <div className="relative w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden cursor-not-allowed">
           <div
-            className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-200 ease-linear rounded-full shadow-[0_0_12px_rgba(16,185,129,0.5)]"
+            className="h-full bg-emerald-500 transition-all duration-200 ease-linear rounded-full"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -286,16 +289,24 @@ export default function AntiScrubPlayer({
               type="button"
               onClick={togglePlay}
               disabled={!isTabVisible}
-              className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-white font-semibold flex items-center gap-1.5 transition border border-white/[0.08] disabled:opacity-50 text-xs"
+              className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-white font-semibold flex items-center gap-1.5 transition border border-white/[0.08] disabled:opacity-50 text-xs"
             >
-              {isPlaying ? <><IconPause className="w-3.5 h-3.5" /> Pause</> : <><IconPlay className="w-3.5 h-3.5 fill-current" /> Play</>}
+              {isPlaying ? (
+                <>
+                  <IconPause className="w-3.5 h-3.5" /> {t('quest.pauseBtn')}
+                </>
+              ) : (
+                <>
+                  <IconPlay className="w-3.5 h-3.5 fill-current" /> {t('quest.playBtn')}
+                </>
+              )}
             </button>
 
             <button
               type="button"
               onClick={toggleMute}
               className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-white transition border border-white/[0.08]"
-              title={isMuted ? 'Unmute' : 'Mute'}
+              title={isMuted ? t('quest.unmuteBtn') : t('quest.muteBtn')}
             >
               {isMuted ? <IconVolumeX className="w-3.5 h-3.5" /> : <IconVolume className="w-3.5 h-3.5" />}
             </button>
@@ -307,10 +318,10 @@ export default function AntiScrubPlayer({
 
           <div className="flex items-center gap-3 text-[11px]">
             <span className={blurCount > 0 ? 'text-amber-400 font-semibold' : 'text-slate-400'}>
-              Blurs: {blurCount}/2
+              {lang === 'am' ? `መውጣት: ${blurCount}/2` : `Blurs: ${blurCount}/2`}
             </span>
             <span className={seekCount > 0 ? 'text-red-400 font-semibold' : 'text-slate-400'}>
-              Skips: {seekCount}
+              {lang === 'am' ? `ማሳለፍ: ${seekCount}` : `Skips: ${seekCount}`}
             </span>
           </div>
         </div>

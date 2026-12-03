@@ -58,11 +58,11 @@ export default function TextInput({
         onChange={onChange}
         placeholder={placeholder}
         disabled={disabled}
-        className={`t-input rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm text-white bg-[#080a0f] placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+        className={`t-input rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm text-white bg-[#09090b] placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
           error
             ? 'is-error border-red-500 focus:border-red-500 focus:ring-red-500/20'
             : 'border-white/[0.09] hover:border-white/[0.18] focus:border-emerald-500'
-        } ${disabled ? 'bg-slate-900 text-slate-500 cursor-not-allowed border-white/[0.05]' : ''} ${className}`}
+        } ${disabled ? 'bg-[#18181b] text-zinc-500 cursor-not-allowed border-white/[0.05]' : ''} ${className}`}
         {...props}
       />
       {error && (

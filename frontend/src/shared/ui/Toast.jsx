@@ -36,8 +36,8 @@ export default function Toast({ message, type = 'info', open = true, onClose }) 
     <div
       className={`t-toast ${open ? 'is-open' : ''} fixed top-5 right-5 z-[70] flex flex-col max-w-sm sm:max-w-md w-full pointer-events-auto`}
     >
-      <div className={`relative flex items-center gap-3 p-3.5 rounded-2xl border ${current.bg} backdrop-blur-xl`}>
-        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${current.iconBg}`}>
+      <div className={`relative flex items-center gap-3 p-3.5 rounded-xl border ${current.bg} backdrop-blur-xl`}>
+        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${current.iconBg}`}>
           {current.icon}
         </div>
         <div className="flex-1 pr-2">

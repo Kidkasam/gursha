@@ -17,30 +17,14 @@ import {
   IconSearch,
 } from '@/shared/ui';
 import { getHomeRouteForRole, getRoleDisplayTitle, normalizeRole } from '@/shared/utils';
-
-const TICKERS_BY_ROLE = {
-  viewer: [
-    { text: 'Verified 15s recall checks credit ETB straight to your vault', time: 'Ledger' },
-    { text: '100 ETB threshold unlocks 0%-fee Telebirr, CBE Birr & Airtime payouts', time: 'Rails' },
-    { text: 'Keep playback tab focused for uninterrupted verification credits', time: 'Anti-Cheat' },
-  ],
-  advertiser: [
-    { text: 'Verified CPV charges escrow only after 100% completion & recall pass', time: 'Escrow' },
-    { text: 'Regional targeting active across Ethiopian city hubs', time: 'Targeting' },
-    { text: 'Client-side seek and blur defense protects campaign budget', time: 'Defense' },
-  ],
-  admin: [
-    { text: 'Double-entry ledger audit balanced across all ETB vaults', time: 'Synced' },
-    { text: '100 ETB cashout gate active across Telebirr, CBE Birr & Airtime', time: 'Active' },
-    { text: 'Anti-cheat playback & escrow parity monitoring active', time: 'Online' },
-  ],
-};
+import { LanguageToggle, useTranslation } from '@/shared/i18n';
 
 export default function AuthenticatedLayout({ user, onLogout, children }) {
   const navigate = useNavigate();
+  const { t, lang } = useTranslation();
   const role = normalizeRole(user);
   const homeRoute = getHomeRouteForRole(role);
-  const roleLabel = getRoleDisplayTitle(role);
+  const roleLabel = t(`common.roles.${role}`, getRoleDisplayTitle(role));
   const isViewer = role === 'viewer';
   const isAdvertiser = role === 'advertiser';
   const isAdmin = role === 'admin';
@@ -54,33 +38,38 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
   const jumpRef = useRef(null);
   const closeTimerRef = useRef(null);
 
-  const tickerItems = TICKERS_BY_ROLE[role] || TICKERS_BY_ROLE.viewer;
+  const tickerList = t(`nav.tickers.${role}`);
+  const tickerItems = Array.isArray(tickerList) && tickerList.length > 0
+    ? tickerList
+    : [{ text: 'Verified 15s recall checks', time: 'Gursha' }];
 
   const jumpDestinations = useMemo(() => {
     if (isAdmin) {
       return [
-        { label: 'Control Room Overview', path: '/admin', hint: 'Treasury & Telemetry' },
-        { label: 'Disbursement Queue', path: '/admin/payouts', hint: 'Approve Telebirr / CBE' },
-        { label: 'Campaign Moderation', path: '/admin/campaigns', hint: 'Pause / Activate Quests' },
-        { label: 'Campaign Analytics', path: '/advertiser', hint: 'Recall & Escrow Audit' },
-        { label: 'Account Settings', path: '/settings', hint: 'Operating Region' },
-        { label: 'Public Landing Page', path: '/', hint: 'Homepage' },
+        { label: t('nav.controlRoom'), path: '/admin', hint: t('common.etb') },
+        { label: t('nav.disbursementQueue'), path: '/admin/payouts', hint: 'Telebirr / CBE' },
+        { label: t('nav.campaignModeration'), path: '/admin/campaigns', hint: t('common.campaigns', 'Ads') },
+        { label: t('nav.campaignOversight'), path: '/advertiser', hint: t('common.analytics') },
+        { label: t('nav.accountSettings'), path: '/settings', hint: t('profile.title') },
+        { label: t('nav.publicLandingPage'), path: '/', hint: 'Gursha' },
       ];
     }
     if (isAdvertiser) {
       return [
-        { label: 'Campaign Portal', path: '/advertiser', hint: 'Escrow & Analytics' },
-        { label: 'Account Settings', path: '/settings', hint: 'Organization Profile' },
-        { label: 'Public Landing Page', path: '/', hint: 'Homepage' },
+        { label: t('nav.overviewAndCampaigns'), path: '/advertiser', hint: 'CPV' },
+        { label: t('nav.audienceAndRetention'), path: '/advertiser/analytics', hint: t('common.analytics') },
+        { label: t('nav.sessionReports'), path: '/advertiser/reports', hint: 'CSV' },
+        { label: t('nav.accountSettings'), path: '/settings', hint: t('profile.title') },
+        { label: t('nav.publicLandingPage'), path: '/', hint: 'Gursha' },
       ];
     }
     return [
-      { label: 'Quest Offerwall', path: '/feed', hint: 'Watch & Earn ETB' },
-      { label: 'Cashout Shop & Ledger', path: '/wallet', hint: 'Telebirr / CBE Birr' },
-      { label: 'Profile & Demographics', path: '/settings', hint: 'City & Matching' },
-      { label: 'Public Landing Page', path: '/', hint: 'Homepage' },
+      { label: t('nav.questsAndEarn'), path: '/feed', hint: t('common.etb') },
+      { label: t('nav.cashoutShop'), path: '/wallet', hint: 'Telebirr / CBE' },
+      { label: t('nav.profileAndDemo'), path: '/settings', hint: t('profile.title') },
+      { label: t('nav.publicLandingPage'), path: '/', hint: 'Gursha' },
     ];
-  }, [isAdmin, isAdvertiser]);
+  }, [isAdmin, isAdvertiser, t, lang]);
 
   const filteredJumps = useMemo(() => {
     const q = jumpQuery.trim().toLowerCase();
@@ -149,15 +138,16 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
 
   const desktopLinkClass = (activeTone = 'emerald') => ({ isActive }) => {
     const activeStyles = {
-      emerald: 'bg-emerald-500/12 text-emerald-400 border-emerald-500/20',
-      amber: 'bg-amber-500/12 text-amber-300 border-amber-500/20',
-      purple: 'bg-purple-500/12 text-purple-300 border-purple-500/20',
-      neutral: 'bg-white/[0.08] text-white border-white/[0.12]',
+      emerald: 'bg-white/[0.06] text-white border-white/[0.12] border-l-2 border-l-emerald-400',
+      amber: 'bg-white/[0.06] text-white border-white/[0.12] border-l-2 border-l-emerald-400',
+      purple: 'bg-white/[0.06] text-white border-white/[0.12] border-l-2 border-l-emerald-400',
+      cyan: 'bg-white/[0.06] text-white border-white/[0.12] border-l-2 border-l-emerald-400',
+      neutral: 'bg-white/[0.06] text-white border-white/[0.12]',
     };
     return `flex items-center justify-between px-3 py-2.5 rounded-lg transition-colors border text-xs font-medium ${
       isActive
         ? activeStyles[activeTone] || activeStyles.neutral
-        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] border-transparent'
+        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.03] border-transparent'
     }`;
   };
 
@@ -186,8 +176,8 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                 setJumpQuery(e.target.value);
                 setJumpOpen(true);
               }}
-              placeholder="Jump to view..."
-              aria-label="Jump to workspace view"
+              placeholder={t('nav.jumpPlaceholder')}
+              aria-label={t('nav.jumpPlaceholder')}
               className="w-full pl-8 pr-10 py-1.5 text-xs rounded-lg bg-[#111113] border border-white/[0.08] focus:border-emerald-500/50 focus:outline-none text-zinc-200 placeholder-zinc-500 transition-colors"
             />
             <span className="absolute inset-y-0 right-2 flex items-center pointer-events-none">
@@ -199,7 +189,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
             {jumpOpen && (
               <div className="absolute left-0 right-0 mt-1.5 rounded-xl bg-[#111113] border border-white/[0.1] shadow-2xl py-1.5 z-50">
                 {filteredJumps.length === 0 ? (
-                  <p className="px-3 py-2 text-[11px] text-zinc-500">No matching views</p>
+                  <p className="px-3 py-2 text-[11px] text-zinc-500">{t('nav.noMatchingViews')}</p>
                 ) : (
                   filteredJumps.map((item) => (
                     <button
@@ -232,8 +222,10 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
           </div>
         </div>
 
-        {/* Right Section: Actor Quick Action + Account Menu */}
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        {/* Right Section: Language Toggle + Actor Quick Action + Account Menu */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <LanguageToggle />
+
           {isViewer && <LiveBalanceBadge />}
 
           {isAdvertiser && (
@@ -242,7 +234,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-colors"
             >
               <IconBuilding className="w-3.5 h-3.5" />
-              <span>Campaign Portal</span>
+              <span>{t('nav.campaignPortal')}</span>
             </Link>
           )}
 
@@ -252,7 +244,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-colors"
             >
               <IconZap className="w-3.5 h-3.5" />
-              <span>Disbursement Queue</span>
+              <span>{t('nav.disbursementQueue')}</span>
             </Link>
           )}
 
@@ -304,15 +296,15 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                           className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
                         >
                           <IconPlay className="w-4 h-4 text-emerald-400" />
-                          <span>Quest Offerwall</span>
+                          <span>{t('nav.questsAndEarn')}</span>
                         </Link>
                         <Link
                           to="/wallet"
                           onClick={closeMenu}
                           className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
                         >
-                          <IconWallet className="w-4 h-4 text-amber-400" />
-                          <span>Cashout Shop</span>
+                          <IconWallet className="w-4 h-4 text-zinc-400" />
+                          <span>{t('nav.cashoutShop')}</span>
                         </Link>
                       </>
                     )}
@@ -323,8 +315,8 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                         onClick={closeMenu}
                         className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
                       >
-                        <IconBuilding className="w-4 h-4 text-purple-400" />
-                        <span>{isAdmin ? 'Campaign Oversight' : 'Campaign Portal'}</span>
+                        <IconBuilding className="w-4 h-4 text-emerald-400" />
+                        <span>{isAdmin ? t('nav.campaignOversight') : t('nav.campaignPortal')}</span>
                       </Link>
                     )}
 
@@ -336,23 +328,23 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                           className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
                         >
                           <IconShieldCheck className="w-4 h-4 text-emerald-400" />
-                          <span>Control Room</span>
+                          <span>{t('nav.controlRoom')}</span>
                         </Link>
                         <Link
                           to="/admin/payouts"
                           onClick={closeMenu}
                           className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
                         >
-                          <IconZap className="w-4 h-4 text-amber-400" />
-                          <span>Disbursement Queue</span>
+                          <IconZap className="w-4 h-4 text-zinc-400" />
+                          <span>{t('nav.disbursementQueue')}</span>
                         </Link>
                         <Link
                           to="/admin/campaigns"
                           onClick={closeMenu}
                           className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
                         >
-                          <IconBuilding className="w-4 h-4 text-cyan-400" />
-                          <span>Campaign Moderation</span>
+                          <IconBuilding className="w-4 h-4 text-zinc-400" />
+                          <span>{t('nav.campaignModeration')}</span>
                         </Link>
                       </>
                     )}
@@ -363,7 +355,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                       className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
                     >
                       <IconUser className="w-4 h-4 text-zinc-400" />
-                      <span>Account Settings</span>
+                      <span>{t('nav.accountSettings')}</span>
                     </Link>
                   </div>
 
@@ -377,7 +369,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                       className="w-full text-left flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition"
                     >
                       <IconLogOut className="w-4 h-4 text-rose-400" />
-                      <span>Sign Out</span>
+                      <span>{t('common.signOut')}</span>
                     </button>
                   </div>
                 </div>
@@ -402,20 +394,20 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               {isViewer && (
                 <>
                   <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500 px-3 block mb-1">
-                    Viewer Workspace
+                    {t('nav.viewerWorkspace')}
                   </span>
                   <NavLink to="/feed" className={desktopLinkClass('emerald')}>
                     <div className="flex items-center gap-2.5">
                       <IconTarget className="w-4 h-4 shrink-0" />
-                      <span>Quests &amp; Earn</span>
+                      <span>{t('nav.questsAndEarn')}</span>
                     </div>
-                    <span className="text-[10px] font-mono text-emerald-400">ETB</span>
+                    <span className="text-[10px] font-mono text-emerald-400">{t('common.etb')}</span>
                   </NavLink>
 
                   <NavLink to="/wallet" className={desktopLinkClass('amber')}>
                     <div className="flex items-center gap-2.5">
                       <IconZap className="w-4 h-4 shrink-0" />
-                      <span>Cashout Shop</span>
+                      <span>{t('nav.cashoutShop')}</span>
                     </div>
                     <span className="text-[10px] font-mono text-zinc-400">T+0</span>
                   </NavLink>
@@ -425,12 +417,24 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               {isAdvertiser && (
                 <>
                   <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500 px-3 block mb-1">
-                    Advertiser Suite
+                    {t('nav.advertiserSuite')}
                   </span>
-                  <NavLink to="/advertiser" className={desktopLinkClass('emerald')}>
+                  <NavLink to="/advertiser" end className={desktopLinkClass('emerald')}>
                     <div className="flex items-center gap-2.5">
                       <IconBuilding className="w-4 h-4 shrink-0" />
-                      <span>Campaign Portal</span>
+                      <span>{t('nav.overviewAndCampaigns')}</span>
+                    </div>
+                  </NavLink>
+                  <NavLink to="/advertiser/analytics" className={desktopLinkClass('cyan')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconTarget className="w-4 h-4 shrink-0" />
+                      <span>{t('nav.audienceAndRetention')}</span>
+                    </div>
+                  </NavLink>
+                  <NavLink to="/advertiser/reports" className={desktopLinkClass('amber')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>{t('nav.sessionReports')}</span>
                     </div>
                   </NavLink>
                 </>
@@ -439,35 +443,35 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               {isAdmin && (
                 <>
                   <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500 px-3 block mb-1">
-                    Operations
+                    {t('nav.operations')}
                   </span>
                   <NavLink to="/admin" end className={desktopLinkClass('emerald')}>
                     <div className="flex items-center gap-2.5">
                       <IconShieldCheck className="w-4 h-4 shrink-0" />
-                      <span>Control Room</span>
+                      <span>{t('nav.controlRoom')}</span>
                     </div>
                   </NavLink>
                   <NavLink to="/admin/payouts" className={desktopLinkClass('amber')}>
                     <div className="flex items-center gap-2.5">
                       <IconZap className="w-4 h-4 shrink-0" />
-                      <span>Disbursement Queue</span>
+                      <span>{t('nav.disbursementQueue')}</span>
                     </div>
                   </NavLink>
                   <NavLink to="/admin/campaigns" className={desktopLinkClass('emerald')}>
                     <div className="flex items-center gap-2.5">
                       <IconPlay className="w-4 h-4 shrink-0" />
-                      <span>Campaign Moderation</span>
+                      <span>{t('nav.campaignModeration')}</span>
                     </div>
                   </NavLink>
 
                   <div className="pt-3 mt-2 border-t border-white/[0.06]">
                     <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500 px-3 block mb-1.5">
-                      Oversight
+                      {t('nav.oversight')}
                     </span>
                     <NavLink to="/advertiser" className={desktopLinkClass('purple')}>
                       <div className="flex items-center gap-2.5">
                         <IconBuilding className="w-4 h-4 shrink-0" />
-                        <span>Campaign Oversight</span>
+                        <span>{t('nav.campaignOversight')}</span>
                       </div>
                     </NavLink>
                   </div>
@@ -478,7 +482,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                 <NavLink to="/settings" className={desktopLinkClass('neutral')}>
                   <div className="flex items-center gap-2.5">
                     <IconSettings className="w-4 h-4 shrink-0" />
-                    <span>{isViewer ? 'Profile & Demographics' : 'Account Settings'}</span>
+                    <span>{isViewer ? t('nav.profileAndDemo') : t('nav.accountSettings')}</span>
                   </div>
                 </NavLink>
               </div>
@@ -491,11 +495,11 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               {isViewer && (
                 <>
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-zinc-400">Cashout Gate</span>
-                    <span className="font-semibold text-amber-300 font-mono">100 ETB</span>
+                    <span className="text-zinc-400">{t('nav.dock.cashoutGate')}</span>
+                    <span className="font-semibold text-emerald-400 font-mono">100 {t('common.etb')}</span>
                   </div>
                   <p className="text-[10px] font-mono text-zinc-500">
-                    Telebirr · CBE Birr · Airtime
+                    {t('nav.dock.railsSummary')}
                   </p>
                 </>
               )}
@@ -503,11 +507,11 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               {isAdvertiser && (
                 <>
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-zinc-400">Escrow Engine</span>
-                    <span className="font-semibold text-emerald-400 font-mono">Verified CPV</span>
+                    <span className="text-zinc-400">{t('nav.dock.escrowEngine')}</span>
+                    <span className="font-semibold text-emerald-400 font-mono">{t('nav.dock.verifiedCpv')}</span>
                   </div>
                   <p className="text-[10px] font-mono text-zinc-500">
-                    Chapa · 15s Recall Proof
+                    {t('nav.dock.chapaProof')}
                   </p>
                 </>
               )}
@@ -515,11 +519,11 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               {isAdmin && (
                 <>
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-zinc-400">Platform Ledger</span>
-                    <span className="font-semibold text-emerald-400 font-mono">Balanced</span>
+                    <span className="text-zinc-400">{t('nav.dock.platformLedger')}</span>
+                    <span className="font-semibold text-emerald-400 font-mono">{t('nav.dock.balanced')}</span>
                   </div>
                   <p className="text-[10px] font-mono text-zinc-500">
-                    Double-Entry · 100 ETB Gate
+                    {t('nav.dock.doubleEntryGate')}
                   </p>
                 </>
               )}
@@ -539,7 +543,8 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                 <button
                   type="button"
                   onClick={() => onLogout?.()}
-                  title="Sign Out"
+                  title={t('common.signOut')}
+                  aria-label={t('common.signOut')}
                   className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-white/[0.04] transition-colors shrink-0"
                 >
                   <IconLogOut className="w-4 h-4" />
@@ -570,35 +575,60 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               }
             >
               <IconTarget className="w-5 h-5" />
-              <span>Quests</span>
+              <span>{t('nav.questsMobile')}</span>
             </NavLink>
 
             <NavLink
               to="/wallet"
               className={({ isActive }) =>
                 `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
-                  isActive ? 'text-amber-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                  isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
             >
               <IconZap className="w-5 h-5" />
-              <span>Cashout</span>
+              <span>{t('nav.cashoutMobile')}</span>
             </NavLink>
           </>
         )}
 
         {isAdvertiser && (
-          <NavLink
-            to="/advertiser"
-            className={({ isActive }) =>
-              `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
-                isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
-              }`
-            }
-          >
-            <IconBuilding className="w-5 h-5" />
-            <span>Campaigns</span>
-          </NavLink>
+          <>
+            <NavLink
+              to="/advertiser"
+              end
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                  isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                }`
+              }
+            >
+              <IconBuilding className="w-5 h-5" />
+              <span>{t('nav.campaignsMobile')}</span>
+            </NavLink>
+            <NavLink
+              to="/advertiser/analytics"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                  isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                }`
+              }
+            >
+              <IconTarget className="w-5 h-5" />
+              <span>{t('nav.analyticsMobile')}</span>
+            </NavLink>
+            <NavLink
+              to="/advertiser/reports"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                  isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                }`
+              }
+            >
+              <IconShieldCheck className="w-5 h-5" />
+              <span>{t('nav.reportsMobile')}</span>
+            </NavLink>
+          </>
         )}
 
         {isAdmin && (
@@ -613,31 +643,31 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               }
             >
               <IconShieldCheck className="w-5 h-5" />
-              <span>Control</span>
+              <span>{t('nav.controlMobile')}</span>
             </NavLink>
 
             <NavLink
               to="/admin/payouts"
               className={({ isActive }) =>
                 `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
-                  isActive ? 'text-amber-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                  isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
             >
               <IconZap className="w-5 h-5" />
-              <span>Payouts</span>
+              <span>{t('nav.payoutsMobile')}</span>
             </NavLink>
 
             <NavLink
               to="/advertiser"
               className={({ isActive }) =>
                 `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
-                  isActive ? 'text-purple-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+                  isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
             >
               <IconBuilding className="w-5 h-5" />
-              <span>Ads</span>
+              <span>{t('nav.adsMobile')}</span>
             </NavLink>
           </>
         )}
@@ -651,7 +681,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
           }
         >
           <IconSettings className="w-5 h-5" />
-          <span>{isViewer ? 'Profile' : 'Settings'}</span>
+          <span>{isViewer ? t('nav.profileMobile') : t('nav.settingsMobile')}</span>
         </NavLink>
       </nav>
     </div>

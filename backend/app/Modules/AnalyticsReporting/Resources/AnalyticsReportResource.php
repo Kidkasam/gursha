@@ -27,6 +27,10 @@ class AnalyticsReportResource extends JsonResource
                 'sentiment' => $this->resource['sentiment'] ?? [],
                 'demographics' => $this->resource['demographics'] ?? [],
                 'time_series' => $this->resource['time_series'] ?? [],
+                'outcomes' => $this->resource['outcomes'] ?? [],
+                'watch_retention' => $this->resource['watch_retention'] ?? [],
+                'financial_summary' => $this->resource['financial_summary'] ?? [],
+                'recent_sessions' => $this->resource['recent_sessions'] ?? [],
             ];
         }
 

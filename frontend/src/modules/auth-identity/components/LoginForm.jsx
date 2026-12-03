@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { Button, TextInput, TurnstileWidget, IconEye, IconEyeOff, IconUser } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
+import { useTranslation } from '@/shared/i18n';
 
 export default function LoginForm({ onSuccess, onSwitchToRegister }) {
   const { login, loading } = useAuth();
   const { showToast } = useToast();
+  const { t } = useTranslation();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
@@ -26,15 +28,15 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
     setGeneralError('');
 
     if (!phone.trim()) {
-      setFieldErrors({ phone: 'Phone number is required' });
+      setFieldErrors({ phone: t('auth.phoneRequiredErr') });
       return;
     }
     if (!password) {
-      setFieldErrors({ password: 'Password is required' });
+      setFieldErrors({ password: t('auth.passwordRequiredErr') });
       return;
     }
     if (!turnstileToken && !import.meta.env.DEV) {
-      setFieldErrors({ turnstile: 'Please complete the security verification.' });
+      setFieldErrors({ turnstile: t('auth.turnstileErr') });
       return;
     }
 
@@ -46,7 +48,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
     try {
       const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
       await login({ phone: cleanPhone, password, turnstile_token: effectiveTurnstile }, onSuccess);
-      showToast('Signed in successfully!', 'success');
+      showToast(t('auth.signedInToast'), 'success');
     } catch (err) {
       if (err.response?.data?.errors) {
         const backendErrs = {};
@@ -54,9 +56,9 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
           backendErrs[k] = Array.isArray(v) ? v[0] : v;
         }
         setFieldErrors(backendErrs);
-        showToast('Login failed. Please check the entered phone or password.', 'error');
+        showToast(t('auth.loginFailedToast'), 'error');
       } else {
-        const msg = err.response?.data?.message || 'Invalid credentials or connection error.';
+        const msg = err.response?.data?.message || t('auth.invalidCredsErr');
         setGeneralError(msg);
         showToast(msg, 'error');
       }
@@ -70,9 +72,9 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
         <div className="flex items-center justify-between mb-2">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
             <IconUser className="w-3.5 h-3.5 text-slate-400" />
-            Quick Demo Accounts
+            {t('auth.quickDemoTitle')}
           </span>
-          <span className="text-[10px] text-slate-500">1-click fill</span>
+          <span className="text-[10px] text-slate-500">{t('auth.oneClickFill')}</span>
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           <button
@@ -80,21 +82,21 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
             onClick={() => handleQuickFill('0911223344', 'password123')}
             className="px-2 py-1.5 text-xs font-medium rounded-lg bg-slate-900 border border-slate-800 hover:border-emerald-500 hover:text-emerald-400 text-slate-300 transition text-center"
           >
-            Viewer
+            {t('auth.demoViewer')}
           </button>
           <button
             type="button"
             onClick={() => handleQuickFill('0922334455', 'password123')}
             className="px-2 py-1.5 text-xs font-medium rounded-lg bg-slate-900 border border-slate-800 hover:border-emerald-500 hover:text-emerald-400 text-slate-300 transition text-center"
           >
-            Advertiser
+            {t('auth.demoAdvertiser')}
           </button>
           <button
             type="button"
             onClick={() => handleQuickFill('0933445566', 'password123')}
             className="px-2 py-1.5 text-xs font-medium rounded-lg bg-slate-900 border border-slate-800 hover:border-emerald-500 hover:text-emerald-400 text-slate-300 transition text-center"
           >
-            Admin
+            {t('auth.demoAdmin')}
           </button>
         </div>
       </div>
@@ -108,7 +110,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
       {/* Phone Number */}
       <div>
         <label className="text-xs font-semibold text-slate-300 block mb-1 uppercase tracking-wider">
-          Registered Phone Number
+          {t('auth.registeredPhone')}
         </label>
         <div className="relative">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-800 font-mono">
@@ -134,7 +136,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
       <div className="relative">
         <TextInput
           type={showPassword ? 'text' : 'password'}
-          label="Password"
+          label={t('auth.password')}
           placeholder="••••••••"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -145,7 +147,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
           type="button"
           onClick={() => setShowPassword(!showPassword)}
           className="absolute right-3 top-8 p-1 text-slate-500 hover:text-slate-300 rounded-md transition"
-          aria-label={showPassword ? 'Hide password' : 'Show password'}
+          aria-label={showPassword ? t('auth.hidePasswordAria') : t('auth.showPasswordAria')}
         >
           {showPassword ? (
             <IconEyeOff className="w-4 h-4 text-slate-400" />
@@ -182,19 +184,19 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
           loading={loading}
           className="w-full py-3 text-sm font-bold shadow-lg shadow-emerald-600/20"
         >
-          {loading ? 'Signing In...' : 'Sign In to Gursha'}
+          {loading ? t('auth.signingIn') : t('auth.signInGurshaBtn')}
         </Button>
       </div>
 
       {onSwitchToRegister && (
         <div className="pt-2 border-t border-slate-800 text-center text-xs text-slate-400">
-          Don't have an account yet?{' '}
+          {t('auth.dontHaveAccount')}{' '}
           <button
             type="button"
             onClick={onSwitchToRegister}
             className="text-emerald-400 font-bold hover:underline ml-1"
           >
-            Create an Account
+            {t('auth.createAnAccount')}
           </button>
         </div>
       )}

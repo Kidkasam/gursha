@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import GurshaLogo from './GurshaLogo';
+import { useTranslation } from '@/shared/i18n/LanguageContext';
 import { IconCheck, IconClock, IconShieldCheck, IconTarget, IconEmvChip } from './icons';
 
 /**
@@ -20,7 +21,7 @@ function BrandLogoMedallion({
     <div
       className={`${sizeClass} rounded-xl ${bgClass} ${paddingClass} flex items-center justify-center shadow-md shrink-0 overflow-hidden`}
     >
-      <img src={src} alt={alt} className={imgClass} />
+      <img src={src} alt={alt} loading="lazy" decoding="async" className={imgClass} />
     </div>
   );
 }
@@ -212,79 +213,71 @@ export const ETHIOPIAN_RAILS = [
 ];
 
 /**
- * Step 01 Story Visual: Tilted cluster of authentic Ethiopian Brand Ad Quests with official logos.
+ * Step 01 Story Visual: Standard aligned 2x2 grid of Ethiopian Brand Ad Quests.
  */
 export function QuestBrandDeck() {
+  const { t, lang } = useTranslation();
+  const unit = t('common.etb');
+
   const quests = [
     {
       brand: 'Ethio Telecom',
-      tag: '5G Ultra',
-      reward: '+2.50 ETB',
+      tag: lang === 'am' ? '5G አገልግሎት' : '5G Ultra',
+      reward: `+2.50 ${unit}`,
       logo: '/images/brands/ethio-telecom.png',
-      gradient: 'from-[#005A9C] via-[#0066B3] to-[#083B66]',
-      accent: 'text-[#8CC63F]',
-      ring: 'border-[#8CC63F]/35',
-      rotate: '-rotate-6 translate-y-2',
+      progress: 'w-4/5',
     },
     {
       brand: 'Ethiopian Airlines',
-      tag: 'Africa Connect',
-      reward: '+10.00 ETB',
+      tag: lang === 'am' ? 'አፍሪካ ኮኔክት' : 'Africa Connect',
+      reward: `+10.00 ${unit}`,
       logo: '/images/brands/ethiopian-airlines.png',
-      gradient: 'from-[#065F46] via-[#047857] to-[#022C22]',
-      accent: 'text-[#FCDC04]',
-      ring: 'border-[#FCDC04]/40',
-      rotate: '-rotate-1 -translate-y-1 z-10',
+      progress: 'w-11/12',
     },
     {
       brand: 'Tomoca Coffee',
-      tag: 'Roast Story',
-      reward: '+3.00 ETB',
+      tag: lang === 'am' ? 'የቡና ታሪክ' : 'Roast Story',
+      reward: `+3.00 ${unit}`,
       logo: '/images/brands/tomoca.png',
-      gradient: 'from-[#451A03] via-[#78350F] to-[#270E02]',
-      accent: 'text-amber-300',
-      ring: 'border-amber-400/35',
-      rotate: 'rotate-6 translate-y-3',
+      progress: 'w-2/3',
     },
     {
       brand: 'RIDE Addis',
-      tag: 'Transport Promo',
-      reward: '+5.00 ETB',
+      tag: lang === 'am' ? 'የትራንስፖርት ማስታወቂያ' : 'Transport Promo',
+      reward: `+5.00 ${unit}`,
       logo: '/images/brands/ride.png',
-      gradient: 'from-[#713F12] via-[#854D0E] to-[#422006]',
-      accent: 'text-[#FDE047]',
-      ring: 'border-yellow-300/35',
-      rotate: 'rotate-2 translate-y-4',
+      progress: 'w-3/4',
     },
   ];
 
   return (
-    <div className="relative py-6 px-2 flex items-center justify-center">
-      <div className="grid grid-cols-2 gap-3.5 max-w-sm w-full">
+    <div className="py-2 flex items-center justify-center">
+      <div className="grid grid-cols-2 gap-3 max-w-md w-full">
         {quests.map((q, idx) => (
           <motion.div
             key={q.brand}
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 12 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.4, delay: idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
-            whileHover={{ y: -6, scale: 1.03, rotate: 0 }}
-            className={`group rounded-2xl bg-gradient-to-br ${q.gradient} border ${q.ring} p-4 shadow-2xl ${q.rotate}`}
+            transition={{ duration: 0.32, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
+            className="group rounded-xl bg-[#111113] border border-white/[0.08] hover:border-emerald-500/40 p-4 shadow-xl transition-colors"
           >
             <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="h-8 w-14 rounded-lg bg-white px-1.5 py-1 flex items-center justify-center shadow-sm shrink-0">
-                <img src={q.logo} alt={q.brand} className="w-full h-full object-contain" />
+              <div className="h-8 w-12 rounded-lg bg-white px-1.5 py-1 flex items-center justify-center shadow-sm shrink-0">
+                <img src={q.logo} alt={q.brand} loading="lazy" decoding="async" className="w-full h-full object-contain" />
               </div>
-              <span className={`whitespace-nowrap shrink-0 font-mono text-xs font-black ${q.accent}`}>
+              <span className="whitespace-nowrap shrink-0 font-mono text-xs font-bold text-emerald-400 tabular-nums">
                 {q.reward}
               </span>
             </div>
-            <span className="whitespace-nowrap inline-block text-[9px] font-bold uppercase tracking-wider text-white/75">
+            <span className="whitespace-nowrap inline-block text-[10px] font-mono uppercase tracking-wider text-zinc-400">
               {q.tag}
             </span>
-            <p className="text-sm font-black text-white leading-snug">{q.brand}</p>
-            <div className="mt-2.5 h-1 w-full rounded-full bg-white/15 overflow-hidden">
-              <div className="h-full w-2/3 rounded-full bg-white/80 group-hover:w-full transition-all duration-500" />
+            <p className="text-sm font-bold text-white leading-snug mt-0.5 truncate">{q.brand}</p>
+            <div className="mt-3 h-1 w-full rounded-full bg-white/[0.08] overflow-hidden">
+              <div
+                className={`h-full ${q.progress} rounded-full bg-emerald-500 group-hover:w-full transition-all duration-300`}
+              />
             </div>
           </motion.div>
         ))}
@@ -294,175 +287,138 @@ export function QuestBrandDeck() {
 }
 
 /**
- * Step 02 Story Visual: Orbital Proof-of-Attention verification diagram with Framer Motion orbit.
+ * Step 02 Story Visual: Standard structured Proof-of-Attention verification grid card.
  */
 export function AttentionOrbitDiagram() {
-  const nodes = [
+  const { lang } = useTranslation();
+
+  const checks = [
     {
-      label: 'Addis · City Match',
+      label: lang === 'am' ? 'አዲስ አበባ · ከተማ' : 'Addis · City Match',
+      detail: lang === 'am' ? 'ጂኦ-ተረጋግጧል' : 'Geo Matched',
       Icon: IconTarget,
-      pos: 'top-2 left-1/2 -translate-x-1/2',
-      delay: 0,
     },
     {
-      label: '15s Recall Quiz',
+      label: lang === 'am' ? '15 ሰከንድ ጥያቄ' : '15s Recall Quiz',
+      detail: lang === 'am' ? 'ሰዓት-ቆጣሪ ንቁ' : 'Timed Check',
       Icon: IconClock,
-      pos: 'right-1 sm:right-3 top-1/2 -translate-y-1/2',
-      delay: 0.6,
     },
     {
-      label: 'Tab Focus Lock',
+      label: lang === 'am' ? 'የትኩረት መቆለፊያ' : 'Tab Focus Lock',
+      detail: lang === 'am' ? 'ፀረ-ማሳለፍ' : 'Anti-Scrub',
       Icon: IconShieldCheck,
-      pos: 'bottom-2 left-1/2 -translate-x-1/2',
-      delay: 1.2,
     },
     {
-      label: 'Human Verified',
+      label: lang === 'am' ? 'እውነተኛ ተመልካች' : 'Human Verified',
+      detail: lang === 'am' ? 'ሲቢል መከላከያ' : 'Device Guard',
       Icon: IconCheck,
-      pos: 'left-1 sm:left-3 top-1/2 -translate-y-1/2',
-      delay: 1.8,
     },
   ];
 
   return (
-    <div className="relative h-72 sm:h-80 w-full max-w-md mx-auto flex items-center justify-center select-none">
-      {/* Framer Motion rotating outer dashed orbit ring */}
-      <motion.div
-        aria-hidden="true"
-        animate={{ rotate: 360 }}
-        transition={{ repeat: Infinity, duration: 32, ease: 'linear' }}
-        className="w-56 h-56 sm:w-64 sm:h-64 rounded-full border border-dashed border-emerald-500/35"
-      />
-      {/* Static inner ambient halo ring */}
-      <div
-        aria-hidden="true"
-        className="absolute w-36 h-36 sm:w-44 sm:h-44 rounded-full border border-white/[0.08] bg-emerald-500/[0.03]"
-      />
-
-      {/* Central Authentic Gursha Crest */}
-      <motion.div
-        animate={{ y: [0, -5, 0] }}
-        transition={{ repeat: Infinity, duration: 5, ease: 'easeInOut' }}
-        className="absolute z-10 w-20 h-20 rounded-3xl bg-[#0b1019] border border-white/[0.14] shadow-[0_0_40px_rgba(16,185,129,0.2)] flex flex-col items-center justify-center gap-0.5"
-      >
-        <GurshaLogo size="md" showWordmark={false} />
-        <span className="text-[8px] font-mono uppercase tracking-[0.2em] text-slate-400">
-          Verified
-        </span>
-      </motion.div>
-
-      {/* 4 Upright Floating Verification Nodes */}
-      {nodes.map(({ label, Icon, pos, delay }) => (
-        <div key={label} className={`absolute ${pos} z-20`}>
-          <motion.div
-            animate={{ y: [0, -4, 0] }}
-            transition={{ repeat: Infinity, duration: 4, delay, ease: 'easeInOut' }}
-            whileHover={{ scale: 1.06, borderColor: 'rgba(16, 185, 129, 0.45)' }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0e121b] border border-white/[0.11] shadow-xl text-[11px] font-bold text-slate-200 whitespace-nowrap"
-          >
-            <Icon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>{label}</span>
-          </motion.div>
+    <div className="w-full max-w-md mx-auto rounded-xl bg-[#111113] border border-white/[0.08] p-5 shadow-xl space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-white/[0.1] flex items-center justify-center shrink-0">
+            <GurshaLogo size="sm" showWordmark={false} />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-white leading-tight">
+              {lang === 'am' ? 'የትኩረት ማረጋገጫ ስርዓት' : 'Attention Integrity Engine'}
+            </p>
+            <p className="text-[10px] font-mono text-zinc-400">
+              {lang === 'am' ? 'ትኩረት + ማረጋገጫ + ጥያቄ' : 'Focus + Visibility + Recall'}
+            </p>
+          </div>
         </div>
-      ))}
+        <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-emerald-400">
+          <span className="w-1.5 h-1.5 rotate-45 bg-emerald-400" />
+          {lang === 'am' ? 'ንቁ' : 'Verified'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {checks.map(({ label, detail, Icon }) => (
+          <div
+            key={label}
+            className="flex items-center gap-2.5 p-3 rounded-lg bg-[#09090b] border border-white/[0.07]"
+          >
+            <div className="w-7 h-7 rounded-md bg-[#111113] border border-white/[0.08] flex items-center justify-center text-emerald-400 shrink-0">
+              <Icon className="w-3.5 h-3.5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white truncate">{label}</p>
+              <p className="text-[10px] font-mono text-zinc-400 truncate">{detail}</p>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 /**
- * Step 03 Story Visual: Spring-animated fanned stack of Telebirr, CBE Birr, and Ethio Telecom cards.
+ * Step 03 Story Visual: Standard aligned settlement rails list (Telebirr, CBE Birr, Ethio Telecom).
  */
 export function EthiopianPayoutFan() {
-  const [hovered, setHovered] = useState(false);
+  const { t, lang } = useTranslation();
+  const unit = t('common.etb');
+
+  const rails = [
+    {
+      name: lang === 'am' ? 'ቴሌብር (Telebirr)' : 'Telebirr',
+      subtitle: lang === 'am' ? 'ፈጣን የሞባይል ዋሌት' : 'Instant Mobile Wallet',
+      mask: '•••• 09XX',
+      speed: lang === 'am' ? '< 60 ሰከንድ · 0% ክፍያ' : `< 60s · Instant ${unit}`,
+      logo: '/images/brands/telebirr.svg',
+      badgeTone: 'text-emerald-400',
+    },
+    {
+      name: lang === 'am' ? 'ሲቢኢ ብር (CBE Birr)' : 'CBE Birr',
+      subtitle: lang === 'am' ? 'ቀጥታ የንግድ ባንክ ሂሳብ' : 'Commercial Bank Deposit',
+      mask: '•••• 1000',
+      speed: lang === 'am' ? 'ቀጥተኛ · 0% ክፍያ' : 'Direct · T+0 Rail',
+      logo: '/images/brands/cbe-birr.svg',
+      badgeTone: 'text-zinc-200',
+    },
+    {
+      name: lang === 'am' ? 'ኢትዮ ቴሌኮም አየር ሰዓት' : 'Ethio Airtime',
+      subtitle: lang === 'am' ? 'ቀጥታ የስልክ መሙያ' : 'Direct Balance Top-Up',
+      mask: '•••• +251',
+      speed: lang === 'am' ? '0% የአገልግሎት ክፍያ' : '0% Fee · Instant',
+      logo: '/images/brands/ethio-telecom.png',
+      badgeTone: 'text-emerald-400',
+    },
+  ];
 
   return (
-    <div
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      className="relative h-64 sm:h-72 w-full max-w-md mx-auto flex items-center justify-center select-none"
-    >
-      {/* Back Card: Ethio Telecom */}
-      <motion.div
-        animate={{
-          rotate: hovered ? -18 : -11,
-          x: hovered ? -88 : -60,
-          y: hovered ? 6 : 8,
-        }}
-        transition={{ type: 'spring', stiffness: 260, damping: 22 }}
-        className="absolute w-44 sm:w-48 h-28 sm:h-32 rounded-2xl bg-gradient-to-br from-[#14532D] to-[#16A34A] border border-[#8CC63F]/45 p-3.5 shadow-2xl flex flex-col justify-between"
-      >
-        <div className="flex items-center justify-between">
-          <div className="h-7 w-14 rounded-lg bg-white px-1.5 py-0.5 flex items-center justify-center">
-            <img
-              src="/images/brands/ethio-telecom.png"
-              alt="Ethio Telecom"
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <IconEmvChip className="w-6 h-4 text-emerald-200/80" />
-        </div>
-        <p className="font-mono text-xs font-bold text-white/90">•••• +251</p>
-      </motion.div>
-
-      {/* Middle Card: CBE Birr */}
-      <motion.div
-        animate={{
-          rotate: hovered ? 18 : 11,
-          x: hovered ? 88 : 60,
-          y: hovered ? 6 : 8,
-        }}
-        transition={{ type: 'spring', stiffness: 260, damping: 22 }}
-        className="absolute w-44 sm:w-48 h-28 sm:h-32 rounded-2xl bg-gradient-to-br from-[#4A1259] to-[#6D1B7B] border border-[#D4AF37]/50 p-3.5 shadow-2xl flex flex-col justify-between"
-      >
-        <div className="flex items-center justify-between">
-          <div className="h-7 w-11 rounded-lg bg-white p-1 flex items-center justify-center">
-            <img
-              src="/images/brands/cbe-birr.svg"
-              alt="CBE Birr"
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <IconEmvChip className="w-6 h-4 text-[#D4AF37]" />
-        </div>
-        <p className="font-mono text-xs font-bold text-white/95">•••• 1000</p>
-      </motion.div>
-
-      {/* Front Hero Card: Telebirr */}
-      <motion.div
-        animate={{
-          y: hovered ? -10 : 0,
-          scale: hovered ? 1.03 : 1,
-        }}
-        transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-        className="relative z-10 w-52 sm:w-56 h-34 sm:h-36 rounded-2xl bg-gradient-to-br from-[#004C82] via-[#0066B3] to-[#0072BC] border border-[#8CC63F]/60 p-4 shadow-[0_20px_50px_rgba(0,0,0,0.6)] flex flex-col justify-between"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm">
-              <img
-                src="/images/brands/telebirr.svg"
-                alt="Telebirr"
-                className="w-full h-full object-contain"
-              />
+    <div className="w-full max-w-md mx-auto space-y-2.5">
+      {rails.map((rail) => (
+        <div
+          key={rail.name}
+          className="rounded-xl bg-[#111113] border border-white/[0.08] hover:border-white/[0.16] px-4 py-3.5 shadow-lg transition-colors flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-white p-1.5 flex items-center justify-center shrink-0">
+              <img src={rail.logo} alt={rail.name} loading="lazy" decoding="async" className="w-full h-full object-contain" />
             </div>
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#B8EA6C] block">
-                ቴሌብር Wallet
-              </span>
-              <span className="font-display text-sm font-bold text-white leading-tight block">
-                Telebirr
-              </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="text-xs sm:text-sm font-bold text-white truncate">{rail.name}</p>
+                <IconEmvChip className="w-4 h-3 text-zinc-500 shrink-0" />
+              </div>
+              <p className="text-[11px] text-zinc-400 truncate">{rail.subtitle}</p>
             </div>
           </div>
-          <IconEmvChip className="w-7 h-5 text-[#B8EA6C] shrink-0" />
+
+          <div className="text-right shrink-0">
+            <span className={`font-mono text-[11px] font-bold block ${rail.badgeTone}`}>
+              {rail.speed}
+            </span>
+            <span className="font-mono text-[10px] text-zinc-500 block mt-0.5">{rail.mask}</span>
+          </div>
         </div>
-        <div className="flex items-end justify-between">
-          <span className="font-mono text-[11px] text-white/80">•••• 09XX</span>
-          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#B8EA6C]">
-            Instant ETB
-          </span>
-        </div>
-      </motion.div>
+      ))}
     </div>
   );
 }

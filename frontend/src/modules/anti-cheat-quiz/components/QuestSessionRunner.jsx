@@ -5,7 +5,9 @@ import RewardCelebration from './RewardCelebration';
 import MarketSurveyStep from './MarketSurveyStep';
 import { submitSurveyApi } from '../api/verificationApi';
 import { useVerificationSession, clearCachedSession } from '../hooks/useVerificationSession';
+import { PhoneVerificationPanel, useAuth } from '@/modules/auth-identity';
 import { useToast } from '@/shared/hooks';
+import { useTranslation } from '@/shared/i18n';
 import { Button, Spinner, IconCheck, IconShieldCheck } from '@/shared/ui';
 import { formatETB } from '@/shared/utils';
 
@@ -23,12 +25,15 @@ export default function QuestSessionRunner({
   showBackHeader = true,
 }) {
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const { t, lang } = useTranslation();
 
   const {
     session,
     loading,
     verifying,
     error,
+    errorStatus,
     verified,
     rewardData,
     startSession,
@@ -67,35 +72,51 @@ export default function QuestSessionRunner({
 
         setIsQuizActive(false);
         onRewardClaimed?.();
-        showToast('Attention check passed! Reward unlocked.', 'success');
+        showToast(
+          lang === 'am' ? 'የትኩረት ማረጋገጫ አልፏል! ሽልማትዎ ተከፍቷል።' : 'Attention check passed! Reward unlocked.',
+          'success'
+        );
       } catch (err) {
         setIsQuizActive(false);
         setVerificationFailed(true);
-        const msg = err?.response?.data?.message || 'Verification failed. Attention check not passed.';
+        const msg =
+          err?.response?.data?.message ||
+          (lang === 'am' ? 'ማረጋገጫው አልተሳካም።' : 'Verification failed. Attention check not passed.');
         setFailReason(msg);
         showToast(msg, 'error');
       }
     },
-    [session, completeSession, showToast, onRewardClaimed]
+    [session, completeSession, showToast, onRewardClaimed, lang]
   );
 
   const handleVideoCompleted = useCallback(() => {
     if (session?.question) {
       setIsQuizActive(true);
-      showToast('Stream finished! Complete the 15s recall check to claim ETB.', 'info');
+      showToast(
+        lang === 'am'
+          ? 'ቪዲዮው አልቋል! ብርዎን ለመቀበል የ15 ሰከንድ ጥያቄውን ይመልሱ።'
+          : 'Stream finished! Complete the 15s recall check to claim ETB.',
+        'info'
+      );
     } else {
-      showToast('Attention verified! Claiming reward...', 'success');
+      showToast(
+        lang === 'am' ? 'ትኩረት ተረጋግጧል! ሽልማት በመውሰድ ላይ...' : 'Attention verified! Claiming reward...',
+        'success'
+      );
       handleQuizSubmit('Yes, I watched it attentively');
     }
-  }, [session, handleQuizSubmit, showToast]);
+  }, [session, handleQuizSubmit, showToast, lang]);
 
   const handleQuizExpired = useCallback(() => {
     clearCachedSession(campaignId);
     setIsQuizActive(false);
     setVerificationFailed(true);
-    setFailReason('Time expired! Attention verification requires answering within 15 seconds.');
-    showToast('Time expired! Attention check failed.', 'error');
-  }, [campaignId, showToast]);
+    setFailReason(t('quest.timeExpiredAlert'));
+    showToast(
+      lang === 'am' ? 'ጊዜው አልቋል! የትኩረት ማረጋገጫ አልተሳካም።' : 'Time expired! Attention check failed.',
+      'error'
+    );
+  }, [campaignId, showToast, t, lang]);
 
   const handleTelemetryUpdate = useCallback(
     (telemetryData) => {
@@ -126,7 +147,10 @@ export default function QuestSessionRunner({
           `How likely are you to recommend ${session?.campaign_title || 'this brand'}?`,
         selected_answer: selectedAnswer,
       });
-      showToast('Thank you for your feedback! Reward unlocked.', 'success');
+      showToast(
+        lang === 'am' ? 'ለአስተያየትዎ እናመሰግናለን! ሽልማትዎ ተከፍቷል።' : 'Thank you for your feedback! Reward unlocked.',
+        'success'
+      );
       setSurveyCompleted(true);
     } catch (err) {
       console.warn('Survey submission warning:', err);
@@ -142,13 +166,16 @@ export default function QuestSessionRunner({
 
   // Current step index (1 = Watch, 2 = Quiz, 3 = Claim/Done)
   const currentStep = verified ? 3 : isQuizActive ? 2 : 1;
-  const displayTitle = session?.campaign_title || campaignPreview?.title || 'Attention Verification Quest';
+  const displayTitle =
+    session?.campaign_title ||
+    campaignPreview?.title ||
+    (lang === 'am' ? 'የትኩረት ማረጋገጫ ተልዕኮ' : 'Attention Verification Quest');
   const displayReward = session?.reward_per_view ?? campaignPreview?.reward_per_view ?? 2.5;
 
   const steps = [
-    { id: 1, label: 'Watch Stream' },
-    { id: 2, label: '15s Recall Quiz' },
-    { id: 3, label: 'Claim ETB' },
+    { id: 1, label: t('quest.stepWatch') },
+    { id: 2, label: t('quest.stepQuiz') },
+    { id: 3, label: t('quest.stepClaim') },
   ];
 
   // Loading state with transitions.dev 15-shimmer-text
@@ -158,44 +185,74 @@ export default function QuestSessionRunner({
         <Spinner size="lg" />
         <div className="space-y-1">
           <h3 className="text-sm font-black text-white tracking-tight">
-            <span className="t-shimmer" data-text="Initiating Quest Session...">
-              Initiating Quest Session...
+            <span className="t-shimmer" data-text={t('quest.initiating')}>
+              {t('quest.initiating')}
             </span>
           </h3>
           <p className="text-xs text-slate-400">
-            Securing escrow verification token for <strong className="text-emerald-400">{displayTitle}</strong>
+            {t('quest.securingEscrow')} <strong className="text-emerald-400">{displayTitle}</strong>
           </p>
         </div>
       </div>
     );
   }
 
-  // Error on start
+  // Error on start (including 403 unverified phone recovery)
   if (error && !session) {
+    const isPhoneBlocked =
+      errorStatus === 403 && String(error).toLowerCase().includes('verify your phone');
+
+    if (isPhoneBlocked) {
+      return (
+        <div className="max-w-lg mx-auto space-y-4 animate-fade-in">
+          <PhoneVerificationPanel
+            phone={user?.phone}
+            title={t('quest.phoneRequiredTitle')}
+            description={t('quest.phoneRequiredDesc')}
+            onVerified={() => {
+              if (campaignId) {
+                startSession(Number(campaignId), { force: true }).catch(() => {});
+              }
+            }}
+          />
+          <div className="text-center">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onContinue}
+              className="bg-[#111113] border-white/[0.08] text-zinc-300 hover:text-white rounded-lg"
+            >
+              {t('quest.backToFeed')}
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
     return (
-      <div className="max-w-md mx-auto p-7 bg-[#0e121b] border border-white/[0.08] rounded-3xl text-center space-y-4 shadow-2xl animate-fade-in">
-        <div className="w-12 h-12 rounded-2xl bg-red-500/15 text-red-400 flex items-center justify-center text-lg font-bold mx-auto border border-red-500/30">
+      <div className="max-w-md mx-auto p-7 bg-[#111113] border border-white/[0.08] rounded-xl text-center space-y-4 shadow-2xl animate-fade-in">
+        <div className="w-11 h-11 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center text-base font-bold mx-auto border border-rose-500/30">
           ✕
         </div>
         <div>
-          <h3 className="text-base font-black text-white">Unable to Start Quest</h3>
-          <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">{error}</p>
+          <h3 className="font-display text-base font-bold text-white">{t('quest.unableToStart')}</h3>
+          <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">{error}</p>
         </div>
         <div className="flex gap-2.5 justify-center pt-1">
           <Button
             variant="secondary"
             size="sm"
             onClick={onContinue}
-            className="bg-white/[0.05] border-white/[0.08] text-slate-200 hover:bg-white/[0.1]"
+            className="bg-[#09090b] border-white/[0.08] text-zinc-200 hover:bg-white/[0.06] rounded-lg"
           >
-            Back to Offers
+            {t('quest.backToOffers')}
           </Button>
           <Button
             size="sm"
             onClick={handleRetry}
-            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black"
+            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg"
           >
-            Try Again
+            {t('quest.tryAgain')}
           </Button>
         </div>
       </div>
@@ -216,7 +273,7 @@ export default function QuestSessionRunner({
               onClick={onContinue}
               className="text-xs text-slate-400 hover:text-white flex items-center gap-1 mb-1 transition font-medium"
             >
-              &larr; Back to Quest Feed
+              {t('quest.backToFeed')}
             </button>
             <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">
               {displayTitle}
@@ -225,7 +282,7 @@ export default function QuestSessionRunner({
 
           <div className="text-right">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              Quest Reward
+              {t('feed.questReward')}
             </span>
             <span className="text-base sm:text-lg font-black text-amber-300 font-mono">
               +{formatETB(displayReward)}
@@ -235,7 +292,7 @@ export default function QuestSessionRunner({
       )}
 
       {/* Layer3 3-Step Linear Quest Progress Rail */}
-      <div className="p-3 sm:p-3.5 rounded-2xl bg-[#0e121b] border border-white/[0.07]">
+      <div className="p-3 sm:p-3.5 rounded-xl bg-[#111113] border border-white/[0.08]">
         <div className="grid grid-cols-3 gap-2">
           {steps.map((step) => {
             const isCompleted = currentStep > step.id || (step.id === 3 && shouldShowCelebration);
@@ -280,12 +337,13 @@ export default function QuestSessionRunner({
             onTelemetryUpdate={handleTelemetryUpdate}
           />
 
-          <div className="p-4 bg-[#0e121b] rounded-2xl border border-white/[0.07] flex items-start gap-3 text-xs text-slate-300">
-            <div className="w-7 h-7 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
+          <div className="p-4 bg-[#111113] rounded-xl border border-white/[0.08] flex items-start gap-3 text-xs text-zinc-300">
+            <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
               <IconShieldCheck className="w-4 h-4" />
             </div>
             <div className="leading-relaxed">
-              <strong className="text-white">Proof-of-Attention Rules:</strong> Keep this tab focused and do not fast-forward. When the timer finishes, answer the 15-second recall check to unlock{' '}
+              <strong className="text-white">{t('quest.antiScrubRulesTitle')}</strong>{' '}
+              {t('quest.antiScrubRulesBody')}{' '}
               <strong className="text-amber-300 font-mono">+{formatETB(displayReward)}</strong>.
             </div>
           </div>
@@ -294,7 +352,7 @@ export default function QuestSessionRunner({
 
       {/* State 2: Inline 15-Second Recall Quiz (Zero Modal Nesting) */}
       {isQuizActive && !verified && !verificationFailed && (
-        <div className="p-5 sm:p-6 bg-[#0e121b] border border-emerald-500/30 rounded-3xl shadow-2xl animate-scale-in">
+        <div className="p-5 sm:p-6 bg-[#111113] border border-emerald-500/30 rounded-xl shadow-2xl animate-scale-in">
           <AttentionQuizCard
             isActive={isQuizActive}
             question={session?.question}
@@ -307,14 +365,14 @@ export default function QuestSessionRunner({
 
       {/* Error State: Verification Failed */}
       {verificationFailed && (
-        <div className="max-w-md mx-auto p-8 bg-[#0e121b] border border-red-500/30 rounded-3xl text-center space-y-4 shadow-2xl animate-fade-in">
-          <div className="w-12 h-12 rounded-2xl bg-red-500/15 text-red-400 flex items-center justify-center text-xl font-bold mx-auto border border-red-500/30">
+        <div className="max-w-md mx-auto p-8 bg-[#111113] border border-rose-500/30 rounded-xl text-center space-y-4 shadow-2xl animate-fade-in">
+          <div className="w-11 h-11 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center text-lg font-bold mx-auto border border-rose-500/30">
             ✕
           </div>
           <div>
-            <h3 className="text-base font-black text-white">Verification Unsuccessful</h3>
-            <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-              {failReason || 'The attention check failed. Advertisers require continuous viewing without scrubbing.'}
+            <h3 className="font-display text-base font-bold text-white">{t('quest.verificationFailed')}</h3>
+            <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+              {failReason}
             </p>
           </div>
           <div className="flex gap-2.5 justify-center pt-2">
@@ -322,16 +380,16 @@ export default function QuestSessionRunner({
               variant="secondary"
               size="sm"
               onClick={onContinue}
-              className="bg-white/[0.05] border-white/[0.08] text-slate-200 hover:bg-white/[0.1]"
+              className="bg-[#09090b] border-white/[0.08] text-zinc-200 hover:bg-white/[0.06] rounded-lg"
             >
-              Return to Feed
+              {t('quest.returnToFeed')}
             </Button>
             <Button
               size="sm"
               onClick={handleRetry}
-              className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black"
+              className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg"
             >
-              Watch Again & Retry
+              {t('quest.watchAgain')}
             </Button>
           </div>
         </div>

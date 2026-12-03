@@ -1,221 +1,924 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { updateDemographicsApi } from '../api/authApi';
+import PhoneVerificationPanel from '../components/PhoneVerificationPanel';
+import { fetchWalletOverviewApi } from '@/modules/ledger-wallet/api/walletApi';
+import { fetchManagedCampaignsApi } from '@/modules/campaign-media/api/campaignApi';
+import { fetchAdminOverviewApi } from '@/modules/analytics-reporting/api/analyticsApi';
 import { useToast } from '@/shared/hooks';
-import { Button, TextInput, Dropdown, IconShieldCheck } from '@/shared/ui';
+import { useTranslation } from '@/shared/i18n';
 import {
+  Button,
+  TextInput,
+  Dropdown,
+  SlidingTabs,
+  StatusPill,
+  IconUser,
+  IconShieldCheck,
+  IconSmartphone,
+  IconBuilding,
+  IconClock,
+  IconWallet,
+  IconZap,
+  IconCheck,
+  IconCopy,
+  IconSettings,
+} from '@/shared/ui';
+import {
+  formatDate,
+  formatETB,
   getHomeRouteForRole,
   getPortalLabelForRole,
   getRoleDisplayTitle,
   normalizeRole,
 } from '@/shared/utils';
 
-const ETHIOPIAN_CITIES = [
-  { label: 'Addis Ababa (አዲስ አበባ)', value: 'Addis Ababa' },
-  { label: 'Hawassa (ሐዋሳ)', value: 'Hawassa' },
-  { label: 'Adama (አዳማ)', value: 'Adama' },
-  { label: 'Dire Dawa (ድሬዳዋ)', value: 'Dire Dawa' },
-  { label: 'Bahir Dar (ባሕር ዳር)', value: 'Bahir Dar' },
-  { label: 'Mekelle (መቐለ)', value: 'Mekelle' },
-  { label: 'Gondar (ጎንደር)', value: 'Gondar' },
-  { label: 'Jimma (ጅማ)', value: 'Jimma' },
-];
-
 export default function ProfileSettingsPage() {
-  const { user, setUser } = useAuth();
+  const { user, refreshUser, setUser } = useAuth();
   const { showToast } = useToast();
+  const { t, lang, setLang } = useTranslation();
+
+  const ethiopianCities = useMemo(
+    () => [
+      { label: t('common.cities.Addis Ababa'), value: 'Addis Ababa' },
+      { label: t('common.cities.Hawassa'), value: 'Hawassa' },
+      { label: t('common.cities.Adama'), value: 'Adama' },
+      { label: t('common.cities.Dire Dawa'), value: 'Dire Dawa' },
+      { label: t('common.cities.Bahir Dar'), value: 'Bahir Dar' },
+      { label: t('common.cities.Mekelle'), value: 'Mekelle' },
+      { label: t('common.cities.Gondar'), value: 'Gondar' },
+      { label: t('common.cities.Jimma'), value: 'Jimma' },
+    ],
+    [t]
+  );
 
   const role = normalizeRole(user);
   const isViewer = role === 'viewer';
-  const roleLabel = getRoleDisplayTitle(role);
+  const isAdvertiser = role === 'advertiser';
+  const isAdmin = role === 'admin';
+  const roleLabel = t(`common.roles.${role}`, getRoleDisplayTitle(role));
   const homeRoute = getHomeRouteForRole(role);
-  const homeLabel = getPortalLabelForRole(role);
+  const homeLabel = t(`common.portals.${role}`, getPortalLabelForRole(role));
 
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'edit' | 'security'
+  const [copiedId, setCopiedId] = useState(false);
+
+  // Role-scoped live summary data
+  const [roleStatsLoading, setRoleStatsLoading] = useState(true);
+  const [walletData, setWalletData] = useState(null);
+  const [managedCampaigns, setManagedCampaigns] = useState([]);
+  const [adminOverview, setAdminOverview] = useState(null);
+
+  // Editable Profile / Demographics state
+  const [fullName, setFullName] = useState(user?.name || '');
+  const [companyName, setCompanyName] = useState(user?.company_name || '');
   const [birthDate, setBirthDate] = useState(user?.demographics?.birth_date || user?.birth_date || '');
   const [gender, setGender] = useState(user?.demographics?.gender || user?.gender || '');
   const [city, setCity] = useState(user?.demographics?.city || user?.city || 'Addis Ababa');
   const [saving, setSaving] = useState(false);
 
-  const handleSubmit = async (e) => {
+  // Sync form inputs when fresh user object arrives from /auth/me
+  useEffect(() => {
+    if (!user) return;
+    setFullName(user.name || '');
+    setCompanyName(user.company_name || '');
+    setBirthDate(user.demographics?.birth_date || user.birth_date || '');
+    setGender(user.demographics?.gender || user.gender || '');
+    setCity(user.demographics?.city || user.city || 'Addis Ababa');
+  }, [user]);
+
+  // Fetch real role-appropriate telemetry & recent activity
+  useEffect(() => {
+    let active = true;
+    setRoleStatsLoading(true);
+
+    const load = async () => {
+      try {
+        if (role === 'viewer') {
+          const res = await fetchWalletOverviewApi(1);
+          if (active) setWalletData(res);
+        } else if (role === 'advertiser') {
+          const res = await fetchManagedCampaignsApi();
+          const list = Array.isArray(res?.data) ? res.data : [];
+          if (active) setManagedCampaigns(list);
+        } else if (role === 'admin') {
+          const res = await fetchAdminOverviewApi(30);
+          if (active) setAdminOverview(res?.data || res);
+        }
+      } catch (err) {
+        console.warn('Profile stats load warning:', err);
+      } finally {
+        if (active) setRoleStatsLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      active = false;
+    };
+  }, [role]);
+
+  const userInitials = useMemo(() => {
+    const raw = user?.name || roleLabel;
+    return raw
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0].toUpperCase())
+      .join('');
+  }, [user?.name, roleLabel]);
+
+  const joinedLabel = useMemo(() => {
+    if (!user?.created_at) return t('profile.activeMember');
+    try {
+      const formatted = new Intl.DateTimeFormat(lang === 'am' ? 'am-ET' : 'en-US', {
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(user.created_at));
+      return `${t('profile.joinedPrefix')}${formatted}`;
+    } catch {
+      return formatDate(user.created_at);
+    }
+  }, [user?.created_at, lang, t]);
+
+  const phoneVerified = Boolean(user?.phone_verified);
+  const currentCity = user?.demographics?.city || user?.city || 'Addis Ababa';
+  const translatedCity = t(`common.cities.${currentCity}`, currentCity);
+  const currentAgeBracket = user?.age_bracket || (user?.age ? String(user.age) : null);
+  const deviceFingerprint =
+    typeof window !== 'undefined' ? localStorage.getItem('gursha_device_fingerprint') : '';
+
+  const handleCopyId = () => {
+    const idText = `GUR-${role.toUpperCase()}-${user?.id || '0'}`;
+    navigator.clipboard?.writeText(idText);
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 1800);
+    showToast(t('profile.copiedIdToast', { id: idText }), 'info');
+  };
+
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
+    if (!fullName.trim()) {
+      showToast(t('profile.emptyNameErr'), 'error');
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {
-        birth_date: birthDate || null,
-        gender: gender || null,
+        name: fullName.trim(),
         city: city || null,
+        ...(isAdvertiser ? { company_name: companyName.trim() } : {}),
+        ...(isViewer
+          ? {
+              birth_date: birthDate || null,
+              gender: gender || null,
+            }
+          : {}),
       };
+
       const response = await updateDemographicsApi(payload);
-      const updatedUser = {
-        ...user,
-        demographics: response.data || payload,
-      };
-      setUser(updatedUser);
-      localStorage.setItem('gursha_user', JSON.stringify(updatedUser));
-      showToast(
-        isViewer ? 'Profile demographics saved successfully.' : 'Account location saved.',
-        'success'
-      );
+      const refreshed = await refreshUser?.();
+      if (!refreshed && user) {
+        const merged = {
+          ...user,
+          name: response?.data?.name || payload.name,
+          company_name: response?.data?.company_name ?? payload.company_name ?? user.company_name,
+          city: response?.data?.city ?? payload.city,
+          birth_date: response?.data?.birth_date ?? payload.birth_date,
+          gender: response?.data?.gender ?? payload.gender,
+          demographics: response?.data || payload,
+        };
+        setUser(merged);
+        localStorage.setItem('gursha_user', JSON.stringify(merged));
+      }
+
+      showToast(t('profile.savedToast'), 'success');
+      setActiveTab('overview');
     } catch (err) {
-      console.error('Failed to update demographics:', err);
-      showToast(err?.response?.data?.message || 'Failed to save changes.', 'error');
+      console.error('Failed to update profile:', err);
+      showToast(err?.response?.data?.message || t('profile.saveFailedErr'), 'error');
     } finally {
       setSaving(false);
     }
   };
 
+  // Build authentic 4-card stats & recent activity rows per role
+  const { statCards, recentItems, aboutSummary, capabilityTags } = useMemo(() => {
+    if (isViewer) {
+      const balance = Number(
+        walletData?.balance?.available_balance ?? walletData?.available_balance ?? 0
+      );
+      const txs = Array.isArray(walletData?.transactions?.data)
+        ? walletData.transactions.data
+        : Array.isArray(walletData?.transactions)
+        ? walletData.transactions
+        : [];
+      const totalTxCount = Number(walletData?.transactions?.meta?.total ?? txs.length);
+      const creditsCount = txs.filter(
+        (tx) => tx.type?.includes('CREDIT') || Number(tx.amount) > 0
+      ).length;
+      const toGate = Math.max(0, 100 - balance);
+      const viewerTags = t('profile.tagsViewer');
+
+      return {
+        statCards: [
+          {
+            label: t('profile.stats.availableVault'),
+            value: roleStatsLoading ? '...' : formatETB(balance),
+            icon: <IconWallet className="w-4 h-4" />,
+            tone: 'text-emerald-400 bg-[#09090b] border-emerald-500/25',
+          },
+          {
+            label: t('profile.stats.verifiedCredits'),
+            value: roleStatsLoading ? '...' : `${creditsCount} / ${totalTxCount}`,
+            icon: <IconCheck className="w-4 h-4" />,
+            tone: 'text-zinc-300 bg-[#09090b] border-white/[0.08]',
+          },
+          {
+            label: t('profile.stats.cashoutGate'),
+            value: roleStatsLoading
+              ? '...'
+              : balance >= 100
+              ? t('profile.stats.unlocked')
+              : formatETB(toGate) + t('profile.stats.leftSuffix'),
+            icon: <IconZap className="w-4 h-4" />,
+            tone: 'text-zinc-300 bg-[#09090b] border-white/[0.08]',
+          },
+          {
+            label: t('profile.stats.audienceCohort'),
+            value: currentAgeBracket
+              ? t('profile.yrsSuffix', { age: currentAgeBracket })
+              : t('profile.stats.setDob'),
+            icon: <IconUser className="w-4 h-4" />,
+            tone: 'text-zinc-300 bg-[#09090b] border-white/[0.08]',
+          },
+        ],
+        recentItems: txs.slice(0, 4).map((tx) => ({
+          id: tx.id,
+          title:
+            tx.type?.includes('CREDIT') || Number(tx.amount) > 0
+              ? t('profile.verifiedRewardLine', { amount: formatETB(tx.amount) })
+              : t('profile.withdrawalLine', { amount: formatETB(tx.amount) }),
+          subtitle: tx.reference || t('profile.ledgerEntryFallback', { id: tx.id }),
+          meta: tx.created_at ? formatDate(tx.created_at) : t('profile.loggedLabel'),
+        })),
+        aboutSummary: t('profile.aboutViewer'),
+        capabilityTags: [
+          translatedCity,
+          currentAgeBracket
+            ? t('profile.ageTag', { age: currentAgeBracket })
+            : t('profile.agePending'),
+          gender
+            ? gender === 'male'
+              ? t('profile.maleProfile')
+              : t('profile.femaleProfile')
+            : t('profile.genderUnset'),
+          ...(Array.isArray(viewerTags) ? viewerTags : []),
+        ],
+      };
+    }
+
+    if (isAdvertiser) {
+      const activeCount = managedCampaigns.filter((c) => c.status === 'active').length;
+      const totalEscrow = managedCampaigns.reduce(
+        (sum, c) => sum + Number(c.remaining_budget || 0),
+        0
+      );
+      const totalViews = managedCampaigns.reduce(
+        (sum, c) => sum + Number(c.views_count || 0),
+        0
+      );
+      const advTags = t('profile.tagsAdvertiser');
+
+      return {
+        statCards: [
+          {
+            label: t('profile.stats.activeCampaigns'),
+            value: roleStatsLoading ? '...' : String(activeCount),
+            icon: <IconBuilding className="w-4 h-4" />,
+            tone: 'text-emerald-400 bg-[#09090b] border-emerald-500/25',
+          },
+          {
+            label: t('profile.stats.escrowBalance'),
+            value: roleStatsLoading ? '...' : formatETB(totalEscrow),
+            icon: <IconWallet className="w-4 h-4" />,
+            tone: 'text-zinc-300 bg-[#09090b] border-white/[0.08]',
+          },
+          {
+            label: t('profile.stats.totalSessions'),
+            value: roleStatsLoading ? '...' : String(totalViews),
+            icon: <IconCheck className="w-4 h-4" />,
+            tone: 'text-zinc-300 bg-[#09090b] border-white/[0.08]',
+          },
+          {
+            label: t('profile.stats.primaryHub'),
+            value: translatedCity,
+            icon: <IconShieldCheck className="w-4 h-4" />,
+            tone: 'text-zinc-300 bg-[#09090b] border-white/[0.08]',
+          },
+        ],
+        recentItems: managedCampaigns.slice(0, 4).map((c) => ({
+          id: c.id,
+          title: c.title,
+          subtitle: t('profile.escrowCpvLine', {
+            escrow: formatETB(c.remaining_budget),
+            cpv: formatETB(c.reward_per_view),
+          }),
+          meta: t(`common.${String(c.status || 'active').toLowerCase()}`, String(c.status || 'active').toUpperCase()),
+        })),
+        aboutSummary: t('profile.aboutAdvertiser', {
+          prefix: user?.company_name ? `${user.company_name} — ` : '',
+        }),
+        capabilityTags: [
+          translatedCity,
+          ...(Array.isArray(advTags) ? advTags : []),
+        ],
+      };
+    }
+
+    // Admin
+    const financials = adminOverview?.financials || {};
+    const telemetry = adminOverview?.telemetry || {};
+    const events = Array.isArray(adminOverview?.recent_events) ? adminOverview.recent_events : [];
+    const adminTags = t('profile.tagsAdmin');
+
+    return {
+      statCards: [
+        {
+          label: t('profile.stats.activeQuests'),
+          value: roleStatsLoading ? '...' : String(telemetry.active_campaigns ?? 0),
+          icon: <IconBuilding className="w-4 h-4" />,
+          tone: 'text-emerald-400 bg-[#09090b] border-emerald-500/25',
+        },
+        {
+          label: t('profile.stats.escrowReserves'),
+          value: roleStatsLoading ? '...' : formatETB(financials.remaining_escrow_budget ?? 0),
+          icon: <IconWallet className="w-4 h-4" />,
+          tone: 'text-zinc-300 bg-[#09090b] border-white/[0.08]',
+        },
+        {
+          label: t('profile.stats.pendingCashouts'),
+          value: roleStatsLoading ? '...' : formatETB(financials.pending_disbursements ?? 0),
+          icon: <IconZap className="w-4 h-4" />,
+          tone: 'text-zinc-300 bg-[#09090b] border-white/[0.08]',
+        },
+        {
+          label: t('profile.stats.attentionScore'),
+          value: roleStatsLoading ? '...' : `${Number(telemetry.attention_score ?? 100)}%`,
+          icon: <IconShieldCheck className="w-4 h-4" />,
+          tone: 'text-zinc-300 bg-[#09090b] border-white/[0.08]',
+        },
+      ],
+      recentItems: events.slice(0, 4).map((ev) => ({
+        id: ev.id,
+        title: ev.title,
+        subtitle: ev.detail,
+        meta: ev.created_at ? formatDate(ev.created_at) : t('profile.recentLabel'),
+      })),
+      aboutSummary: t('profile.aboutAdmin'),
+      capabilityTags: [
+        translatedCity,
+        ...(Array.isArray(adminTags) ? adminTags : []),
+      ],
+    };
+  }, [
+    isViewer,
+    isAdvertiser,
+    roleStatsLoading,
+    walletData,
+    managedCampaigns,
+    adminOverview,
+    currentAgeBracket,
+    translatedCity,
+    gender,
+    user?.company_name,
+    t,
+  ]);
+
   return (
-    <div className="max-w-2xl mx-auto space-y-6 animate-fade-in">
-      {/* Header */}
-      <div>
-        <h1 className="font-display text-2xl font-bold text-white tracking-tight">
-          {isViewer ? 'Profile & Demographics' : 'Account & Workspace Settings'}
-        </h1>
-        <p className="text-xs text-slate-400 mt-0.5">
-          {isViewer
-            ? 'Manage your account profile and audience targeting parameters for tailored rewarded quests.'
-            : `Review your ${roleLabel.toLowerCase()} identity details and primary Ethiopian operating city.`}
-        </p>
+    <div className="space-y-6 animate-fade-in">
+      {/* Page Title Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400 mb-1">
+            {t('profile.eyebrow', { role: roleLabel })}
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+            {t('profile.title')}
+          </h1>
+          <p className="text-xs text-zinc-400 mt-0.5">
+            {isViewer
+              ? t('profile.subtitleViewer')
+              : isAdvertiser
+              ? t('profile.subtitleAdvertiser')
+              : t('profile.subtitleAdmin')}
+          </p>
+        </div>
+
+        <Link to={homeRoute}>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="bg-[#111113] border-white/[0.08] text-zinc-200 hover:text-white rounded-lg text-xs"
+          >
+            {t('profile.openPortal', { portal: homeLabel })}
+          </Button>
+        </Link>
       </div>
 
-      {/* Account Overview Card */}
-      <div className="bg-[#0e121b] rounded-3xl border border-white/[0.08] p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 text-slate-950 flex items-center justify-center font-black text-lg shadow-md shadow-emerald-900/40">
-            {user?.name ? user.name[0].toUpperCase() : 'U'}
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-white flex flex-wrap items-center gap-2">
-              <span>{user?.name || roleLabel}</span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400">
-                <IconShieldCheck className="w-3.5 h-3.5" />
-                Verified
+      {/* ========================================================
+          1. ARCHITECTURAL PROFILE DOSSIER CARD
+          ======================================================== */}
+      <div className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+        {/* Crisp 2px emerald accent rule following strict 60/30/10 palette */}
+        <div
+          aria-hidden="true"
+          className="h-[2px] w-full bg-emerald-500/80"
+        />
+
+        <div className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <div className="w-16 h-16 rounded-lg bg-[#09090b] border border-white/[0.12] flex flex-col items-center justify-center shrink-0">
+              <span className="font-display text-xl font-bold text-white tracking-tight leading-none">
+                {userInitials}
               </span>
-            </h2>
-            <p className="text-xs text-slate-400 font-mono mt-0.5">
-              {user?.phone || 'No phone registered'}
-            </p>
+              <span className="w-4 h-[2px] bg-emerald-400 mt-1.5" />
+            </div>
+
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                <span className="uppercase tracking-[0.14em] font-semibold text-emerald-400">
+                  {roleLabel}
+                </span>
+                <span className="text-zinc-600">/</span>
+                <span className="text-zinc-400">{t('profile.idLabel', { id: user?.id || '—' })}</span>
+                <span className="text-zinc-600">/</span>
+                {phoneVerified ? (
+                  <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                    <span className="w-1.5 h-1.5 rotate-45 bg-emerald-400" />
+                    {t('profile.phoneVerified')}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('security')}
+                    className="inline-flex items-center gap-1.5 text-amber-300 underline decoration-amber-400/50 underline-offset-4 hover:text-amber-200 transition-colors"
+                  >
+                    <span className="w-1.5 h-1.5 bg-amber-400" />
+                    {t('profile.verifyPhoneLink')}
+                  </button>
+                )}
+              </div>
+
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-white tracking-tight truncate">
+                {user?.name || roleLabel}
+              </h2>
+
+              <p className="text-xs text-zinc-400 truncate">
+                {isAdvertiser && user?.company_name
+                  ? t('profile.advertiserSubtitle', { company: user.company_name })
+                  : isAdmin
+                  ? t('profile.adminSubtitle')
+                  : t('profile.viewerSubtitle', { city: translatedCity })}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setActiveTab('edit')}
+              className="bg-[#09090b] border-white/[0.1] text-zinc-200 hover:text-white rounded-lg text-xs"
+            >
+              <IconSettings className="w-3.5 h-3.5" />
+              <span>{t('profile.editProfileBtn')}</span>
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleCopyId}
+              className="bg-[#09090b] border-white/[0.1] text-zinc-300 hover:text-white rounded-lg text-xs"
+            >
+              {copiedId ? (
+                <IconCheck className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <IconCopy className="w-3.5 h-3.5" />
+              )}
+              <span>{copiedId ? t('profile.copiedId') : t('profile.copyMemberId')}</span>
+            </Button>
           </div>
         </div>
 
-        <div className="flex sm:flex-col items-center sm:items-end justify-between border-t sm:border-t-0 pt-3 sm:pt-0 border-white/[0.06] gap-2">
-          <div className="text-left sm:text-right">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
-              Role
+        {/* Ruled Spec Sheet Footer */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-white/[0.06] bg-[#09090b]/70 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] text-xs">
+          <div className="px-5 py-3">
+            <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-500 block">
+              {t('profile.phoneLine')}
             </span>
-            <span className="text-xs font-bold text-emerald-400 uppercase font-mono">
-              {roleLabel}
+            <span className="font-mono text-zinc-200 font-medium mt-0.5 block">
+              {user?.phone || t('profile.notSet')}
             </span>
           </div>
-          {!isViewer && (
-            <Link
-              to={homeRoute}
-              className="text-xs font-bold text-slate-300 hover:text-emerald-400 transition-colors"
-            >
-              Open {homeLabel} &rarr;
-            </Link>
-          )}
+
+          <div className="px-5 py-3">
+            <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-500 block">
+              {t('profile.ethiopianHub')}
+            </span>
+            <span className="text-zinc-200 font-medium mt-0.5 block">
+              {t('profile.ethiopiaSuffix', { city: translatedCity })}
+            </span>
+          </div>
+
+          <div className="px-5 py-3">
+            <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-500 block">
+              {isViewer
+                ? t('profile.demographicsCol')
+                : isAdvertiser
+                ? t('profile.organizationCol')
+                : t('profile.clearanceCol')}
+            </span>
+            <span className="font-mono text-zinc-200 font-medium mt-0.5 block truncate">
+              {isViewer
+                ? `${
+                    currentAgeBracket
+                      ? t('profile.yrsSuffix', { age: currentAgeBracket })
+                      : t('profile.dobUnset')
+                  }${gender ? ` · ${t(`common.genders.${gender}`, gender)}` : ''}`
+                : isAdvertiser
+                ? user?.company_name || t('profile.brandSponsor')
+                : t('profile.ledgerParity')}
+            </span>
+          </div>
+
+          <div className="px-5 py-3">
+            <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-500 block">
+              {t('profile.memberSince')}
+            </span>
+            <span className="font-mono text-zinc-200 font-medium mt-0.5 block">
+              {user?.created_at
+                ? joinedLabel.replace(t('profile.joinedPrefix'), '')
+                : t('profile.activeMember')}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* Actor-Specific Preferences Card */}
-      {isViewer ? (
-        <div className="bg-[#0e121b] rounded-3xl border border-white/[0.08] p-6 shadow-xl space-y-5">
-          <div className="border-b border-white/[0.07] pb-3">
-            <h3 className="font-display text-base font-bold text-white">
-              Demographic Preferences
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Ethiopian brands target promotions based on age, gender, and city. Complete these to match higher-reward local quests.
-            </p>
-          </div>
+      {/* Inline Alert if Viewer Phone Not Verified Yet */}
+      {!phoneVerified && activeTab !== 'security' && (
+        <PhoneVerificationPanel
+          phone={user?.phone}
+          compact
+          onVerified={() => refreshUser?.()}
+        />
+      )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <TextInput
-              type="date"
-              label="Date of Birth (Must be at least 18 years old)"
-              value={birthDate}
-              onChange={(e) => setBirthDate(e.target.value)}
-            />
+      {/* ========================================================
+          2. SECTION TAB BAR (Overview | Edit Profile | Verification & Security)
+          ======================================================== */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SlidingTabs
+          tabs={[
+            { id: 'overview', label: t('profile.tabOverview') },
+            {
+              id: 'edit',
+              label: isViewer ? t('profile.tabEditDemo') : t('profile.tabEditProfile'),
+            },
+            { id: 'security', label: t('profile.tabSecurity') },
+          ]}
+          activeId={activeTab}
+          onChange={setActiveTab}
+        />
+      </div>
 
-            <Dropdown
-              label="Gender"
-              value={gender}
-              onChange={(e) => setGender(e.target.value)}
-              options={[
-                { label: 'Select Gender', value: '' },
-                { label: 'Male', value: 'male' },
-                { label: 'Female', value: 'female' },
-              ]}
-            />
-
-            <Dropdown
-              label="Primary City in Ethiopia"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              options={ETHIOPIAN_CITIES}
-            />
-
-            <div className="pt-2">
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                loading={saving}
-                disabled={saving}
-                className="font-bold shadow-xs"
+      {/* ========================================================
+          TAB 1: OVERVIEW (4 Real Stats + About/Activity + Standing/Rails)
+          ======================================================== */}
+      {activeTab === 'overview' && (
+        <div className="space-y-5 animate-fade-in">
+          {/* 4 Live Stat Cards Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {statCards.map((card) => (
+              <div
+                key={card.label}
+                className="rounded-xl border border-white/[0.08] bg-[#111113] p-4 flex items-center gap-3.5"
               >
-                Save Changes
-              </Button>
+                <div
+                  className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${card.tone}`}
+                >
+                  {card.icon}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-display text-lg sm:text-xl font-bold text-white font-mono truncate">
+                    {card.value}
+                  </p>
+                  <p className="text-[11px] text-zinc-400 truncate">{card.label}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Asymmetric 2-Column Content Row (About/Activity + Capabilities/Standing) */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            {/* Left (7): About & Recent Real Activity */}
+            <div className="xl:col-span-7 rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-5">
+              <div>
+                <h3 className="font-display text-base font-bold text-white tracking-tight">
+                  {t('profile.aboutTitle')}
+                </h3>
+                <p className="text-xs text-zinc-300 mt-1.5 leading-relaxed">{aboutSummary}</p>
+              </div>
+
+              <div className="pt-4 border-t border-white/[0.07] space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-mono uppercase tracking-[0.14em] text-zinc-400">
+                    {isViewer
+                      ? t('profile.recentLedgerActivity')
+                      : isAdvertiser
+                      ? t('profile.yourCampaigns')
+                      : t('profile.recentClearinghouse')}
+                  </h4>
+                  <Link
+                    to={homeRoute}
+                    className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+                  >
+                    {t('common.viewAll')} &rarr;
+                  </Link>
+                </div>
+
+                {roleStatsLoading ? (
+                  <p className="text-xs text-zinc-500 font-mono py-4">
+                    {t('profile.loadingActivity')}
+                  </p>
+                ) : recentItems.length === 0 ? (
+                  <p className="text-xs text-zinc-500 font-mono py-4">
+                    {t('profile.noActivity')}
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {recentItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-lg bg-[#09090b] border border-white/[0.06] flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-white truncate">{item.title}</p>
+                          <p className="text-[11px] font-mono text-zinc-500 truncate mt-0.5">
+                            {item.subtitle}
+                          </p>
+                        </div>
+                        <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                          {item.meta}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </form>
+
+            {/* Right (5): Verification Standing & Domestic Capabilities */}
+            <div className="xl:col-span-5 rounded-xl border border-white/[0.08] bg-[#111113] p-5 flex flex-col justify-between gap-5">
+              <div className="space-y-4">
+                <div>
+                  <h3 className="font-display text-base font-bold text-white tracking-tight">
+                    {t('profile.verificationScopeTitle')}
+                  </h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    {t('profile.verificationScopeSub')}
+                  </p>
+                </div>
+
+                <div className="border-t border-b border-white/[0.06] py-3 text-xs font-mono text-zinc-300 leading-relaxed">
+                  {capabilityTags.join('  /  ')}
+                </div>
+
+                <div className="divide-y divide-white/[0.06]">
+                  {[
+                    {
+                      label: t('profile.otpCheckLabel'),
+                      ok: phoneVerified,
+                      detail: phoneVerified
+                        ? t('common.verified')
+                        : t('profile.otpRequiredToWatch'),
+                    },
+                    {
+                      label: t('profile.hardwareBindLabel'),
+                      ok: Boolean(deviceFingerprint),
+                      detail: deviceFingerprint
+                        ? t('profile.activeStatus')
+                        : t('profile.initializingStatus'),
+                    },
+                    {
+                      label: isViewer
+                        ? t('profile.demographicCheckViewer')
+                        : t('profile.demographicCheckOrg'),
+                      ok: isViewer
+                        ? Boolean(birthDate && gender && currentCity)
+                        : Boolean(currentCity),
+                      detail: isViewer
+                        ? birthDate && gender
+                          ? t('profile.completeLabel')
+                          : t('profile.completeProfileLabel')
+                        : translatedCity,
+                    },
+                  ].map((check) => (
+                    <div
+                      key={check.label}
+                      className="flex items-center justify-between py-2.5 text-xs"
+                    >
+                      <span className="text-zinc-300 font-medium">{check.label}</span>
+                      <StatusPill
+                        status={check.detail}
+                        tone={check.ok ? 'emerald' : 'amber'}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px] font-mono text-zinc-500">
+                <span>{t('profile.roleScopeLabel')}</span>
+                <span className="text-zinc-300 uppercase">{roleLabel}</span>
+              </div>
+            </div>
+          </div>
         </div>
-      ) : (
-        <div className="bg-[#0e121b] rounded-3xl border border-white/[0.08] p-6 shadow-xl space-y-5">
+      )}
+
+      {/* ========================================================
+          TAB 2: EDIT PROFILE & DEMOGRAPHICS
+          ======================================================== */}
+      {activeTab === 'edit' && (
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-6 max-w-3xl space-y-5 animate-fade-in">
           <div className="border-b border-white/[0.07] pb-3">
-            <h3 className="font-display text-base font-bold text-white">
-              Operating Region &amp; Access Scope
+            <h3 className="font-display text-base font-bold text-white tracking-tight">
+              {isViewer ? t('profile.editViewerTitle') : t('profile.editOrgTitle')}
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {role === 'admin'
-                ? 'Admin accounts oversee system ledger parity, anti-cheat telemetry, and Telebirr/CBE Birr disbursement queues.'
-                : 'Advertiser accounts fund Chapa campaign escrow pools, define recall questions, and export verified recall leads.'}
+            <p className="text-xs text-zinc-400 mt-0.5">
+              {isViewer ? t('profile.editViewerSub') : t('profile.editOrgSub')}
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSaveProfile} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <TextInput
+                label={t('profile.fullName')}
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+              />
+
+              {isAdvertiser ? (
+                <TextInput
+                  label={t('profile.companyName')}
+                  placeholder={t('profile.companyPlaceholder')}
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                />
+              ) : (
+                <TextInput
+                  label={t('auth.registeredPhone')}
+                  value={user?.phone || ''}
+                  disabled
+                />
+              )}
+            </div>
+
+            {isViewer && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <TextInput
+                  type="date"
+                  label={t('profile.dobField')}
+                  value={birthDate}
+                  onChange={(e) => setBirthDate(e.target.value)}
+                />
+
+                <Dropdown
+                  label={t('profile.genderField')}
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  options={[
+                    { label: t('common.genders.male'), value: 'male' },
+                    { label: t('common.genders.female'), value: 'female' },
+                  ]}
+                />
+              </div>
+            )}
+
             <Dropdown
-              label="Primary Operating Hub"
+              label={isViewer ? t('profile.cityViewerField') : t('profile.cityOrgField')}
               value={city}
               onChange={(e) => setCity(e.target.value)}
-              options={ETHIOPIAN_CITIES}
+              options={ethiopianCities}
             />
 
             <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
               <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setActiveTab('overview')}
+                className="bg-[#09090b] border-white/[0.08] text-zinc-300 hover:text-white rounded-lg"
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
                 type="submit"
                 variant="primary"
-                size="md"
+                size="sm"
                 loading={saving}
                 disabled={saving}
-                className="font-bold shadow-xs"
+                className="font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
               >
-                Save Hub Preference
+                {saving ? t('common.saving') : t('common.saveChanges')}
               </Button>
-
-              <Link to={homeRoute}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  className="bg-[#080a0f] border-white/[0.1] text-slate-200 hover:text-white"
-                >
-                  Back to {homeLabel} &rarr;
-                </Button>
-              </Link>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* ========================================================
+          TAB 3: VERIFICATION & SECURITY
+          ======================================================== */}
+      {activeTab === 'security' && (
+        <div className="space-y-4 max-w-3xl animate-fade-in">
+          {!phoneVerified ? (
+            <PhoneVerificationPanel
+              phone={user?.phone}
+              onVerified={() => {
+                refreshUser?.();
+                setActiveTab('overview');
+              }}
+            />
+          ) : (
+            <div className="rounded-xl border border-emerald-500/25 bg-[#111113] p-5 flex items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                  <IconCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-white">
+                    {t('profile.phoneVerifiedHeading')}
+                  </h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    {t('profile.phoneVerifiedBody', { phone: user?.phone || '' })}
+                  </p>
+                </div>
+              </div>
+              <StatusPill status={t('common.verified')} tone="emerald" />
+            </div>
+          )}
+
+          {/* Interface Language Preference Selector */}
+          <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-display text-sm font-bold text-white">
+                {t('profile.languagePrefHeading')}
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                {t('profile.languagePrefDesc')}
+              </p>
+            </div>
+            <div className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#09090b] p-0.5 text-xs shrink-0 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-3 py-1.5 rounded-md transition-colors ${
+                  lang === 'en' ? 'bg-emerald-500 text-slate-950 font-bold' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {t('common.english')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('am')}
+                className={`px-3 py-1.5 rounded-md font-amharic transition-colors ${
+                  lang === 'am' ? 'bg-emerald-500 text-slate-950 font-bold' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {t('common.amharic')}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+            <h3 className="font-display text-sm font-bold text-white">
+              {t('profile.deviceGuardHeading')}
+            </h3>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              {t('profile.deviceGuardBody')}
+            </p>
+            <div className="p-3 rounded-lg bg-[#09090b] border border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <span className="text-zinc-400">{t('profile.fingerprintTokenLabel')}</span>
+              <span className="text-emerald-400">
+                {deviceFingerprint || t('profile.pendingGen')}
+              </span>
+            </div>
+          </div>
         </div>
       )}
     </div>

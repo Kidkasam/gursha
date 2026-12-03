@@ -23,6 +23,7 @@ import {
   WithdrawalStatus,
   PayoutMethod,
 } from '@/modules/payout-disbursement';
+import { useTranslation } from '@/shared/i18n';
 import { formatETB, formatDate } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
 
@@ -42,6 +43,7 @@ export default function AdminDashboard() {
     fetchQueue,
   } = usePayoutQueue('all');
   const { showToast } = useToast();
+  const { t, lang } = useTranslation();
 
   const financials = overview?.financials;
   const telemetry = overview?.telemetry;
@@ -70,9 +72,15 @@ export default function AdminDashboard() {
     try {
       await approveRequest(id);
       await refetch(days);
-      showToast(`Payout #${id} approved and disbursed.`, 'success');
+      showToast(
+        lang === 'am' ? `ክፍያ #${id} ጸድቆ ተከፍሏል።` : `Payout #${id} approved and disbursed.`,
+        'success'
+      );
     } catch (err) {
-      showToast(err.message || `Unable to approve payout #${id}.`, 'error');
+      showToast(
+        err.message || (lang === 'am' ? `ክፍያ #${id}ን ማጽደቅ አልተቻለም።` : `Unable to approve payout #${id}.`),
+        'error'
+      );
     }
   };
 
@@ -81,13 +89,13 @@ export default function AdminDashboard() {
     const pointsSource =
       rawSeries.length > 0
         ? rawSeries
-        : [{ label: 'Now', views: 0, completed_views: 0, recall_rate: 0, spend_etb: 0, disbursed_etb: 0 }];
+        : [{ label: lang === 'am' ? 'አሁን' : 'Now', views: 0, completed_views: 0, recall_rate: 0, spend_etb: 0, disbursed_etb: 0 }];
 
     return [
       {
         id: 'spend',
-        label: 'Viewer Rewards Earned',
-        unitSuffix: ' ETB',
+        label: lang === 'am' ? 'የተመልካች ገቢ' : 'Viewer Rewards Earned',
+        unitSuffix: ` ${t('common.etb')}`,
         tone: 'emerald',
         points: pointsSource.map((b) => ({
           label: b.label,
@@ -96,8 +104,8 @@ export default function AdminDashboard() {
       },
       {
         id: 'views',
-        label: 'Verified Views',
-        unitSuffix: ' views',
+        label: lang === 'am' ? 'የተረጋገጡ እይታዎች' : 'Verified Views',
+        unitSuffix: lang === 'am' ? ' እይታ' : ' views',
         tone: 'cyan',
         points: pointsSource.map((b) => ({
           label: b.label,
@@ -106,7 +114,7 @@ export default function AdminDashboard() {
       },
       {
         id: 'recall',
-        label: 'Recall Rate',
+        label: lang === 'am' ? 'የትውስታ መጠን' : 'Recall Rate',
         unitSuffix: '%',
         tone: 'amber',
         points: pointsSource.map((b) => ({
@@ -115,7 +123,7 @@ export default function AdminDashboard() {
         })),
       },
     ];
-  }, [rawSeries]);
+  }, [rawSeries, lang, t]);
 
   const sparkViews = useMemo(
     () => (rawSeries.length > 0 ? rawSeries.map((b) => Number(b.views || 0)) : [0, 0]),
@@ -134,35 +142,35 @@ export default function AdminDashboard() {
     [rawSeries]
   );
 
-  // Mathematically exact accounting slices totaling 100% of Committed Escrow
+  // Mathematically exact accounting slices totaling 100% of Committed Escrow (60/30/10 palette)
   const treasurySegments = useMemo(
     () => [
       {
-        label: 'Active Escrow Pool',
+        label: t('admin.activeEscrowPool'),
         value: remainingEscrow,
         color: '#10b981',
         valueLabel: formatETB(remainingEscrow),
       },
       {
-        label: 'Platform Escrow Margin',
+        label: lang === 'am' ? 'የመድረክ ህዳግ' : 'Platform Escrow Margin',
         value: grossProfit,
-        color: '#3b82f6',
+        color: '#e4e4e7',
         valueLabel: formatETB(grossProfit),
       },
       {
-        label: 'Viewer Vault Liabilities',
+        label: lang === 'am' ? 'የተመልካቾች ቀሪ ሂሳብ' : 'Viewer Vault Liabilities',
         value: unpaidViewerLiability,
-        color: '#f59e0b',
+        color: '#71717a',
         valueLabel: formatETB(unpaidViewerLiability),
       },
       {
-        label: 'Disbursed to Rails',
+        label: lang === 'am' ? 'የተከፈለ ገንዘብ' : 'Disbursed to Rails',
         value: totalDisbursed,
-        color: '#06b6d4',
+        color: '#3f3f46',
         valueLabel: formatETB(totalDisbursed),
       },
     ],
-    [remainingEscrow, grossProfit, unpaidViewerLiability, totalDisbursed]
+    [remainingEscrow, grossProfit, unpaidViewerLiability, totalDisbursed, t, lang]
   );
 
   const recentQueue = useMemo(() => {
@@ -179,11 +187,18 @@ export default function AdminDashboard() {
   const regionalItems = useMemo(() => {
     const raw = telemetry?.demographics?.cities;
     if (Array.isArray(raw) && raw.length > 0) {
-      return raw.map((c) => ({
-        label: c.city || c.name,
-        share: Math.round(Number(c.percentage ?? c.share ?? 0)),
-        countLabel: c.views ? `${c.views} views` : undefined,
-      }));
+      return raw.map((c) => {
+        const rawCity = c.city || c.name;
+        return {
+          label: t(`common.cities.${rawCity}`, rawCity),
+          share: Math.round(Number(c.percentage ?? c.share ?? 0)),
+          countLabel: c.views
+            ? lang === 'am'
+              ? `${c.views} እይታ`
+              : `${c.views} views`
+            : undefined,
+        };
+      });
     }
     if (raw && typeof raw === 'object' && Object.keys(raw).length > 0) {
       const entries = Object.entries(raw);
@@ -191,13 +206,13 @@ export default function AdminDashboard() {
       return entries
         .sort(([, a], [, b]) => Number(b || 0) - Number(a || 0))
         .map(([city, count]) => ({
-          label: city,
+          label: t(`common.cities.${city}`, city),
           share: Math.round((Number(count || 0) / sum) * 100),
-          countLabel: `${count} verified`,
+          countLabel: t('feed.verifiedCount', { count }),
         }));
     }
     return [];
-  }, [telemetry]);
+  }, [telemetry, t, lang]);
 
   const escrowBurnPct =
     totalCommitted > 0 ? Math.round((consumedSpend / totalCommitted) * 100) : 0;
@@ -208,13 +223,13 @@ export default function AdminDashboard() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-white/[0.08]">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400 mb-1">
-            Platform Governance · Control Room
+            {t('admin.eyebrow')}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            Gursha Platform Control Room
+            {t('admin.title')}
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Real-time escrow parity, anti-cheat telemetry, and live Telebirr/CBE disbursement approvals.
+            {t('admin.subtitle')}
           </p>
         </div>
 
@@ -231,7 +246,7 @@ export default function AdminDashboard() {
                     : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
                 }`}
               >
-                {range.label}
+                {lang === 'am' ? `${range.days} ቀን` : range.label}
               </button>
             ))}
           </div>
@@ -248,7 +263,7 @@ export default function AdminDashboard() {
             className="bg-[#111113] border-white/[0.08] text-zinc-200 hover:text-white hover:bg-[#18181b] rounded-lg"
           >
             <IconRefresh className="w-3.5 h-3.5" />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </Button>
 
           <Link to="/admin/payouts">
@@ -257,7 +272,7 @@ export default function AdminDashboard() {
               size="sm"
               className="font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
             >
-              Disbursement Queue &rarr;
+              {t('landing.disbursementQueueBtn')} &rarr;
             </Button>
           </Link>
         </div>
@@ -266,41 +281,41 @@ export default function AdminDashboard() {
       {/* Row 1: 4 Real-Data Sparkline KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiSparklineCard
-          label="Total Committed Escrow"
+          label={t('admin.totalCommittedEscrow')}
           value={formatETB(totalCommitted)}
-          deltaText={`${activeCampaigns} live`}
-          subtext="active campaigns"
+          deltaText={lang === 'am' ? `${activeCampaigns} ንቁ` : `${activeCampaigns} live`}
+          subtext={lang === 'am' ? 'ንቁ ማስታወቂያዎች' : 'active campaigns'}
           tone="emerald"
           icon={<IconCoins className="w-4 h-4" />}
           series={sparkViews}
         />
 
         <KpiSparklineCard
-          label="Active Escrow Pool"
+          label={t('admin.activeEscrowPool')}
           value={formatETB(remainingEscrow)}
           deltaText={`${100 - escrowBurnPct}%`}
-          subtext="unspent reserve"
+          subtext={lang === 'am' ? 'ያልተነካ መጠባበቂያ' : 'unspent reserve'}
           tone="cyan"
           icon={<IconShieldCheck className="w-4 h-4" />}
           series={sparkCompleted}
         />
 
         <KpiSparklineCard
-          label="Consumed Ad Spend"
+          label={t('admin.consumedAdSpend')}
           value={formatETB(consumedSpend)}
-          deltaText={`${marginPercentage}% margin`}
-          subtext={`profit ${formatETB(grossProfit)}`}
+          deltaText={lang === 'am' ? `${marginPercentage}% ህዳግ` : `${marginPercentage}% margin`}
+          subtext={lang === 'am' ? `ትርፍ ${formatETB(grossProfit)}` : `profit ${formatETB(grossProfit)}`}
           tone="blue"
           icon={<IconTarget className="w-4 h-4" />}
           series={sparkRewards}
         />
 
         <KpiSparklineCard
-          label="Viewer Credits & Queue"
+          label={t('admin.viewerCreditsQueue')}
           value={formatETB(totalViewerRewards)}
           deltaText={`${formatETB(pendingDisbursements)}`}
           deltaPositive={pendingDisbursements === 0}
-          subtext="pending in queue"
+          subtext={lang === 'am' ? 'በመጠባበቂያ ወረፋ' : 'pending in queue'}
           tone="amber"
           icon={<IconZap className="w-4 h-4" />}
           series={sparkDisbursed}
@@ -311,17 +326,21 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <SmoothAreaTrendChart
           className="xl:col-span-8"
-          title={`Escrow Velocity & Recall Trend (${days}d)`}
-          subtitle="Live database aggregation of earned ETB rewards, full completions, and 15s recall accuracy"
+          title={t('admin.velocityTrendTitle', { days })}
+          subtitle={
+            lang === 'am'
+              ? 'የቀጥታ የሽልማት ብር፣ የተጠናቀቁ እይታዎች እና የ15 ሰከንድ ትውስታ መረጃ'
+              : 'Live database aggregation of earned ETB rewards, full completions, and 15s recall accuracy'
+          }
           seriesList={trendSeries}
         />
 
         <DonutSplitChart
           className="xl:col-span-4"
-          title="Escrow & Margin Mix"
-          subtitle="Committed escrow accounting breakdown"
-          centerValue={formatETB(totalCommitted).replace(' ETB', '')}
-          centerLabel="ETB Total"
+          title={t('admin.treasuryMixTitle')}
+          subtitle={t('admin.treasuryMixSub')}
+          centerValue={formatETB(totalCommitted).replace(` ${t('common.etb')}`, '').replace(' ETB', '')}
+          centerLabel={lang === 'am' ? 'ጠቅላላ ብር' : 'ETB Total'}
           segments={treasurySegments}
         />
       </div>
@@ -332,17 +351,17 @@ export default function AdminDashboard() {
           <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-base font-bold text-white tracking-tight">
-                Recent Disbursement Queue
+                {t('admin.recentDisbursementTitle')}
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Approve pending Telebirr, CBE Birr, or Airtime payouts directly
+                {t('admin.recentDisbursementSub')}
               </p>
             </div>
             <Link
               to="/admin/payouts"
               className="text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors whitespace-nowrap"
             >
-              View all &rarr;
+              {t('common.viewAll')} &rarr;
             </Link>
           </div>
 
@@ -350,18 +369,18 @@ export default function AdminDashboard() {
             <table className="min-w-full divide-y divide-white/[0.06] text-xs">
               <thead className="bg-[#09090b] text-left text-[10px] font-mono text-zinc-400 uppercase tracking-[0.14em]">
                 <tr>
-                  <th className="px-5 py-3">Viewer</th>
-                  <th className="px-5 py-3">Rail</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Amount</th>
-                  <th className="px-5 py-3 text-right">Action</th>
+                  <th className="px-5 py-3">{t('auth.demoViewer')}</th>
+                  <th className="px-5 py-3">{t('admin.colRail')}</th>
+                  <th className="px-5 py-3">{t('admin.colStatus')}</th>
+                  <th className="px-5 py-3 text-right">{t('admin.colAmount')}</th>
+                  <th className="px-5 py-3 text-right">{t('admin.colActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.05] text-zinc-300">
                 {recentQueue.length === 0 ? (
                   <tr>
                     <td colSpan="5" className="px-5 py-10 text-center text-zinc-500">
-                      No payout requests recorded yet.
+                      {t('admin.noPayoutsFound')}
                     </td>
                   </tr>
                 ) : (
@@ -369,11 +388,17 @@ export default function AdminDashboard() {
                     const isPending = req.status === WithdrawalStatus.PENDING;
                     const methodLabel =
                       req.method === PayoutMethod.TELEBIRR
-                        ? 'Telebirr'
+                        ? lang === 'am'
+                          ? 'ቴሌብር'
+                          : 'Telebirr'
                         : req.method === PayoutMethod.CBE_BIRR
-                        ? 'CBE Birr'
+                        ? lang === 'am'
+                          ? 'ሲቢኢ ብር'
+                          : 'CBE Birr'
                         : req.method === PayoutMethod.AIRTIME
-                        ? 'Airtime'
+                        ? lang === 'am'
+                          ? 'አየር ሰዓት'
+                          : 'Airtime'
                         : req.method;
 
                     return (
@@ -388,7 +413,7 @@ export default function AdminDashboard() {
                                 {req.account_number}
                               </p>
                               <p className="text-[10px] font-mono text-zinc-500">
-                                Req #{req.id}
+                                #{req.id}
                               </p>
                             </div>
                           </div>
@@ -421,14 +446,14 @@ export default function AdminDashboard() {
                               disabled={actionInProgressId !== null}
                               className="text-[11px] font-bold px-2.5 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-md"
                             >
-                              Approve
+                              {t('common.approve')}
                             </Button>
                           ) : (
                             <Link
                               to="/admin/payouts"
                               className="text-[11px] font-mono text-zinc-500 hover:text-zinc-300"
                             >
-                              Inspect
+                              {t('common.inspect')}
                             </Link>
                           )}
                         </td>
@@ -446,21 +471,21 @@ export default function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-display text-base font-bold text-white tracking-tight">
-                Recent Ledger &amp; Payout Events
+                {t('admin.recentEventsTitle')}
               </h3>
-              <p className="text-xs text-zinc-400 mt-0.5">Live database transactions</p>
+              <p className="text-xs text-zinc-400 mt-0.5">{t('admin.recentEventsSub')}</p>
             </div>
             <Link
               to="/admin/campaigns"
               className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
             >
-              Campaigns &rarr;
+              {t('nav.campaignsMobile')} &rarr;
             </Link>
           </div>
 
           {rawRecentEvents.length === 0 ? (
             <div className="py-10 text-center text-xs text-zinc-500 font-mono my-auto">
-              No ledger or payout events logged yet.
+              {t('common.noData')}
             </div>
           ) : (
             <div className="space-y-3.5 my-auto">
@@ -468,13 +493,11 @@ export default function AdminDashboard() {
                 <div key={item.id} className="flex items-start gap-3">
                   <div
                     className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${
-                      item.tone === 'amber'
-                        ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                        : item.tone === 'cyan'
-                        ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                        : item.tone === 'rose'
-                        ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                        : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      item.tone === 'rose'
+                        ? 'bg-[#09090b] text-rose-400 border-rose-500/25'
+                        : item.tone === 'emerald'
+                        ? 'bg-[#09090b] text-emerald-400 border-emerald-500/25'
+                        : 'bg-[#09090b] text-zinc-300 border-white/[0.08]'
                     }`}
                   >
                     <IconCheck className="w-3.5 h-3.5" />
@@ -483,7 +506,7 @@ export default function AdminDashboard() {
                     <p className="text-xs font-semibold text-white truncate">{item.title}</p>
                     <p className="text-[11px] text-zinc-400 truncate">{item.detail}</p>
                     <span className="text-[10px] font-mono text-zinc-500 block mt-0.5">
-                      {item.created_at ? formatDate(item.created_at) : 'Recent'}
+                      {item.created_at ? formatDate(item.created_at) : t('profile.recentLabel')}
                     </span>
                   </div>
                 </div>
@@ -496,52 +519,74 @@ export default function AdminDashboard() {
       {/* Row 4: Real City Reach + Attention Funnel + Concentric Integrity Rings */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <ProportionalBarList
-          title="Ethiopian Audience Reach"
-          subtitle="Live geographic distribution of verified sessions"
+          title={t('advertiser.regionalReachTitle')}
+          subtitle={
+            lang === 'am' ? 'በከተሞች የተረጋገጡ እይታዎች ስርጭት' : 'Live geographic distribution of verified sessions'
+          }
           items={regionalItems}
-          emptyText="No city sessions recorded yet."
-          footerLeft="Geographic Data"
-          footerRight="DB Aggregated"
+          emptyText={t('common.noData')}
+          footerLeft={lang === 'am' ? 'መልክዓ-ምድር' : 'Geographic Data'}
+          footerRight={lang === 'am' ? 'የቀጥታ ዳታቤዝ' : 'DB Aggregated'}
         />
 
         <FunnelProgressCard
-          title="Verification Attention Funnel"
-          subtitle="Playthrough conversion & scrub defense"
+          title={t('admin.attentionFunnelTitle')}
+          subtitle={
+            lang === 'am' ? 'የማጠናቀቅ እና የማሳለፍ መከላከያ' : 'Playthrough conversion & scrub defense'
+          }
           stages={[
             {
-              label: 'Streams Initiated',
+              label: lang === 'am' ? 'የተጀመሩ እይታዎች' : 'Streams Initiated',
               valueLabel: String(totalViews),
               percentage: totalViews > 0 ? 100 : 0,
               note: totalViews > 0 ? '100%' : '0%',
             },
             {
-              label: '100% Video Watched',
+              label: lang === 'am' ? '100% የተመለከቱ' : '100% Video Watched',
               valueLabel: String(completedViews),
               percentage: totalViews > 0 ? Math.round((completedViews / totalViews) * 100) : 0,
               note: `${attentionScore}%`,
             },
             {
-              label: '15s Recall Passed',
+              label: lang === 'am' ? 'የ15 ሰከንድ ጥያቄ ያለፉ' : '15s Recall Passed',
               valueLabel: String(quizPassedCount),
               percentage: Math.round(comprehension),
-              note: `${comprehension}% recall`,
+              note: lang === 'am' ? `${comprehension}% ትውስታ` : `${comprehension}% recall`,
             },
           ]}
-          footerLeft="Blocked Scrub / Skips"
-          footerRight={`${blockedSkips} intercepted`}
+          footerLeft={lang === 'am' ? 'የታገዱ ማሳለፎች' : 'Blocked Scrub / Skips'}
+          footerRight={lang === 'am' ? `${blockedSkips} ታግዷል` : `${blockedSkips} intercepted`}
         />
 
         <ConcentricRadialRings
-          title="Integrity & Settlement Health"
-          subtitle="Platform quality & clearinghouse ratios"
+          title={t('admin.integrityHealthTitle')}
+          subtitle={
+            lang === 'am' ? 'የስርዓት ጥራት እና የክፍያ ሚዛን' : 'Platform quality & clearinghouse ratios'
+          }
           rings={[
-            { label: 'Attention Integrity', percentage: attentionScore, color: '#10b981' },
-            { label: '15s Recall Accuracy', percentage: comprehension, color: '#06b6d4' },
-            { label: 'Escrow Utilization', percentage: escrowBurnPct, color: '#3b82f6' },
-            { label: 'Margin Capture', percentage: marginPercentage, color: '#f59e0b' },
+            {
+              label: lang === 'am' ? 'የትኩረት ጤና' : 'Attention Integrity',
+              percentage: attentionScore,
+              color: '#10b981',
+            },
+            {
+              label: lang === 'am' ? 'የ15 ሰከንድ ትውስታ' : '15s Recall Accuracy',
+              percentage: comprehension,
+              color: '#e4e4e7',
+            },
+            {
+              label: lang === 'am' ? 'የበጀት አጠቃቀም' : 'Escrow Utilization',
+              percentage: escrowBurnPct,
+              color: '#a1a1aa',
+            },
+            {
+              label: lang === 'am' ? 'የህዳግ መጠን' : 'Margin Capture',
+              percentage: marginPercentage,
+              color: '#52525b',
+            },
           ]}
-          footerLeft="Protection Stack"
-          footerRight="Turnstile + Visibility + Quiz"
+          footerLeft={lang === 'am' ? 'የጥበቃ ደረጃ' : 'Protection Stack'}
+          footerRight={lang === 'am' ? 'ክላውድፍሌር + ትኩረት + ጥያቄ' : 'Turnstile + Visibility + Quiz'}
         />
       </div>
     </div>

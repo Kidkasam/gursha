@@ -1,17 +1,39 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { AuthenticatedLayout, GuestLayout } from '@/shared/layouts';
-import { LoginPage, RegisterPage, ProfileSettingsPage, AuthProvider, useAuth } from '@/modules/auth-identity';
-import { FeedPage } from '@/modules/campaign-media';
-import { PlaybackSessionPage } from '@/modules/anti-cheat-quiz';
-import { WalletPage } from '@/modules/ledger-wallet';
-import { AdvertiserDashboard, AdminDashboard, AdminCampaignsPage } from '@/modules/analytics-reporting';
-import { PayoutQueuePage } from '@/modules/payout-disbursement';
+import { AuthProvider, useAuth } from '@/modules/auth-identity/hooks/useAuth';
 import { ToastProvider, useToast } from '@/shared/hooks';
-import { ErrorBoundary } from '@/shared/ui';
-import { NotFoundPage, LandingPage } from '@/shared/pages';
+import ErrorBoundary from '@/shared/ui/ErrorBoundary';
+import { LanguageProvider, useTranslation } from '@/shared/i18n';
 import { getHomeRouteForRole, isPathAllowedForRole, normalizeRole } from '@/shared/utils';
+
+const AuthenticatedLayout = lazy(() => import('@/shared/layouts/AuthenticatedLayout'));
+const GuestLayout = lazy(() => import('@/shared/layouts/GuestLayout'));
+
+const LandingPage = lazy(() => import('@/shared/pages/LandingPage'));
+const NotFoundPage = lazy(() => import('@/shared/pages/NotFoundPage'));
+const LoginPage = lazy(() => import('@/modules/auth-identity/pages/LoginPage'));
+const RegisterPage = lazy(() => import('@/modules/auth-identity/pages/RegisterPage'));
+const ProfileSettingsPage = lazy(() => import('@/modules/auth-identity/pages/ProfileSettingsPage'));
+const FeedPage = lazy(() => import('@/modules/campaign-media/pages/FeedPage'));
+const PlaybackSessionPage = lazy(() => import('@/modules/anti-cheat-quiz/pages/PlaybackSessionPage'));
+const WalletPage = lazy(() => import('@/modules/ledger-wallet/pages/WalletPage'));
+const AdvertiserDashboard = lazy(() => import('@/modules/analytics-reporting/pages/AdvertiserDashboard'));
+const AdminDashboard = lazy(() => import('@/modules/analytics-reporting/pages/AdminDashboard'));
+const AdminCampaignsPage = lazy(() => import('@/modules/analytics-reporting/pages/AdminCampaignsPage'));
+const PayoutQueuePage = lazy(() => import('@/modules/payout-disbursement/pages/PayoutQueuePage'));
+
+function RouteLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading"
+      className="min-h-screen bg-[#080a0f] flex items-center justify-center"
+    >
+      <div className="w-7 h-7 rounded-full border-2 border-emerald-500/25 border-t-emerald-400 animate-spin" />
+    </div>
+  );
+}
 
 /**
  * Route guard that redirects unauthenticated users to /login,
@@ -53,15 +75,16 @@ function RequireGuest({ children }) {
 function RequireRole({ allowedRoles = [], children }) {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const { t } = useTranslation();
   const userRole = normalizeRole(user);
   const fallback = getHomeRouteForRole(userRole);
   const isAllowed = allowedRoles.includes(userRole);
 
   React.useEffect(() => {
     if (!isAllowed) {
-      showToast('Redirected to your active workspace.', 'info');
+      showToast(t('common.redirectedWorkspace'), 'info');
     }
-  }, [isAllowed, showToast]);
+  }, [isAllowed, showToast, t]);
 
   if (!isAllowed) {
     return <Navigate to={fallback} replace />;
@@ -73,20 +96,21 @@ function RequireRole({ allowedRoles = [], children }) {
 function AppRoutes() {
   const { user, logout } = useAuth();
   const { showToast } = useToast();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
 
   const handleLogout = () => {
     logout(() => {
-      showToast('You have been signed out successfully.', 'info');
+      showToast(t('common.signedOutSuccess'), 'info');
       navigate('/login', { replace: true, state: null });
     });
   };
 
   const handleLoginSuccess = (data) => {
     const loggedUser = data?.data || user;
-    const name = loggedUser?.name || 'User';
-    showToast(`Welcome back, ${name}! Logged in successfully.`, 'success');
+    const name = loggedUser?.name || t('common.roles.viewer');
+    showToast(t('common.welcomeBackToast', { name }), 'success');
     const requested = location.state?.from?.pathname;
     const roleHome = getHomeRouteForRole(loggedUser);
     const destination =
@@ -96,12 +120,13 @@ function AppRoutes() {
 
   const handleRegisterSuccess = (data) => {
     const registeredUser = data?.data || user;
-    showToast('Phone verified! Welcome to Gursha.', 'success');
+    showToast(t('common.phoneVerifiedToast'), 'success');
     navigate(getHomeRouteForRole(registeredUser), { replace: true });
   };
 
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <Routes>
       {/* ========================================================
           PUBLIC / GUEST AUTHENTICATION ROUTES
           ======================================================== */}
@@ -205,7 +230,31 @@ function AppRoutes() {
           <RequireAuth>
             <RequireRole allowedRoles={['advertiser', 'admin']}>
               <AuthenticatedLayout user={user} onLogout={handleLogout}>
-                <AdvertiserDashboard />
+                <AdvertiserDashboard section="overview" />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/advertiser/analytics"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['advertiser', 'admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <AdvertiserDashboard section="analytics" />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/advertiser/reports"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['advertiser', 'admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <AdvertiserDashboard section="reports" />
               </AuthenticatedLayout>
             </RequireRole>
           </RequireAuth>
@@ -265,7 +314,8 @@ function AppRoutes() {
           </RequireAuth>
         }
       />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 
@@ -273,13 +323,15 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <ErrorBoundary>
-        <BrowserRouter>
-          <AuthProvider>
-            <ToastProvider>
-              <AppRoutes />
-            </ToastProvider>
-          </AuthProvider>
-        </BrowserRouter>
+        <LanguageProvider>
+          <BrowserRouter>
+            <AuthProvider>
+              <ToastProvider>
+                <AppRoutes />
+              </ToastProvider>
+            </AuthProvider>
+          </BrowserRouter>
+        </LanguageProvider>
       </ErrorBoundary>
     </MotionConfig>
   );

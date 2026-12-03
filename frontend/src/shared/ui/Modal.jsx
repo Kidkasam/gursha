@@ -61,7 +61,7 @@ export default function Modal({
       role="dialog"
       aria-modal="true"
       aria-label={title || 'Dialog'}
-      className={`t-modal-backdrop ${phase} fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-[#080a0f]/80 backdrop-blur-md`}
+      className={`t-modal-backdrop ${phase} fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-[#09090b]/85 backdrop-blur-md`}
     >
       <div
         className="fixed inset-0 transition-opacity"
@@ -70,25 +70,25 @@ export default function Modal({
       />
 
       <div
-        className={`t-modal ${phase} relative w-full ${maxWidth} rounded-3xl bg-[#0e121b] text-slate-100 shadow-2xl overflow-hidden border border-white/[0.09] z-10 my-auto`}
+        className={`t-modal ${phase} relative w-full ${maxWidth} rounded-xl bg-[#111113] text-zinc-100 shadow-2xl overflow-hidden border border-white/[0.09] z-10 my-auto`}
       >
         {title && (
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4 bg-[#080a0f]/75">
-            <h3 className="text-base font-black text-white tracking-tight">{title}</h3>
+          <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4 bg-[#09090b]/90">
+            <h3 className="font-display text-base font-bold text-white tracking-tight">{title}</h3>
             {showCloseButton && onClose && (
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors focus:outline-none"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors focus:outline-none"
               >
                 ✕
               </button>
             )}
           </div>
         )}
-        <div className="px-6 py-5 text-slate-200">{children}</div>
+        <div className="px-6 py-5 text-zinc-200">{children}</div>
         {footer && (
-          <div className="border-t border-white/[0.07] bg-[#080a0f]/75 px-6 py-3.5">
+          <div className="border-t border-white/[0.07] bg-[#09090b]/90 px-6 py-3.5">
             {footer}
           </div>
         )}

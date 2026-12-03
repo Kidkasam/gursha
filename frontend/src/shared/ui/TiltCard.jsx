@@ -82,7 +82,7 @@ export default function TiltCard({
     >
       <div
         ref={cardRef}
-        className={`t-tilt-card rounded-3xl bg-[#0e121b] border border-white/[0.08] h-full ${cardClassName}`}
+        className={`t-tilt-card rounded-xl bg-[#111113] border border-white/[0.08] h-full ${cardClassName}`}
       >
         {/* Subtle cursor spotlight tint */}
         <div
