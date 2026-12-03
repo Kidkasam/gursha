@@ -7,6 +7,7 @@ namespace App\Modules\AuthIdentity\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\AuthIdentity\Actions\SendPhoneOtpAction;
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -15,24 +16,9 @@ class PhoneOtpController extends Controller
 {
     private const MAX_VERIFY_ATTEMPTS = 5;
 
-    private function normalizePhone(?string $phone): string
-    {
-        $phone = preg_replace('/[\s\-\(\)]+/', '', trim((string) $phone));
-        if (str_starts_with($phone, '+251')) {
-            return '0' . substr($phone, 4);
-        }
-        if (str_starts_with($phone, '251')) {
-            return '0' . substr($phone, 3);
-        }
-        if (preg_match('/^[79]\d{8}$/', $phone)) {
-            return '0' . $phone;
-        }
-        return $phone;
-    }
-
     public function send(Request $request, SendPhoneOtpAction $action): JsonResponse
     {
-        $phone = $this->normalizePhone($request->input('phone'));
+        $phone = PhoneNumberNormalizer::toLocal($request->input('phone'));
         $request->merge(['phone' => $phone]);
 
         $request->validate([
@@ -49,7 +35,7 @@ class PhoneOtpController extends Controller
 
     public function verify(Request $request): JsonResponse
     {
-        $phone = $this->normalizePhone($request->input('phone'));
+        $phone = PhoneNumberNormalizer::toLocal($request->input('phone'));
         $request->merge(['phone' => $phone]);
 
         $request->validate([

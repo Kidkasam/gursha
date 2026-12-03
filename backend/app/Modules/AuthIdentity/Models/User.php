@@ -25,6 +25,7 @@ class User extends Authenticatable
         'phone',
         'password',
         'phone_verified_at',
+        'telegram_user_id',
         'role',
         'company_name',
         'gender',
@@ -43,6 +44,7 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'password' => 'hashed',
             'phone_verified_at' => 'datetime',
+            'telegram_user_id' => 'integer',
             'birth_date' => 'date',
         ];
     }

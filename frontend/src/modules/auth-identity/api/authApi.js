@@ -20,6 +20,18 @@ export async function verifyOtpApi({ phone, code }) {
   return response.data;
 }
 
+export async function startTelegramVerifyApi(phone) {
+  const response = await apiClient.post('/auth/telegram/start', { phone });
+  return response.data;
+}
+
+export async function getTelegramVerifyStatusApi(token) {
+  const response = await apiClient.get('/auth/telegram/status', {
+    params: { token },
+  });
+  return response.data;
+}
+
 export async function getMeApi() {
   const response = await apiClient.get('/auth/me');
   return response.data;

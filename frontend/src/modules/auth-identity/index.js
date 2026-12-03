@@ -2,6 +2,8 @@
 export { default as LoginForm } from './components/LoginForm';
 export { default as RegisterForm } from './components/RegisterForm';
 export { default as PhoneOtpInput } from './components/PhoneOtpInput';
+export { default as PhoneVerificationPanel } from './components/PhoneVerificationPanel';
+export { default as TelegramVerifyPanel } from './components/TelegramVerifyPanel';
 export { default as DemographicsForm } from './components/DemographicsForm';
 
 export { default as LoginPage } from './pages/LoginPage';

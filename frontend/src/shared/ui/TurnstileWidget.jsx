@@ -12,7 +12,7 @@ export default function TurnstileWidget({
   onExpire,
   onError,
   siteKey = import.meta.env.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || '1x00000000000000000000AA',
-  theme = 'light',
+  theme = 'dark',
   className = '',
 }) {
   const containerRef = useRef(null);

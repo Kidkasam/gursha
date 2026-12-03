@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\AuthIdentity\Services;
 
+use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -23,7 +24,7 @@ class SmsGatewayService
         $token  = config('services.sms.afromessage_token');
 
         // Normalize phone to international format for SMS delivery: +2519...
-        $intPhone = $this->toInternational($phone);
+        $intPhone = PhoneNumberNormalizer::toInternational($phone);
 
         // In local/testing environment or if token is empty, fallback to local logging
         if (app()->environment('local', 'testing') || empty($token) || $driver === 'log') {
@@ -56,20 +57,5 @@ class SmsGatewayService
             Log::error("SMS Gateway Exception to [{$intPhone}]: " . $e->getMessage());
             return false;
         }
-    }
-
-    private function toInternational(string $phone): string
-    {
-        $clean = preg_replace('/[\s\-\(\)]+/', '', trim($phone));
-        if (str_starts_with($clean, '0')) {
-            return '+251' . substr($clean, 1);
-        }
-        if (str_starts_with($clean, '251')) {
-            return '+' . $clean;
-        }
-        if (! str_starts_with($clean, '+')) {
-            return '+251' . $clean;
-        }
-        return $clean;
     }
 }

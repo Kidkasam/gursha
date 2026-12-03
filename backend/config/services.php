@@ -49,6 +49,12 @@ return [
         'afromessage_sender_id' => env('AFROMESSAGE_SENDER_ID', 'Gursha'),
     ],
 
+    'telegram' => [
+        'bot_username' => env('TELEGRAM_BOT_USERNAME', 'gursha_verify_bot'),
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+    ],
+
     'chapa' => [
         'secret_key' => env('CHAPA_SECRET_KEY'),
         'public_key' => env('CHAPA_PUBLIC_KEY'),

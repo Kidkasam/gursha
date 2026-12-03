@@ -23,6 +23,7 @@ class UserResource extends JsonResource
             'age_bracket' => $this->age_bracket,
             'city' => $this->city,
             'phone_verified' => $this->phone_verified_at !== null,
+            'telegram_linked' => $this->telegram_user_id !== null,
             'created_at' => $this->created_at?->toISOString(),
         ];
     }
