@@ -6,22 +6,34 @@ import { ToastProvider, useToast } from '@/shared/hooks';
 import ErrorBoundary from '@/shared/ui/ErrorBoundary';
 import { LanguageProvider, useTranslation } from '@/shared/i18n';
 import { getHomeRouteForRole, isPathAllowedForRole, normalizeRole } from '@/shared/utils';
+import { isChunkLoadError, reloadOnceForStaleChunk } from '@/shared/utils/chunkRecovery';
 
-const AuthenticatedLayout = lazy(() => import('@/shared/layouts/AuthenticatedLayout'));
-const GuestLayout = lazy(() => import('@/shared/layouts/GuestLayout'));
+function lazyWithReload(importer) {
+  return lazy(() =>
+    importer().catch((err) => {
+      if (isChunkLoadError(err) && reloadOnceForStaleChunk()) {
+        return new Promise(() => {});
+      }
+      throw err;
+    })
+  );
+}
 
-const LandingPage = lazy(() => import('@/shared/pages/LandingPage'));
-const NotFoundPage = lazy(() => import('@/shared/pages/NotFoundPage'));
-const LoginPage = lazy(() => import('@/modules/auth-identity/pages/LoginPage'));
-const RegisterPage = lazy(() => import('@/modules/auth-identity/pages/RegisterPage'));
-const ProfileSettingsPage = lazy(() => import('@/modules/auth-identity/pages/ProfileSettingsPage'));
-const FeedPage = lazy(() => import('@/modules/campaign-media/pages/FeedPage'));
-const PlaybackSessionPage = lazy(() => import('@/modules/anti-cheat-quiz/pages/PlaybackSessionPage'));
-const WalletPage = lazy(() => import('@/modules/ledger-wallet/pages/WalletPage'));
-const AdvertiserDashboard = lazy(() => import('@/modules/analytics-reporting/pages/AdvertiserDashboard'));
-const AdminDashboard = lazy(() => import('@/modules/analytics-reporting/pages/AdminDashboard'));
-const AdminCampaignsPage = lazy(() => import('@/modules/analytics-reporting/pages/AdminCampaignsPage'));
-const PayoutQueuePage = lazy(() => import('@/modules/payout-disbursement/pages/PayoutQueuePage'));
+const AuthenticatedLayout = lazyWithReload(() => import('@/shared/layouts/AuthenticatedLayout'));
+const GuestLayout = lazyWithReload(() => import('@/shared/layouts/GuestLayout'));
+
+const LandingPage = lazyWithReload(() => import('@/shared/pages/LandingPage'));
+const NotFoundPage = lazyWithReload(() => import('@/shared/pages/NotFoundPage'));
+const LoginPage = lazyWithReload(() => import('@/modules/auth-identity/pages/LoginPage'));
+const RegisterPage = lazyWithReload(() => import('@/modules/auth-identity/pages/RegisterPage'));
+const ProfileSettingsPage = lazyWithReload(() => import('@/modules/auth-identity/pages/ProfileSettingsPage'));
+const FeedPage = lazyWithReload(() => import('@/modules/campaign-media/pages/FeedPage'));
+const PlaybackSessionPage = lazyWithReload(() => import('@/modules/anti-cheat-quiz/pages/PlaybackSessionPage'));
+const WalletPage = lazyWithReload(() => import('@/modules/ledger-wallet/pages/WalletPage'));
+const AdvertiserDashboard = lazyWithReload(() => import('@/modules/analytics-reporting/pages/AdvertiserDashboard'));
+const AdminDashboard = lazyWithReload(() => import('@/modules/analytics-reporting/pages/AdminDashboard'));
+const AdminCampaignsPage = lazyWithReload(() => import('@/modules/analytics-reporting/pages/AdminCampaignsPage'));
+const PayoutQueuePage = lazyWithReload(() => import('@/modules/payout-disbursement/pages/PayoutQueuePage'));
 
 function RouteLoadingFallback() {
   return (
