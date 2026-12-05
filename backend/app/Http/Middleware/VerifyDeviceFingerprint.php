@@ -15,19 +15,26 @@ class VerifyDeviceFingerprint
         protected VerifyDeviceFingerprintAction $verifyDeviceFingerprintAction
     ) {}
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $mode = 'optional'): Response
     {
-        $fingerprint = $request->header('X-Device-Fingerprint') ?: $request->input('device_fingerprint');
+        $fingerprint = trim((string) ($request->header('X-Device-Fingerprint') ?: $request->input('device_fingerprint', '')));
         $user = $request->user();
 
-        // If the user is authenticated and a fingerprint is provided (or in production where required)
-        if ($user && $fingerprint) {
-            $this->verifyDeviceFingerprintAction->execute(
-                user: $user,
-                fingerprintHash: (string) $fingerprint,
-                ipAddress: $request->ip(),
-                userAgent: $request->userAgent()
-            );
+        if ($user) {
+            if ($mode === 'required' && ($fingerprint === '' || strlen($fingerprint) < 8)) {
+                return response()->json([
+                    'message' => 'Valid X-Device-Fingerprint header is required for verified interactions.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            if ($fingerprint !== '') {
+                $this->verifyDeviceFingerprintAction->execute(
+                    user: $user,
+                    fingerprintHash: $fingerprint,
+                    ipAddress: $request->ip(),
+                    userAgent: $request->userAgent()
+                );
+            }
         }
 
         return $next($request);

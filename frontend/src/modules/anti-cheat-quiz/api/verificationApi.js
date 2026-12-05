@@ -1,4 +1,4 @@
-import { apiClient } from '@/shared/utils';
+import { apiClient, createIdempotencyKey } from '@/shared/utils';
 
 export async function startPlaybackSessionApi(campaignId) {
   const response = await apiClient.post('/sessions/start', { campaign_id: campaignId });
@@ -11,7 +11,11 @@ export async function sendTelemetryApi(payload) {
 }
 
 export async function submitQuizAndVerifyApi(payload) {
-  const response = await apiClient.post('/sessions/verify', payload);
+  const response = await apiClient.post('/sessions/verify', payload, {
+    headers: {
+      'Idempotency-Key': payload?.idempotencyKey || createIdempotencyKey(),
+    },
+  });
   return response.data;
 }
 

@@ -27,10 +27,10 @@ class RateLimitingAndHealthCheckTest extends TestCase
         RateLimiter::clear('campaign-feed');
 
         $this->viewer = User::create([
-            'name'              => 'Selamawit Desta',
-            'phone'             => '+251922334455',
-            'password'          => bcrypt('secret123'),
-            'role'              => UserRole::VIEWER,
+            'name' => 'Selamawit Desta',
+            'phone' => '+251922334455',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
             'phone_verified_at' => now(),
         ]);
     }
@@ -41,10 +41,10 @@ class RateLimitingAndHealthCheckTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJson([
-                'status'   => 'healthy',
+                'status' => 'healthy',
                 'services' => [
                     'database' => 'connected',
-                    'cache'    => 'operational',
+                    'cache' => 'operational',
                 ],
             ]);
     }
@@ -55,10 +55,10 @@ class RateLimitingAndHealthCheckTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJson([
-                'status'   => 'healthy',
+                'status' => 'healthy',
                 'services' => [
                     'database' => 'connected',
-                    'cache'    => 'operational',
+                    'cache' => 'operational',
                 ],
             ]);
     }
@@ -69,10 +69,10 @@ class RateLimitingAndHealthCheckTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJson([
-                'status'   => 'healthy',
+                'status' => 'healthy',
                 'services' => [
                     'database' => 'connected',
-                    'cache'    => 'operational',
+                    'cache' => 'operational',
                 ],
             ]);
     }
@@ -91,23 +91,27 @@ class RateLimitingAndHealthCheckTest extends TestCase
 
         // Attempt 1, 2, 3 should pass through rate limiter (may fail validation if invalid payload, but not 429)
         for ($i = 0; $i < 3; $i++) {
-            $res = $this->withHeaders(['X-Idempotency-Key' => 'req-' . $i])
-                ->postJson('/api/payouts/withdraw', [
-                    'amount'             => 150,
-                    'payout_method'      => 'telebirr',
-                    'account_identifier' => '0922334455',
-                ]);
+            $res = $this->withHeaders([
+                'X-Idempotency-Key' => 'req-'.$i,
+                'X-Device-Fingerprint' => 'fp_rate_limit_device_01',
+            ])->postJson('/api/payouts/withdraw', [
+                'amount' => 150,
+                'payout_method' => 'telebirr',
+                'account_identifier' => '0922334455',
+            ]);
 
             $this->assertNotEquals(429, $res->status(), "Request {$i} should not be throttled");
         }
 
         // 4th request must be throttled with HTTP 429
-        $throttled = $this->withHeaders(['X-Idempotency-Key' => 'req-blocked'])
-            ->postJson('/api/payouts/withdraw', [
-                'amount'             => 150,
-                'payout_method'      => 'telebirr',
-                'account_identifier' => '0922334455',
-            ]);
+        $throttled = $this->withHeaders([
+            'X-Idempotency-Key' => 'req-blocked',
+            'X-Device-Fingerprint' => 'fp_rate_limit_device_01',
+        ])->postJson('/api/payouts/withdraw', [
+            'amount' => 150,
+            'payout_method' => 'telebirr',
+            'account_identifier' => '0922334455',
+        ]);
 
         $throttled->assertStatus(429);
         $this->assertStringContainsString('limit exceeded', $throttled->json('message'));
@@ -118,19 +122,21 @@ class RateLimitingAndHealthCheckTest extends TestCase
         Sanctum::actingAs($this->viewer);
 
         $campaign = Campaign::create([
-            'advertiser_id'    => $this->viewer->id,
-            'title'            => 'Rate Limit Test Campaign',
-            'video_url'        => 'https://stream.example.com/ad.mp4',
-            'total_budget'     => 1000.00,
+            'advertiser_id' => $this->viewer->id,
+            'title' => 'Rate Limit Test Campaign',
+            'video_url' => 'https://stream.example.com/ad.mp4',
+            'total_budget' => 1000.00,
             'remaining_budget' => 1000.00,
-            'reward_per_view'  => 2.50,
+            'reward_per_view' => 2.50,
             'duration_seconds' => 30,
-            'status'           => CampaignStatus::ACTIVE,
+            'status' => CampaignStatus::ACTIVE,
         ]);
 
         // First 10 requests pass throttle
         for ($i = 0; $i < 10; $i++) {
-            $res = $this->postJson('/api/sessions/start', [
+            $res = $this->withHeaders([
+                'X-Device-Fingerprint' => 'fp_rate_limit_device_01',
+            ])->postJson('/api/sessions/start', [
                 'campaign_id' => $campaign->id,
             ]);
 
@@ -138,7 +144,9 @@ class RateLimitingAndHealthCheckTest extends TestCase
         }
 
         // 11th request must be rejected with 429 Too Many Requests
-        $throttled = $this->postJson('/api/sessions/start', [
+        $throttled = $this->withHeaders([
+            'X-Device-Fingerprint' => 'fp_rate_limit_device_01',
+        ])->postJson('/api/sessions/start', [
             'campaign_id' => $campaign->id,
         ]);
 

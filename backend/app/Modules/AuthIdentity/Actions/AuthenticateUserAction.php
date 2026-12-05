@@ -10,12 +10,12 @@ use Illuminate\Validation\ValidationException;
 
 class AuthenticateUserAction
 {
-    public function execute(array $credentials): array
+    public function verifyCredentials(array $credentials): User
     {
         $phone = $credentials['phone'];
         $altPhone = str_starts_with($phone, '0')
-            ? '+251' . substr($phone, 1)
-            : (str_starts_with($phone, '+251') ? '0' . substr($phone, 4) : $phone);
+            ? '+251'.substr($phone, 1)
+            : (str_starts_with($phone, '+251') ? '0'.substr($phone, 4) : $phone);
 
         $user = User::where('phone', $phone)->orWhere('phone', $altPhone)->first();
 
@@ -25,7 +25,13 @@ class AuthenticateUserAction
             ]);
         }
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        return $user;
+    }
+
+    public function execute(array $credentials, bool $issueToken = true): array
+    {
+        $user = $this->verifyCredentials($credentials);
+        $token = $issueToken ? $user->createToken('auth-token')->plainTextToken : null;
 
         return [
             'user' => $user,

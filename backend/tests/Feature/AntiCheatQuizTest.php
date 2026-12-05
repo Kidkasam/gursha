@@ -20,8 +20,11 @@ class AntiCheatQuizTest extends TestCase
     use RefreshDatabase;
 
     private User $viewer;
+
     private User $advertiser;
+
     private Campaign $campaign;
+
     private Question $question;
 
     protected function setUp(): void
@@ -45,23 +48,31 @@ class AntiCheatQuizTest extends TestCase
         ]);
 
         $this->campaign = Campaign::create([
-            'advertiser_id'    => $this->advertiser->id,
-            'title'            => 'Ethio Telecom 5G Promo',
-            'video_url'        => 'https://example.com/video.mp4',
-            'budget'           => 100.00,
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Ethio Telecom 5G Promo',
+            'video_url' => 'https://example.com/video.mp4',
+            'budget' => 100.00,
             'remaining_budget' => 100.00,
-            'reward_per_view'  => 2.50,
+            'reward_per_view' => 2.50,
             'duration_seconds' => 30,
-            'status'           => CampaignStatus::ACTIVE,
-            'started_at'       => now(),
+            'status' => CampaignStatus::ACTIVE,
+            'started_at' => now(),
         ]);
 
         $this->question = Question::create([
-            'campaign_id'    => $this->campaign->id,
-            'question_text'  => 'What speed network was announced?',
-            'options'        => ['3G', '4G', '5G', 'Dial-Up'],
+            'campaign_id' => $this->campaign->id,
+            'question_text' => 'What speed network was announced?',
+            'options' => ['3G', '4G', '5G', 'Dial-Up'],
             'correct_option' => '5G',
         ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function deviceHeaders(): array
+    {
+        return ['X-Device-Fingerprint' => 'fp_anticheat_viewer_01'];
     }
 
     public function test_it_locks_concurrent_playback_sessions(): void
@@ -69,14 +80,14 @@ class AntiCheatQuizTest extends TestCase
         Sanctum::actingAs($this->viewer);
 
         // 1. Start first session -> succeeds with 201 Created
-        $res1 = $this->postJson('/api/sessions/start', [
+        $res1 = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
             'campaign_id' => $this->campaign->id,
         ]);
         $res1->assertCreated()
             ->assertJsonStructure(['data' => ['id', 'video_url', 'question']]);
 
         // 2. Start immediate second session while first is within 120s cooldown -> HTTP 409 Conflict
-        $res2 = $this->postJson('/api/sessions/start', [
+        $res2 = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
             'campaign_id' => $this->campaign->id,
         ]);
         $res2->assertStatus(409);
@@ -86,18 +97,18 @@ class AntiCheatQuizTest extends TestCase
     {
         Sanctum::actingAs($this->viewer);
 
-        $startRes = $this->postJson('/api/sessions/start', [
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
             'campaign_id' => $this->campaign->id,
         ]);
         $sessionId = (int) $startRes->json('data.id');
 
         // Submit telemetry reporting scrubbing and 4 tab blurs
         $telemetryRes = $this->postJson('/api/sessions/telemetry', [
-            'session_id'       => $sessionId,
-            'duration'         => 30.0,
+            'session_id' => $sessionId,
+            'duration' => 30.0,
             'watched_duration' => 20.0,
-            'blur_count'       => 4,
-            'seek_count'       => 2,
+            'blur_count' => 4,
+            'seek_count' => 2,
         ]);
         $telemetryRes->assertOk();
 
@@ -112,8 +123,8 @@ class AntiCheatQuizTest extends TestCase
         ]);
 
         $verifyRes = $this->postJson('/api/sessions/verify', [
-            'session_id'      => $sessionId,
-            'question_id'     => $this->question->id,
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
             'selected_option' => '5G',
         ]);
 
@@ -125,31 +136,31 @@ class AntiCheatQuizTest extends TestCase
     {
         Sanctum::actingAs($this->viewer);
 
-        $startRes = $this->postJson('/api/sessions/start', [
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
             'campaign_id' => $this->campaign->id,
         ]);
         $sessionId = (int) $startRes->json('data.id');
 
         // Create an unrelated question from another campaign
         $otherQuestion = Question::create([
-            'campaign_id'    => null,
-            'question_text'  => 'Unrelated question',
-            'options'        => ['A', 'B'],
+            'campaign_id' => null,
+            'question_text' => 'Unrelated question',
+            'options' => ['A', 'B'],
             'correct_option' => 'A',
         ]);
 
         // Submit verification with unrelated question ID
         $verifyRes = $this->postJson('/api/sessions/verify', [
-            'session_id'      => $sessionId,
-            'question_id'     => $otherQuestion->id,
+            'session_id' => $sessionId,
+            'question_id' => $otherQuestion->id,
             'selected_option' => 'A',
         ]);
 
         $verifyRes->assertStatus(422)
             ->assertJson([
-                'message'     => 'Invalid question submitted for this verification session.',
+                'message' => 'Invalid question submitted for this verification session.',
                 'quiz_passed' => false,
-                'rewarded'    => false,
+                'rewarded' => false,
             ]);
     }
 
@@ -157,15 +168,15 @@ class AntiCheatQuizTest extends TestCase
     {
         Sanctum::actingAs($this->viewer);
 
-        $startRes = $this->postJson('/api/sessions/start', [
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
             'campaign_id' => $this->campaign->id,
         ]);
         $sessionId = (int) $startRes->json('data.id');
 
         // Immediately try to verify (0 seconds elapsed for a 30s video)
         $verifyRes = $this->postJson('/api/sessions/verify', [
-            'session_id'      => $sessionId,
-            'question_id'     => $this->question->id,
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
             'selected_option' => '5G',
         ]);
 
@@ -180,7 +191,7 @@ class AntiCheatQuizTest extends TestCase
     {
         Sanctum::actingAs($this->viewer);
 
-        $startRes = $this->postJson('/api/sessions/start', [
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
             'campaign_id' => $this->campaign->id,
         ]);
         $sessionId = (int) $startRes->json('data.id');
@@ -189,16 +200,16 @@ class AntiCheatQuizTest extends TestCase
         $this->travel(35)->seconds();
 
         $verifyRes = $this->postJson('/api/sessions/verify', [
-            'session_id'      => $sessionId,
-            'question_id'     => $this->question->id,
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
             'selected_option' => '5G',
         ]);
 
         $verifyRes->assertOk()
             ->assertJson([
-                'message'     => 'Ad verified and rewarded successfully!',
+                'message' => 'Ad verified and rewarded successfully!',
                 'quiz_passed' => true,
-                'rewarded'    => true,
+                'rewarded' => true,
             ]);
 
         // Assert session completed
@@ -212,8 +223,8 @@ class AntiCheatQuizTest extends TestCase
 
         // Assert viewer wallet ledger credited with 2.50 ETB
         $this->assertDatabaseHas('wallet_ledgers', [
-            'user_id'       => $this->viewer->id,
-            'amount'        => 2.50,
+            'user_id' => $this->viewer->id,
+            'amount' => 2.50,
             'balance_after' => 2.50,
         ]);
     }

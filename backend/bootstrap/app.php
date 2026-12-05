@@ -16,10 +16,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->statefulApi();
         $middleware->alias([
-            'admin'              => EnsureUserIsAdmin::class,
-            'ad.cap'             => EnforceDailyAdCap::class,
-            'idempotent'         => EnsureIdempotency::class,
+            'admin' => EnsureUserIsAdmin::class,
+            'ad.cap' => EnforceDailyAdCap::class,
+            'idempotent' => EnsureIdempotency::class,
             'device.fingerprint' => VerifyDeviceFingerprint::class,
         ]);
     })

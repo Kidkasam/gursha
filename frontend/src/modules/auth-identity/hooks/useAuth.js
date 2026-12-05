@@ -7,21 +7,16 @@ import {
   logoutApi,
   getMeApi,
 } from '../api/authApi';
+import { setAuthToken } from '@/shared/utils';
 import { generateDeviceFingerprint } from './useDeviceFingerprint';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => {
-    return typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
-  });
-
   const [user, setUser] = useState(() => {
     try {
-      const savedToken = typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
       const savedUser = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
-      if (!savedToken || !savedUser) return null;
-      return JSON.parse(savedUser);
+      return savedUser ? JSON.parse(savedUser) : null;
     } catch {
       return null;
     }
@@ -33,9 +28,10 @@ export function AuthProvider({ children }) {
 
   const saveSession = useCallback((authToken, userData) => {
     setIsLoggingOut(false);
-    if (authToken) {
-      localStorage.setItem('gursha_token', authToken);
-      setToken(authToken);
+    // Only keep fallback token in JS memory (never localStorage); SPA uses HttpOnly Sanctum cookies
+    setAuthToken(authToken || null);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('gursha_token');
     }
     if (userData) {
       localStorage.setItem('gursha_user', JSON.stringify(userData));
@@ -44,8 +40,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refreshUser = useCallback(async () => {
-    const activeToken = typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
-    if (!activeToken) return null;
+    const savedUser = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
+    if (!savedUser) return null;
 
     try {
       const res = await getMeApi();
@@ -57,24 +53,23 @@ export function AuthProvider({ children }) {
       return freshUser;
     } catch (err) {
       if (err?.response?.status === 401) {
+        setAuthToken(null);
         localStorage.removeItem('gursha_token');
         localStorage.removeItem('gursha_user');
-        setToken(null);
         setUser(null);
       }
       return null;
     }
   }, []);
 
-  // Ensure deterministic hardware fingerprint and sync server user state on boot
+  // Ensure deterministic hardware fingerprint and sync server cookie session on boot
   useEffect(() => {
     if (typeof window !== 'undefined') {
       generateDeviceFingerprint();
+      localStorage.removeItem('gursha_token');
     }
-    if (token) {
-      refreshUser();
-    }
-  }, [token, refreshUser]);
+    refreshUser();
+  }, [refreshUser]);
 
   const register = async (payload, onSuccess) => {
     setLoading(true);
@@ -133,26 +128,23 @@ export function AuthProvider({ children }) {
 
   const logout = async (onSuccess) => {
     setIsLoggingOut(true);
-    const currentToken = localStorage.getItem('gursha_token');
-    if (currentToken) {
-      try {
-        await logoutApi(currentToken);
-      } catch {
-        // ignore network errors or already-revoked tokens
-      }
+    try {
+      await logoutApi();
+    } catch {
+      // ignore network errors or already-expired cookie sessions
     }
 
+    setAuthToken(null);
     localStorage.removeItem('gursha_token');
     localStorage.removeItem('gursha_user');
-    setToken(null);
     setUser(null);
     onSuccess?.();
   };
 
   const value = {
     user,
-    token,
-    isAuthenticated: !!user && !!token,
+    token: null,
+    isAuthenticated: !!user,
     isLoggingOut,
     loading,
     error,
@@ -163,7 +155,7 @@ export function AuthProvider({ children }) {
     refreshUser,
     logout,
     setUser,
-    setToken,
+    setToken: setAuthToken,
   };
 
   return React.createElement(AuthContext.Provider, { value }, children);
@@ -172,16 +164,15 @@ export function AuthProvider({ children }) {
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('gursha_token') : null;
     let user = null;
     try {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
-      if (token && saved) user = JSON.parse(saved);
+      if (saved) user = JSON.parse(saved);
     } catch {}
     return {
       user,
-      token,
-      isAuthenticated: !!user && !!token,
+      token: null,
+      isAuthenticated: !!user,
       isLoggingOut: false,
       loading: false,
       error: null,

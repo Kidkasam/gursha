@@ -9,6 +9,8 @@ use App\Modules\AuthIdentity\Actions\AuthenticateUserAction;
 use App\Modules\AuthIdentity\Requests\LoginRequest;
 use App\Modules\AuthIdentity\Resources\UserResource;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 class LoginController extends Controller
 {
@@ -18,12 +20,24 @@ class LoginController extends Controller
 
     public function __invoke(LoginRequest $request): JsonResponse
     {
-        $result = $this->authenticateUserAction->execute($request->validated());
+        $useCookieSession = EnsureFrontendRequestsAreStateful::fromFrontend($request) && $request->hasSession();
+        $result = $this->authenticateUserAction->execute($request->validated(), issueToken: ! $useCookieSession);
 
-        return response()->json([
+        if ($useCookieSession) {
+            Auth::guard('web')->login($result['user']);
+            $request->session()->regenerate();
+        }
+
+        $payload = [
             'message' => 'Logged in successfully.',
-            'data'    => new UserResource($result['user']),
-            'token'   => $result['token'],
-        ], 200);
+            'data' => new UserResource($result['user']),
+            'auth_mode' => $useCookieSession ? 'cookie' : 'token',
+        ];
+
+        if (! $useCookieSession) {
+            $payload['token'] = $result['token'];
+        }
+
+        return response()->json($payload, 200);
     }
 }

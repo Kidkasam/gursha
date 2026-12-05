@@ -2,9 +2,16 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
+const proxyTarget = process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8001';
+
 const apiProxy = {
   '/api': {
-    target: process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8001',
+    target: proxyTarget,
+    changeOrigin: true,
+    secure: false,
+  },
+  '/sanctum': {
+    target: proxyTarget,
     changeOrigin: true,
     secure: false,
   },

@@ -1,4 +1,4 @@
-import { apiClient } from '@/shared/utils';
+import { apiClient, createIdempotencyKey } from '@/shared/utils';
 
 export async function fetchCampaignFeedApi() {
   const response = await apiClient.get('/campaigns/feed');
@@ -16,7 +16,12 @@ export async function createCampaignApi(payload) {
 }
 
 export async function topUpCampaignApi(payload) {
-  const response = await apiClient.post('/campaigns/top-up', payload);
+  const { idempotencyKey, ...body } = payload || {};
+  const response = await apiClient.post('/campaigns/top-up', body, {
+    headers: {
+      'Idempotency-Key': idempotencyKey || createIdempotencyKey(),
+    },
+  });
   return response.data;
 }
 

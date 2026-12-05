@@ -27,12 +27,9 @@ class VerifyDeviceFingerprintAction
     ): bool {
         $cleanHash = trim($fingerprintHash);
 
-        // If no fingerprint provided or running in dev fallback, normalize or permit if local
-        if (empty($cleanHash)) {
-            if (app()->environment('local', 'testing')) {
-                return true;
-            }
-            throw new HttpException(400, 'Device fingerprint header is required for verified interactions.');
+        // Fail closed across all environments when fingerprint is absent or implausibly short
+        if ($cleanHash === '' || strlen($cleanHash) < 8) {
+            throw new HttpException(422, 'Valid X-Device-Fingerprint header is required for verified interactions.');
         }
 
         // 1. Check if this user is already registered on this physical hardware device
@@ -43,8 +40,8 @@ class VerifyDeviceFingerprintAction
         if ($existingUserRecord) {
             $existingUserRecord->update([
                 'last_seen_at' => now(),
-                'ip_address'   => $ipAddress ?? $existingUserRecord->ip_address,
-                'user_agent'   => $userAgent ?? $existingUserRecord->user_agent,
+                'ip_address' => $ipAddress ?? $existingUserRecord->ip_address,
+                'user_agent' => $userAgent ?? $existingUserRecord->user_agent,
             ]);
 
             return true;
@@ -68,12 +65,12 @@ class VerifyDeviceFingerprintAction
 
         // 3. Bind new user account to this hardware fingerprint
         DeviceFingerprint::create([
-            'user_id'          => $user->id,
+            'user_id' => $user->id,
             'fingerprint_hash' => $cleanHash,
-            'device_model'     => $deviceModel,
-            'ip_address'       => $ipAddress,
-            'user_agent'       => $userAgent,
-            'last_seen_at'     => now(),
+            'device_model' => $deviceModel,
+            'ip_address' => $ipAddress,
+            'user_agent' => $userAgent,
+            'last_seen_at' => now(),
         ]);
 
         return true;

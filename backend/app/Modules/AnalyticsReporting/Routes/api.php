@@ -7,7 +7,7 @@ use App\Modules\AnalyticsReporting\Controllers\AdvertiserAnalyticsController;
 use App\Modules\AnalyticsReporting\Controllers\LeadsExportController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('api/analytics')->name('api.analytics.')->middleware('auth:sanctum')->group(function () {
+Route::prefix('api/analytics')->name('api.analytics.')->middleware(['api', 'auth:sanctum'])->group(function () {
     // Authenticated advertiser analytics & leads export
     Route::get('/campaign/{id}', [AdvertiserAnalyticsController::class, 'show'])
         ->middleware('throttle:analytics')

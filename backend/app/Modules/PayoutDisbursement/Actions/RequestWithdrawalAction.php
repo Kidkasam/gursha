@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\PayoutDisbursement\Actions;
 
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
 use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
 use App\Modules\LedgerWallet\Exceptions\InsufficientFundsException;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
@@ -40,9 +41,29 @@ class RequestWithdrawalAction
             );
         }
 
-        return DB::transaction(function () use ($userId, $amount, $method, $accountNumber, $dailyCeiling, $monthlyCeiling) {
+        $destinationCandidates = $this->normalizeAccountCandidates($method, $accountNumber);
+
+        return DB::transaction(function () use ($userId, $amount, $method, $accountNumber, $destinationCandidates, $dailyCeiling, $monthlyCeiling) {
             // Lock user before computing NBE cumulative windows so concurrent withdrawals serialize
             User::query()->where('id', $userId)->lockForUpdate()->firstOrFail();
+
+            // Prevent multiple viewer accounts from funneling cashouts into the same Telebirr/CBE/airtime destination
+            $boundToOtherUser = WithdrawalRequest::query()
+                ->where('method', $method)
+                ->whereIn('account_number', $destinationCandidates)
+                ->whereIn('status', [
+                    WithdrawalStatus::COMPLETED,
+                    WithdrawalStatus::PROCESSING,
+                    WithdrawalStatus::PENDING,
+                ])
+                ->where('user_id', '!=', $userId)
+                ->exists();
+
+            if ($boundToOtherUser) {
+                throw new InvalidArgumentException(
+                    'This payout destination is already bound to another viewer account.'
+                );
+            }
 
             // 2. National Bank of Ethiopia (NBE) 24-hour daily limit enforcement
             $past24hTotal = Money::fromETB((float) WithdrawalRequest::where('user_id', $userId)
@@ -104,5 +125,24 @@ class RequestWithdrawalAction
                 'status' => WithdrawalStatus::PENDING,
             ]);
         });
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function normalizeAccountCandidates(PayoutMethod $method, string $accountNumber): array
+    {
+        $trimmed = trim($accountNumber);
+
+        if ($method === PayoutMethod::CBE_BIRR) {
+            $compact = strtoupper((string) preg_replace('/\s+/', '', $trimmed));
+
+            return array_values(array_unique([$trimmed, $compact]));
+        }
+
+        $local = PhoneNumberNormalizer::toLocal($trimmed);
+        $international = PhoneNumberNormalizer::toInternational($trimmed);
+
+        return array_values(array_unique(array_filter([$trimmed, $local, $international])));
     }
 }

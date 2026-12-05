@@ -1,11 +1,13 @@
-import { apiClient } from '@/shared/utils';
+import { apiClient, ensureCsrfCookie } from '@/shared/utils';
 
 export async function registerApi(payload) {
+  await ensureCsrfCookie(true);
   const response = await apiClient.post('/auth/register', payload);
   return response.data;
 }
 
 export async function loginApi(credentials) {
+  await ensureCsrfCookie(true);
   const response = await apiClient.post('/auth/login', credentials);
   return response.data;
 }
@@ -37,10 +39,8 @@ export async function getMeApi() {
   return response.data;
 }
 
-export async function logoutApi(tokenOverride = null) {
-  const token = tokenOverride || localStorage.getItem('gursha_token');
-  const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
-  const response = await apiClient.post('/auth/logout', {}, headers ? { headers } : undefined);
+export async function logoutApi() {
+  const response = await apiClient.post('/auth/logout', {});
   return response.data;
 }
 

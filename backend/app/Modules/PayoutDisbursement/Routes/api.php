@@ -12,10 +12,10 @@ Route::post('api/payouts/webhooks/{gateway}', [PayoutWebhookController::class, '
     ->middleware('throttle:webhooks')
     ->name('api.payouts.webhooks');
 
-Route::prefix('api/payouts')->name('api.payouts.')->middleware('auth:sanctum')->group(function () {
+Route::prefix('api/payouts')->name('api.payouts.')->middleware(['api', 'auth:sanctum'])->group(function () {
     // Viewer cashout request (enforces 100 ETB gate, idempotency, and anti-DDoS throttling)
     Route::post('/withdraw', [WithdrawalRequestController::class, 'store'])
-        ->middleware(['idempotent', 'throttle:payouts'])
+        ->middleware(['device.fingerprint:required', 'idempotent:required', 'throttle:payouts'])
         ->name('withdraw');
 
     // Admin-only payout queue & approval controls

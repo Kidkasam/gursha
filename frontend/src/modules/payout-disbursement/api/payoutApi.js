@@ -1,15 +1,23 @@
-import { apiClient } from '@/shared/utils';
+import { apiClient, createIdempotencyKey } from '@/shared/utils';
 
 /**
  * Submit viewer cashout request
- * @param {{ amount: number|string, method: string, account_number: string }} payload
+ * @param {{ amount: number|string, method: string, account_number: string, idempotencyKey?: string }} payload
  */
 export async function requestWithdrawalApi(payload) {
-  const response = await apiClient.post('/payouts/withdraw', {
-    amount: Number(payload.amount),
-    method: payload.method,
-    account_number: payload.account_number,
-  });
+  const response = await apiClient.post(
+    '/payouts/withdraw',
+    {
+      amount: Number(payload.amount),
+      method: payload.method,
+      account_number: payload.account_number,
+    },
+    {
+      headers: {
+        'Idempotency-Key': payload.idempotencyKey || createIdempotencyKey(),
+      },
+    }
+  );
   return response.data;
 }
 

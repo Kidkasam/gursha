@@ -29,8 +29,11 @@ class AntiFraudNbeAuditTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $viewer1;
+
     private User $viewer2;
+
     private User $viewer3;
 
     protected function setUp(): void
@@ -38,34 +41,34 @@ class AntiFraudNbeAuditTest extends TestCase
         parent::setUp();
 
         $this->admin = User::create([
-            'name'              => 'Admin User',
-            'phone'             => '+251911000000',
-            'password'          => bcrypt('admin123'),
-            'role'              => UserRole::ADMIN,
+            'name' => 'Admin User',
+            'phone' => '+251911000000',
+            'password' => bcrypt('admin123'),
+            'role' => UserRole::ADMIN,
             'phone_verified_at' => now(),
         ]);
 
         $this->viewer1 = User::create([
-            'name'              => 'Viewer One',
-            'phone'             => '+251911111111',
-            'password'          => bcrypt('secret123'),
-            'role'              => UserRole::VIEWER,
+            'name' => 'Viewer One',
+            'phone' => '+251911111111',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
             'phone_verified_at' => now(),
         ]);
 
         $this->viewer2 = User::create([
-            'name'              => 'Viewer Two',
-            'phone'             => '+251922222222',
-            'password'          => bcrypt('secret123'),
-            'role'              => UserRole::VIEWER,
+            'name' => 'Viewer Two',
+            'phone' => '+251922222222',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
             'phone_verified_at' => now(),
         ]);
 
         $this->viewer3 = User::create([
-            'name'              => 'Viewer Three (Scammer)',
-            'phone'             => '+251933333333',
-            'password'          => bcrypt('secret123'),
-            'role'              => UserRole::VIEWER,
+            'name' => 'Viewer Three (Scammer)',
+            'phone' => '+251933333333',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
             'phone_verified_at' => now(),
         ]);
     }
@@ -101,28 +104,28 @@ class AntiFraudNbeAuditTest extends TestCase
     public function test_playback_session_start_enforces_device_fingerprint_middleware(): void
     {
         $campaign = Campaign::create([
-            'advertiser_id'    => $this->admin->id,
-            'title'            => 'Fingerprint Test Ad',
-            'video_url'        => 'https://stream.example.com/ad.mp4',
-            'total_budget'     => 1000.00,
+            'advertiser_id' => $this->admin->id,
+            'title' => 'Fingerprint Test Ad',
+            'video_url' => 'https://stream.example.com/ad.mp4',
+            'total_budget' => 1000.00,
             'remaining_budget' => 1000.00,
-            'reward_per_view'  => 2.50,
+            'reward_per_view' => 2.50,
             'duration_seconds' => 30,
-            'status'           => CampaignStatus::ACTIVE,
+            'status' => CampaignStatus::ACTIVE,
         ]);
 
         $hardwareHash = 'fp_single_phone_test_hash';
 
         // Pre-bind 2 accounts to this device
         DeviceFingerprint::create([
-            'user_id'          => $this->viewer1->id,
+            'user_id' => $this->viewer1->id,
             'fingerprint_hash' => $hardwareHash,
-            'last_seen_at'     => now(),
+            'last_seen_at' => now(),
         ]);
         DeviceFingerprint::create([
-            'user_id'          => $this->viewer2->id,
+            'user_id' => $this->viewer2->id,
             'fingerprint_hash' => $hardwareHash,
-            'last_seen_at'     => now(),
+            'last_seen_at' => now(),
         ]);
 
         // Account 3 tries to start an ad session on this device
@@ -186,17 +189,17 @@ class AntiFraudNbeAuditTest extends TestCase
 
         // Create a pending withdrawal
         $withdrawal = WithdrawalRequest::create([
-            'user_id'        => $this->viewer1->id,
-            'reference'      => 'WD-REPLAY-TEST-001',
-            'amount'         => 250.00,
-            'method'         => PayoutMethod::TELEBIRR,
+            'user_id' => $this->viewer1->id,
+            'reference' => 'WD-REPLAY-TEST-001',
+            'amount' => 250.00,
+            'method' => PayoutMethod::TELEBIRR,
             'account_number' => '0911111111',
-            'status'         => WithdrawalStatus::PROCESSING,
+            'status' => WithdrawalStatus::PROCESSING,
         ]);
 
         $payload = [
-            'reference'         => $withdrawal->reference,
-            'status'            => 'success',
+            'reference' => $withdrawal->reference,
+            'status' => 'success',
             'gateway_reference' => 'CHAPA-TXN-REPLAY-999',
         ];
 
@@ -213,8 +216,8 @@ class AntiFraudNbeAuditTest extends TestCase
             [],
             [],
             [
-                'CONTENT_TYPE'                     => 'application/json',
-                'HTTP_x-chapa-signature'           => $signature,
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_x-chapa-signature' => $signature,
                 'HTTP_X-Chapa-Signature-Timestamp' => (string) $staleTimestamp,
             ],
             $rawBody
@@ -234,12 +237,12 @@ class AntiFraudNbeAuditTest extends TestCase
         Sanctum::actingAs($this->admin);
 
         $withdrawal = WithdrawalRequest::create([
-            'user_id'        => $this->viewer1->id,
-            'reference'      => 'WD-AUDIT-APPROVE-001',
-            'amount'         => 350.00,
-            'method'         => PayoutMethod::TELEBIRR,
+            'user_id' => $this->viewer1->id,
+            'reference' => 'WD-AUDIT-APPROVE-001',
+            'amount' => 350.00,
+            'method' => PayoutMethod::TELEBIRR,
             'account_number' => '0911111111',
-            'status'         => WithdrawalStatus::PENDING,
+            'status' => WithdrawalStatus::PENDING,
         ]);
 
         $response = $this->postJson("/api/payouts/admin/{$withdrawal->id}/approve");
@@ -248,10 +251,10 @@ class AntiFraudNbeAuditTest extends TestCase
 
         // Verify audit_logs table has the record
         $this->assertDatabaseHas('audit_logs', [
-            'user_id'     => $this->admin->id,
-            'action'      => 'PAYOUT_APPROVED',
+            'user_id' => $this->admin->id,
+            'action' => 'PAYOUT_APPROVED',
             'target_type' => WithdrawalRequest::class,
-            'target_id'   => (string) $withdrawal->id,
+            'target_id' => (string) $withdrawal->id,
         ]);
 
         $log = AuditLog::where('target_id', (string) $withdrawal->id)->first();
@@ -265,12 +268,12 @@ class AntiFraudNbeAuditTest extends TestCase
         Sanctum::actingAs($this->admin);
 
         $withdrawal = WithdrawalRequest::create([
-            'user_id'        => $this->viewer1->id,
-            'reference'      => 'WD-AUDIT-REJECT-001',
-            'amount'         => 500.00,
-            'method'         => PayoutMethod::CBE_BIRR,
+            'user_id' => $this->viewer1->id,
+            'reference' => 'WD-AUDIT-REJECT-001',
+            'amount' => 500.00,
+            'method' => PayoutMethod::CBE_BIRR,
             'account_number' => '1000123456789',
-            'status'         => WithdrawalStatus::PENDING,
+            'status' => WithdrawalStatus::PENDING,
         ]);
 
         $response = $this->postJson("/api/payouts/admin/{$withdrawal->id}/reject", [
@@ -281,15 +284,111 @@ class AntiFraudNbeAuditTest extends TestCase
 
         // Verify audit log
         $this->assertDatabaseHas('audit_logs', [
-            'user_id'     => $this->admin->id,
-            'action'      => 'PAYOUT_REJECTED',
+            'user_id' => $this->admin->id,
+            'action' => 'PAYOUT_REJECTED',
             'target_type' => WithdrawalRequest::class,
-            'target_id'   => (string) $withdrawal->id,
+            'target_id' => (string) $withdrawal->id,
         ]);
 
         $log = AuditLog::where('target_id', (string) $withdrawal->id)->first();
         $this->assertNotNull($log);
         $this->assertEquals('Suspected synthetic account farming.', $log->payload['reason']);
         $this->assertEquals(500.00, $log->payload['amount']);
+    }
+
+    public function test_missing_device_fingerprint_fails_closed_on_playback_start(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->admin->id,
+            'title' => 'Missing Fingerprint Guard',
+            'video_url' => 'https://stream.example.com/ad.mp4',
+            'total_budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 2.50,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        Sanctum::actingAs($this->viewer1);
+
+        $this->postJson('/api/sessions/start', [
+            'campaign_id' => $campaign->id,
+        ])->assertStatus(422)
+            ->assertJsonPath('message', fn ($msg) => str_contains($msg, 'X-Device-Fingerprint'));
+    }
+
+    public function test_withdrawal_requires_idempotency_key_and_rejects_payload_mismatch(): void
+    {
+        app(CreditWalletRewardAction::class)->execute($this->viewer1->id, Money::fromETB(1000.00), 'WD-IDEM-SEED');
+        Sanctum::actingAs($this->viewer1);
+
+        $headers = ['X-Device-Fingerprint' => 'fp_idem_viewer_01'];
+
+        // Missing Idempotency-Key must fail closed
+        $this->withHeaders($headers)
+            ->postJson('/api/payouts/withdraw', [
+                'amount' => 150,
+                'method' => 'telebirr',
+                'account_number' => '0911111111',
+            ])->assertStatus(422);
+
+        // Valid request stores canonical hash
+        $this->withHeaders($headers + ['Idempotency-Key' => 'wd-idem-key-1'])
+            ->postJson('/api/payouts/withdraw', [
+                'amount' => 150,
+                'method' => 'telebirr',
+                'account_number' => '0911111111',
+            ])->assertStatus(201);
+
+        // Reusing same key with mutated amount must be rejected
+        $this->withHeaders($headers + ['Idempotency-Key' => 'wd-idem-key-1'])
+            ->postJson('/api/payouts/withdraw', [
+                'amount' => 450,
+                'method' => 'telebirr',
+                'account_number' => '0911111111',
+            ])->assertStatus(422)
+            ->assertJsonPath('message', fn ($msg) => str_contains($msg, 'different request payload'));
+    }
+
+    public function test_cross_account_payout_destination_sybil_reuse_is_blocked(): void
+    {
+        $creditAction = app(CreditWalletRewardAction::class);
+        $creditAction->execute($this->viewer1->id, Money::fromETB(500.00), 'SYBIL-CRED-1');
+        $creditAction->execute($this->viewer2->id, Money::fromETB(500.00), 'SYBIL-CRED-2');
+
+        $withdrawAction = app(RequestWithdrawalAction::class);
+
+        $withdrawAction->execute($this->viewer1->id, Money::fromETB(150.00), PayoutMethod::TELEBIRR, '0911998877');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('already bound to another viewer account');
+
+        // Viewer 2 trying to cash out to normalized +251 form of same Telebirr account must be blocked
+        $withdrawAction->execute($this->viewer2->id, Money::fromETB(150.00), PayoutMethod::TELEBIRR, '+251911998877');
+    }
+
+    public function test_stateful_spa_login_uses_httponly_cookie_without_leaking_bearer_token(): void
+    {
+        $headers = [
+            'Origin' => 'http://localhost:5180',
+            'Referer' => 'http://localhost:5180/login',
+        ];
+
+        $this->withHeaders($headers)->get('/sanctum/csrf-cookie')->assertNoContent();
+
+        $loginRes = $this->withHeaders($headers)->postJson('/api/auth/login', [
+            'phone' => '+251911111111',
+            'password' => 'secret123',
+        ]);
+
+        $loginRes->assertOk()
+            ->assertJsonPath('auth_mode', 'cookie')
+            ->assertJsonMissingPath('token');
+
+        $this->withHeaders($headers)->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.id', $this->viewer1->id);
+
+        $this->withHeaders($headers)->postJson('/api/auth/logout')->assertOk();
     }
 }
