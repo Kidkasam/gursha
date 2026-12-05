@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AttachCorrelationId;
 use App\Http\Middleware\EnforceDailyAdCap;
 use App\Http\Middleware\EnsureIdempotency;
 use App\Http\Middleware\EnsureUserIsAdmin;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(AttachCorrelationId::class);
         $middleware->statefulApi();
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,

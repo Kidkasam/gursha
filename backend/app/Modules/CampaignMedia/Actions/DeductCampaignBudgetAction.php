@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia\Actions;
 
-use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
 
-class DeductCampaignBudgetAction implements CampaignBudgetInterface
+class DeductCampaignBudgetAction
 {
     public function deductBudget(int $campaignId, Money $amount): bool
     {

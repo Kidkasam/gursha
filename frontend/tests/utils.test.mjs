@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { formatETB } from '../src/shared/utils/formatETB.js';
+import {
+  normalizeRole,
+  getHomeRouteForRole,
+  isPathAllowedForRole,
+} from '../src/shared/utils/roleRouting.js';
+import { isChunkLoadError } from '../src/shared/utils/chunkRecovery.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const srcRoot = path.resolve(__dirname, '../src');
+
+test('formatETB formats English and Amharic currency values cleanly', () => {
+  assert.equal(formatETB(150.5, 'en'), '150.50 ETB');
+  assert.equal(formatETB(150.5, 'am'), '150.50 ብር');
+  assert.equal(formatETB(undefined, 'en'), '0.00 ETB');
+});
+
+test('roleRouting enforces strict actor separation', () => {
+  assert.equal(normalizeRole('ADVERTISER'), 'advertiser');
+  assert.equal(normalizeRole('unknown'), 'viewer');
+  assert.equal(getHomeRouteForRole('admin'), '/admin');
+  assert.equal(getHomeRouteForRole('advertiser'), '/advertiser');
+  assert.equal(getHomeRouteForRole('viewer'), '/feed');
+
+  assert.equal(isPathAllowedForRole('/admin/payouts', 'viewer'), false);
+  assert.equal(isPathAllowedForRole('/advertiser', 'viewer'), false);
+  assert.equal(isPathAllowedForRole('/feed', 'viewer'), true);
+  assert.equal(isPathAllowedForRole('/admin/payouts', 'admin'), true);
+});
+
+test('isChunkLoadError identifies stale dynamic import errors', () => {
+  assert.equal(
+    isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: /assets/Foo.js')),
+    true
+  );
+  assert.equal(isChunkLoadError(new Error('Network timeout')), false);
+});
+
+test('auth modules do not store bearer tokens in localStorage', () => {
+  const checkedFiles = [
+    path.join(srcRoot, 'shared/utils/apiClient.js'),
+    path.join(srcRoot, 'modules/auth-identity/hooks/useAuth.js'),
+    path.join(srcRoot, 'modules/auth-identity/api/authApi.js'),
+  ];
+
+  for (const file of checkedFiles) {
+    const code = fs.readFileSync(file, 'utf8');
+    assert.equal(
+      code.includes("localStorage.setItem('gursha_token'"),
+      false,
+      `${path.basename(file)} must not write gursha_token to localStorage`
+    );
+  }
+});

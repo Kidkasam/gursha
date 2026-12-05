@@ -8,14 +8,17 @@ use App\Http\Middleware\EnforceDailyAdCap;
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Models\Question;
 use App\Modules\AuthIdentity\Models\User;
-use App\Modules\CampaignMedia\Models\Campaign;
-use App\Shared\Enums\CampaignStatus;
+use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
 
 class InitiatePlaybackSessionAction
 {
     private const ACTIVE_SESSION_COOLDOWN_SECONDS = 120; // 2 minutes lock to prevent concurrent multi-tab farming
+
+    public function __construct(
+        protected CampaignBudgetInterface $campaignBudget
+    ) {}
 
     public function execute(int $userId, int $campaignId): AdInteraction
     {
@@ -60,18 +63,15 @@ class InitiatePlaybackSessionAction
                     abort(409, 'You already have an active ad session in progress. Please finish your active session or wait before starting a new one.');
                 }
 
-                // If older than cooldown window, automatically release held budget and expire the stale session
+                // Release held budget via CampaignMedia contract and expire stale session
                 $flags = $activeSession->telemetry_flags ?? [];
                 if (! empty($flags['budget_reserved'])) {
-                    $oldCampaign = Campaign::where('id', $activeSession->campaign_id)->lockForUpdate()->first();
-                    if ($oldCampaign) {
-                        $heldMoney = Money::fromETB((float) ($flags['reserved_reward_amount'] ?? $oldCampaign->reward_per_view ?? 0));
-                        $updatedOldRemaining = Money::fromETB((float) $oldCampaign->remaining_budget)->add($heldMoney);
-                        $oldCampaign->remaining_budget = $updatedOldRemaining->toDecimal();
-                        if ($oldCampaign->status === CampaignStatus::DEPLETED && $updatedOldRemaining->isPositive()) {
-                            $oldCampaign->status = CampaignStatus::ACTIVE;
-                        }
-                        $oldCampaign->save();
+                    $heldAmount = (float) ($flags['reserved_reward_amount'] ?? 0);
+                    if ($heldAmount > 0) {
+                        $this->campaignBudget->releaseReservation(
+                            (int) $activeSession->campaign_id,
+                            Money::fromETB($heldAmount)
+                        );
                     }
                     $flags['budget_reserved'] = false;
                 }
@@ -82,26 +82,8 @@ class InitiatePlaybackSessionAction
                 $activeSession->save();
             }
 
-            // 3. Lock target campaign and verify budget
-            $campaign = Campaign::where('id', $campaignId)
-                ->where('status', CampaignStatus::ACTIVE)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $rewardMoney = Money::fromETB((float) $campaign->reward_per_view);
-            $remainingMoney = Money::fromETB((float) $campaign->remaining_budget);
-
-            if ($remainingMoney->isLessThan($rewardMoney)) {
-                abort(422, 'Campaign budget is depleted.');
-            }
-
-            // Atomically reserve reward budget from campaign upon session start
-            $updatedRemaining = $remainingMoney->subtract($rewardMoney);
-            $campaign->remaining_budget = $updatedRemaining->toDecimal();
-            if (! $updatedRemaining->isPositive()) {
-                $campaign->status = CampaignStatus::DEPLETED;
-            }
-            $campaign->save();
+            // 3. Atomically reserve reward budget via CampaignMedia contract
+            $rewardMoney = $this->campaignBudget->reserveReward($campaignId);
 
             // 4. Retrieve or generate an anti-cheat attention verification question for this campaign
             $question = Question::where('campaign_id', $campaignId)->inRandomOrder()->first();
@@ -131,7 +113,7 @@ class InitiatePlaybackSessionAction
                 'updated_at' => now(),
             ]);
 
-            $interaction->setRelation('campaign', $campaign);
+            $interaction->load('campaign');
             $interaction->setRelation('question', $question);
 
             return $interaction;

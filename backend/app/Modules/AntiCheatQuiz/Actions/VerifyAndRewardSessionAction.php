@@ -6,10 +6,8 @@ namespace App\Modules\AntiCheatQuiz\Actions;
 
 use App\Modules\AntiCheatQuiz\Events\AdVerifiedSuccessfully;
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
-use App\Modules\CampaignMedia\Actions\DeductCampaignBudgetAction;
-use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
-use App\Shared\Enums\CampaignStatus;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 class VerifyAndRewardSessionAction
 {
     public function __construct(
-        protected DeductCampaignBudgetAction $deductBudgetAction,
+        protected CampaignBudgetInterface $campaignBudget,
         protected ?WalletBalanceInterface $walletBalance = null
     ) {}
 
@@ -29,28 +27,16 @@ class VerifyAndRewardSessionAction
                 ->with('campaign')
                 ->firstOrFail();
 
-            if ($session->completed) {
-                return false;
-            }
-
-            if (! $session->quiz_passed) {
+            if ($session->completed || ! $session->quiz_passed) {
                 return false;
             }
 
             $flags = $session->telemetry_flags ?? [];
             $budgetReserved = ! empty($flags['budget_reserved']);
-            $reward = Money::fromETB((float) $session->campaign->reward_per_view);
+            $reward = Money::fromETB((float) ($flags['reserved_reward_amount'] ?? $session->campaign->reward_per_view));
 
-            // Function to release reserved budget back to campaign on verification failure
             $releaseHeldBudget = function () use ($session, $reward, &$flags): void {
-                $campaign = Campaign::where('id', $session->campaign_id)->lockForUpdate()->first();
-                if ($campaign) {
-                    $campaign->remaining_budget += $reward->amount;
-                    if ($campaign->status === CampaignStatus::DEPLETED && $campaign->remaining_budget > 0) {
-                        $campaign->status = CampaignStatus::ACTIVE;
-                    }
-                    $campaign->save();
-                }
+                $this->campaignBudget->releaseReservation((int) $session->campaign_id, $reward);
                 $flags['budget_reserved'] = false;
                 $session->telemetry_flags = $flags;
                 $session->save();
@@ -80,10 +66,10 @@ class VerifyAndRewardSessionAction
                 return false;
             }
 
-            // 3. If budget was not reserved at start (legacy session fallback), deduct atomically now
+            // 3. If budget was not reserved at start (legacy session fallback), deduct atomically via contract
             if (! $budgetReserved) {
-                $deducted = $this->deductBudgetAction->execute(
-                    $session->campaign_id,
+                $deducted = $this->campaignBudget->deductBudget(
+                    (int) $session->campaign_id,
                     $reward
                 );
 
@@ -100,7 +86,6 @@ class VerifyAndRewardSessionAction
             );
 
             if ($this->walletBalance !== null && ! $credited) {
-                // If crediting wallet fails, refund budget back to campaign
                 if ($budgetReserved) {
                     $releaseHeldBudget();
                 }

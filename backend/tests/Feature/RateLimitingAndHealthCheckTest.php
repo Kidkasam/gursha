@@ -54,6 +54,7 @@ class RateLimitingAndHealthCheckTest extends TestCase
         $response = $this->getJson('/api/health');
 
         $response->assertStatus(200)
+            ->assertHeader('X-Request-Id')
             ->assertJson([
                 'status' => 'healthy',
                 'services' => [
@@ -61,6 +62,11 @@ class RateLimitingAndHealthCheckTest extends TestCase
                     'cache' => 'operational',
                 ],
             ]);
+
+        $this->withHeaders(['X-Request-Id' => 'corr-trace-abc123'])
+            ->getJson('/api/health')
+            ->assertStatus(200)
+            ->assertHeader('X-Request-Id', 'corr-trace-abc123');
     }
 
     public function test_api_healthz_alias_returns_healthy_status(): void

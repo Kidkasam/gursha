@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia;
 
-use App\Modules\CampaignMedia\Actions\DeductCampaignBudgetAction;
 use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
+use App\Modules\CampaignMedia\Services\CampaignBudgetService;
 use Illuminate\Support\ServiceProvider;
 
 class CampaignMediaServiceProvider extends ServiceProvider
@@ -14,14 +14,14 @@ class CampaignMediaServiceProvider extends ServiceProvider
     {
         $this->app->bind(
             CampaignBudgetInterface::class,
-            DeductCampaignBudgetAction::class
+            CampaignBudgetService::class
         );
     }
 
     public function boot(): void
     {
-        $this->loadRoutesFrom(__DIR__ . '/Routes/api.php');
-        $this->loadRoutesFrom(__DIR__ . '/Routes/web.php');
-        $this->loadMigrationsFrom(__DIR__ . '/Database/Migrations');
+        $this->loadRoutesFrom(__DIR__.'/Routes/api.php');
+        $this->loadRoutesFrom(__DIR__.'/Routes/web.php');
+        $this->loadMigrationsFrom(__DIR__.'/Database/Migrations');
     }
 }

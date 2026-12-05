@@ -10,8 +10,7 @@ use App\Modules\AntiCheatQuiz\Actions\VerifyAndRewardSessionAction;
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Models\Question;
 use App\Modules\AntiCheatQuiz\Requests\SubmitQuizAnswersRequest;
-use App\Modules\CampaignMedia\Models\Campaign;
-use App\Shared\Enums\CampaignStatus;
+use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +20,8 @@ class QuizVerificationController extends Controller
     public function verify(
         SubmitQuizAnswersRequest $request,
         GradeQuizAnswersAction $gradeAction,
-        VerifyAndRewardSessionAction $rewardAction
+        VerifyAndRewardSessionAction $rewardAction,
+        CampaignBudgetInterface $campaignBudget
     ): JsonResponse {
         $user = $request->user();
 
@@ -65,7 +65,7 @@ class QuizVerificationController extends Controller
         );
 
         if (! $isCorrect) {
-            DB::transaction(function () use ($session): void {
+            DB::transaction(function () use ($session, $campaignBudget): void {
                 $lockedSession = AdInteraction::with('campaign')
                     ->where('id', $session->id)
                     ->lockForUpdate()
@@ -73,17 +73,14 @@ class QuizVerificationController extends Controller
 
                 $lockedFlags = $lockedSession->telemetry_flags ?? [];
 
-                // Release reserved budget back to campaign atomically when viewer fails the attention check
+                // Release reserved budget back to CampaignMedia atomically when viewer fails the check
                 if (! empty($lockedFlags['budget_reserved'])) {
-                    $campaign = Campaign::where('id', $lockedSession->campaign_id)->lockForUpdate()->first();
-                    if ($campaign) {
-                        $refund = Money::fromETB((float) ($lockedFlags['reserved_reward_amount'] ?? $campaign->reward_per_view ?? 0));
-                        $updatedRemaining = Money::fromETB((float) $campaign->remaining_budget)->add($refund);
-                        $campaign->remaining_budget = $updatedRemaining->toDecimal();
-                        if ($campaign->status === CampaignStatus::DEPLETED && $updatedRemaining->isPositive()) {
-                            $campaign->status = CampaignStatus::ACTIVE;
-                        }
-                        $campaign->save();
+                    $refundAmount = (float) ($lockedFlags['reserved_reward_amount'] ?? $lockedSession->campaign?->reward_per_view ?? 0);
+                    if ($refundAmount > 0) {
+                        $campaignBudget->releaseReservation(
+                            (int) $lockedSession->campaign_id,
+                            Money::fromETB($refundAmount)
+                        );
                     }
                     $lockedFlags['budget_reserved'] = false;
                 }

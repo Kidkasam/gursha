@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\AntiCheatQuiz\Commands;
 
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
-use App\Modules\CampaignMedia\Models\Campaign;
-use App\Shared\Enums\CampaignStatus;
+use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
+use App\Shared\ValueObjects\Money;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -17,7 +17,7 @@ class ReleaseStaleBudgetReservationsCommand extends Command
 
     protected $description = 'Release held reward budgets back to campaigns for abandoned playback sessions';
 
-    public function handle(): int
+    public function handle(CampaignBudgetInterface $campaignBudget): int
     {
         $minutes = (int) $this->option('minutes');
         $cutoff = now()->subMinutes($minutes);
@@ -32,26 +32,34 @@ class ReleaseStaleBudgetReservationsCommand extends Command
         $releasedCount = 0;
 
         foreach ($staleSessions as $session) {
-            DB::transaction(function () use ($session, &$releasedCount): void {
-                $campaign = Campaign::where('id', $session->campaign_id)->lockForUpdate()->first();
-                $flags = $session->telemetry_flags ?? [];
+            DB::transaction(function () use ($session, $campaignBudget, &$releasedCount): void {
+                $locked = AdInteraction::query()
+                    ->where('id', $session->id)
+                    ->lockForUpdate()
+                    ->first();
 
-                if ($campaign && ! empty($flags['budget_reserved'])) {
-                    $amount = (float) ($flags['reserved_reward_amount'] ?? $campaign->reward_per_view ?? 0);
-                    $campaign->remaining_budget += $amount;
+                if (! $locked || $locked->completed) {
+                    return;
+                }
 
-                    if ($campaign->status === CampaignStatus::DEPLETED && $campaign->remaining_budget > 0) {
-                        $campaign->status = CampaignStatus::ACTIVE;
+                $flags = $locked->telemetry_flags ?? [];
+
+                if (! empty($flags['budget_reserved'])) {
+                    $amount = (float) ($flags['reserved_reward_amount'] ?? 0);
+                    if ($amount > 0) {
+                        $campaignBudget->releaseReservation(
+                            (int) $locked->campaign_id,
+                            Money::fromETB($amount)
+                        );
                     }
-
-                    $campaign->save();
+                    $flags['budget_reserved'] = false;
                     $releasedCount++;
                 }
 
-                $flags['budget_reserved'] = false;
                 $flags['session_expired'] = true;
-                $session->telemetry_flags = $flags;
-                $session->save();
+                $locked->telemetry_flags = $flags;
+                $locked->completed = true;
+                $locked->save();
             });
         }
 
