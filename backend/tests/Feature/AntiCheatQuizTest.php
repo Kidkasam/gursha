@@ -11,6 +11,7 @@ use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -227,5 +228,87 @@ class AntiCheatQuizTest extends TestCase
             'amount' => 2.50,
             'balance_after' => 2.50,
         ]);
+    }
+
+    public function test_viewer_cannot_repeat_already_rewarded_campaign_and_feed_hides_it(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated();
+
+        $sessionId = (int) $startRes->json('data.id');
+        $this->travel(35)->seconds();
+
+        $this->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ])->assertOk();
+
+        // Feed must now hide the completed campaign for this viewer
+        $feedRes = $this->getJson('/api/campaigns/feed')->assertOk();
+        $this->assertNotContains($this->campaign->id, array_column($feedRes->json('data'), 'id'));
+
+        // Re-starting the same already-rewarded campaign must return 409 Conflict
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertStatus(409)
+            ->assertJsonPath('message', fn ($msg) => str_contains($msg, 'already earned the reward'));
+    }
+
+    public function test_atomic_daily_ad_cap_blocks_excess_sessions_even_with_cold_cache(): void
+    {
+        config(['services.ads.daily_cap' => 1]);
+        Sanctum::actingAs($this->viewer);
+
+        $campaignTwo = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Second Brand Ad',
+            'video_url' => 'https://example.com/video2.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 2.50,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+            'started_at' => now(),
+        ]);
+
+        // Complete first ad up to cap = 1
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated();
+
+        $this->travel(35)->seconds();
+
+        $this->postJson('/api/sessions/verify', [
+            'session_id' => (int) $startRes->json('data.id'),
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ])->assertOk();
+
+        // Flush cache so EnforceDailyAdCap falls back cleanly and DB check inside transaction still blocks
+        Cache::flush();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $campaignTwo->id,
+        ])->assertStatus(429);
+    }
+
+    public function test_campaign_creation_rejects_mismatched_custom_quiz_correct_option(): void
+    {
+        Sanctum::actingAs($this->advertiser);
+
+        $this->postJson('/api/campaigns', [
+            'title' => 'Invalid Quiz Campaign',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 500,
+            'reward_per_view' => 2.5,
+            'quiz_question' => 'What color is the cup?',
+            'quiz_options' => ['Red', 'Blue'],
+            'quiz_correct_option' => 'Green',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['quiz_correct_option']);
     }
 }

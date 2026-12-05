@@ -21,8 +21,8 @@ class EnforceDailyAdCap
     /**
      * Handle an incoming request.
      *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
-     * @param  int|string|null  $customCap Optional daily cap parameter (e.g. 'ad.cap:20')
+     * @param  Closure(Request): (Response)  $next
+     * @param  int|string|null  $customCap  Optional daily cap parameter (e.g. 'ad.cap:20')
      */
     public function handle(Request $request, Closure $next, int|string|null $customCap = null): Response
     {
@@ -41,14 +41,15 @@ class EnforceDailyAdCap
         $today = today()->toDateString();
         $cacheKey = "user:{$user->id}:completed_ads:{$today}";
 
-        // Calculate TTL in seconds until midnight
-        $secondsUntilMidnight = (int) now()->diffInSeconds(now()->endOfDay()->addSecond());
+        // Calculate positive TTL in seconds until midnight
+        $secondsUntilMidnight = max(1, (int) now()->diffInSeconds(now()->endOfDay()->addSecond(), false));
 
         // Cache-Aside: Read from Redis in memory; fallback to indexed SQL query on first daily hit
         $completedCountToday = (int) Cache::remember($cacheKey, $secondsUntilMidnight, function () use ($user) {
             return AdInteraction::query()
                 ->where('user_id', $user->id)
                 ->where('completed', true)
+                ->where('quiz_passed', true)
                 ->where('created_at', '>=', today())
                 ->count();
         });
@@ -57,10 +58,10 @@ class EnforceDailyAdCap
             $resetsAt = now()->endOfDay()->addSecond();
 
             return new JsonResponse([
-                'message'       => "Daily ad viewing limit reached ({$dailyCap}/{$dailyCap} ads). Please return tomorrow for new rewarded campaigns.",
+                'message' => "Daily ad viewing limit reached ({$dailyCap}/{$dailyCap} ads). Please return tomorrow for new rewarded campaigns.",
                 'current_count' => $completedCountToday,
-                'daily_cap'     => $dailyCap,
-                'resets_at'     => $resetsAt->toIso8601String(),
+                'daily_cap' => $dailyCap,
+                'resets_at' => $resetsAt->toIso8601String(),
             ], Response::HTTP_TOO_MANY_REQUESTS);
         }
 

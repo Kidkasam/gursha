@@ -61,12 +61,13 @@ class VerifyAndRewardSessionAction
                 if ($budgetReserved) {
                     $releaseHeldBudget();
                 }
+
                 return false;
             }
 
-            // 2. Server-side elapsed time verification (anti-bot speed check)
+            // 2. Server-side elapsed time verification (clock-skew safe)
             $minDuration = (int) ($session->campaign?->duration_seconds ?? 30);
-            $elapsedSeconds = abs((int) now()->diffInSeconds($session->created_at));
+            $elapsedSeconds = max(0, (int) $session->created_at->diffInSeconds(now(), false));
             if ($elapsedSeconds < max(5, $minDuration - 2)) {
                 $flags['speed_hack_detected'] = true;
                 if ($budgetReserved) {
@@ -75,6 +76,7 @@ class VerifyAndRewardSessionAction
                     $session->telemetry_flags = $flags;
                     $session->save();
                 }
+
                 return false;
             }
 
@@ -102,6 +104,7 @@ class VerifyAndRewardSessionAction
                 if ($budgetReserved) {
                     $releaseHeldBudget();
                 }
+
                 return false;
             }
 
@@ -111,11 +114,21 @@ class VerifyAndRewardSessionAction
             $session->telemetry_flags = $flags;
             $session->save();
 
-            // 5. Increment user's daily completed ad count in Redis
+            // 5. Sync user's daily completed ad count in cache
             $today = today()->toDateString();
             $cacheKey = "user:{$session->user_id}:completed_ads:{$today}";
+            $secondsUntilMidnight = max(1, (int) now()->diffInSeconds(now()->endOfDay()->addSecond(), false));
+
             if (Cache::has($cacheKey)) {
                 Cache::increment($cacheKey);
+            } else {
+                $dailyCompleted = AdInteraction::query()
+                    ->where('user_id', $session->user_id)
+                    ->where('completed', true)
+                    ->where('quiz_passed', true)
+                    ->where('created_at', '>=', today())
+                    ->count();
+                Cache::put($cacheKey, $dailyCompleted, $secondsUntilMidnight);
             }
 
             AdVerifiedSuccessfully::dispatch($session);

@@ -12,7 +12,9 @@ use App\Modules\AntiCheatQuiz\Models\Question;
 use App\Modules\AntiCheatQuiz\Requests\SubmitQuizAnswersRequest;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\CampaignStatus;
+use App\Shared\ValueObjects\Money;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class QuizVerificationController extends Controller
 {
@@ -32,9 +34,9 @@ class QuizVerificationController extends Controller
         // Reject if session is already completed to avoid duplicate submissions
         if ($session->completed) {
             return response()->json([
-                'message'     => 'This session has already been verified and rewarded.',
+                'message' => 'This session has already been verified and rewarded.',
                 'quiz_passed' => (bool) $session->quiz_passed,
-                'rewarded'    => true,
+                'rewarded' => true,
             ], 409);
         }
 
@@ -51,9 +53,9 @@ class QuizVerificationController extends Controller
 
         if (! $questionBelongsToCampaign || ! $matchesAssigned) {
             return response()->json([
-                'message'     => 'Invalid question submitted for this verification session.',
+                'message' => 'Invalid question submitted for this verification session.',
                 'quiz_passed' => false,
-                'rewarded'    => false,
+                'rewarded' => false,
             ], 422);
         }
 
@@ -62,50 +64,62 @@ class QuizVerificationController extends Controller
             (string) $request->validated('selected_option')
         );
 
-        $session->quiz_passed = $isCorrect;
-        $session->save();
-
         if (! $isCorrect) {
-            // Release the reserved budget back to campaign immediately if user fails the attention check
-            if (! empty($flags['budget_reserved'])) {
-                $campaign = Campaign::where('id', $session->campaign_id)->lockForUpdate()->first();
-                if ($campaign) {
-                    $campaign->remaining_budget += (float) ($session->campaign?->reward_per_view ?? 0);
-                    if ($campaign->status === CampaignStatus::DEPLETED && $campaign->remaining_budget > 0) {
-                        $campaign->status = CampaignStatus::ACTIVE;
-                    }
-                    $campaign->save();
-                }
-                $flags['budget_reserved'] = false;
-            }
+            DB::transaction(function () use ($session): void {
+                $lockedSession = AdInteraction::with('campaign')
+                    ->where('id', $session->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            $session->completed = true;
-            $session->telemetry_flags = $flags;
-            $session->save();
+                $lockedFlags = $lockedSession->telemetry_flags ?? [];
+
+                // Release reserved budget back to campaign atomically when viewer fails the attention check
+                if (! empty($lockedFlags['budget_reserved'])) {
+                    $campaign = Campaign::where('id', $lockedSession->campaign_id)->lockForUpdate()->first();
+                    if ($campaign) {
+                        $refund = Money::fromETB((float) ($lockedFlags['reserved_reward_amount'] ?? $campaign->reward_per_view ?? 0));
+                        $updatedRemaining = Money::fromETB((float) $campaign->remaining_budget)->add($refund);
+                        $campaign->remaining_budget = $updatedRemaining->toDecimal();
+                        if ($campaign->status === CampaignStatus::DEPLETED && $updatedRemaining->isPositive()) {
+                            $campaign->status = CampaignStatus::ACTIVE;
+                        }
+                        $campaign->save();
+                    }
+                    $lockedFlags['budget_reserved'] = false;
+                }
+
+                $lockedSession->quiz_passed = false;
+                $lockedSession->completed = true;
+                $lockedSession->telemetry_flags = $lockedFlags;
+                $lockedSession->save();
+            });
 
             return response()->json([
-                'message'     => 'Incorrect answer. Attention check failed.',
+                'message' => 'Incorrect answer. Attention check failed.',
                 'quiz_passed' => false,
-                'rewarded'    => false,
+                'rewarded' => false,
             ], 422);
         }
+
+        $session->quiz_passed = true;
+        $session->save();
 
         $rewarded = $rewardAction->execute($session->id);
 
         if (! $rewarded) {
             return response()->json([
-                'message'     => 'Verification failed due to playback violations or insufficient budget.',
+                'message' => 'Verification failed due to playback violations or insufficient budget.',
                 'quiz_passed' => true,
-                'rewarded'    => false,
+                'rewarded' => false,
             ], 422);
         }
 
         return response()->json([
-            'message'     => 'Ad verified and rewarded successfully!',
+            'message' => 'Ad verified and rewarded successfully!',
             'quiz_passed' => true,
-            'rewarded'    => true,
-            'data'        => [
-                'session_id'    => $session->id,
+            'rewarded' => true,
+            'data' => [
+                'session_id' => $session->id,
                 'reward_amount' => (float) $session->campaign?->reward_per_view,
             ],
         ], 200);

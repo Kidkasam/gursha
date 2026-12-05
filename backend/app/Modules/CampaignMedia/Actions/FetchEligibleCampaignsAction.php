@@ -26,12 +26,21 @@ class FetchEligibleCampaignsAction
             ->whereColumn('remaining_budget', '>=', 'reward_per_view')
             ->where(function ($q) {
                 $q->whereNull('started_at')
-                  ->orWhere('started_at', '<=', now());
+                    ->orWhere('started_at', '<=', now());
             })
             ->where(function ($q) {
                 $q->whereNull('completed_at')
-                  ->orWhere('completed_at', '>=', now());
+                    ->orWhere('completed_at', '>=', now());
             });
+
+        // Exclude campaigns the viewer has already successfully completed & earned from
+        if ($userId !== null) {
+            $query->whereDoesntHave('adInteractions', function ($q) use ($userId) {
+                $q->where('user_id', $userId)
+                    ->where('completed', true)
+                    ->where('quiz_passed', true);
+            });
+        }
 
         // Apply viewer demographic targeting when demographics are present
         if ($viewerDemographics !== null) {
@@ -39,7 +48,7 @@ class FetchEligibleCampaignsAction
             if (! empty($viewerDemographics->city)) {
                 $query->where(function ($q) use ($viewerDemographics) {
                     $q->whereNull('target_cities')
-                      ->orWhereJsonContains('target_cities', $viewerDemographics->city);
+                        ->orWhereJsonContains('target_cities', $viewerDemographics->city);
                 });
             }
 
@@ -47,7 +56,7 @@ class FetchEligibleCampaignsAction
             if (! empty($viewerDemographics->gender)) {
                 $query->where(function ($q) use ($viewerDemographics) {
                     $q->whereNull('target_genders')
-                      ->orWhereJsonContains('target_genders', $viewerDemographics->gender);
+                        ->orWhereJsonContains('target_genders', $viewerDemographics->gender);
                 });
             }
 
