@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Modules\PayoutDisbursement\Actions;
 
-use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
 use App\Modules\PayoutDisbursement\Events\PayoutDisbursedEvent;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\PayoutMethod;
 use App\Shared\Enums\WithdrawalStatus;
-use App\Shared\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -18,13 +16,13 @@ use Throwable;
 class ReconcilePendingPayoutsAction
 {
     public function __construct(
-        protected WalletBalanceInterface $walletBalance
+        protected RefundRejectedWithdrawalAction $refundAction
     ) {}
 
     /**
      * Scan in-flight processing payouts, verify status with gateway, and resolve/refund.
      *
-     * @param int $minutes Age threshold in minutes to consider a payout stuck in processing
+     * @param  int  $minutes  Age threshold in minutes to consider a payout stuck in processing
      * @return array Summary statistics of reconciliation run
      */
     public function execute(int $minutes = 15): array
@@ -40,8 +38,8 @@ class ReconcilePendingPayoutsAction
         $stats = [
             'evaluated' => $stuckRequests->count(),
             'completed' => 0,
-            'refunded'  => 0,
-            'pending'   => 0,
+            'refunded' => 0,
+            'pending' => 0,
         ];
 
         foreach ($stuckRequests as $request) {
@@ -49,23 +47,45 @@ class ReconcilePendingPayoutsAction
                 $status = $this->queryGatewayStatus($request);
 
                 if ($status === 'completed') {
-                    $request->update([
-                        'status'       => WithdrawalStatus::COMPLETED,
-                        'processed_at' => now(),
-                    ]);
+                    $completed = DB::transaction(function () use ($request): bool {
+                        $locked = WithdrawalRequest::query()
+                            ->where('id', $request->id)
+                            ->lockForUpdate()
+                            ->first();
 
-                    PayoutDisbursedEvent::dispatch($request);
-                    $stats['completed']++;
-                    Log::info("Reconciliation: Payout #{$request->id} [{$request->reference}] marked COMPLETED.");
+                        if (! $locked || $locked->status !== WithdrawalStatus::PROCESSING) {
+                            return false;
+                        }
+
+                        $locked->update([
+                            'status' => WithdrawalStatus::COMPLETED,
+                            'processed_at' => now(),
+                        ]);
+
+                        DB::afterCommit(fn () => PayoutDisbursedEvent::dispatch($locked));
+
+                        return true;
+                    });
+
+                    if ($completed) {
+                        $stats['completed']++;
+                        Log::info("Reconciliation: Payout #{$request->id} [{$request->reference}] marked COMPLETED.");
+                    }
                 } elseif ($status === 'failed') {
-                    $this->refundFailedPayout($request, 'Reconciliation: Gateway confirmed transaction failed or was cancelled.');
-                    $stats['refunded']++;
-                    Log::warning("Reconciliation: Payout #{$request->id} [{$request->reference}] REJECTED and refunded.");
+                    $refunded = $this->refundAction->execute(
+                        $request->id,
+                        'Reconciliation: Gateway confirmed transaction failed or was cancelled.'
+                    );
+
+                    if ($refunded) {
+                        $stats['refunded']++;
+                        Log::warning("Reconciliation: Payout #{$request->id} [{$request->reference}] REJECTED and refunded.");
+                    }
                 } else {
                     $stats['pending']++;
                 }
             } catch (Throwable $e) {
-                Log::error("Reconciliation error on payout #{$request->id}: " . $e->getMessage());
+                Log::error("Reconciliation error on payout #{$request->id}: ".$e->getMessage());
                 $stats['pending']++;
             }
         }
@@ -115,7 +135,7 @@ class ReconcilePendingPayoutsAction
             $response = Http::timeout(15)
                 ->withToken($token)
                 ->post('https://services.santimpay.com/api/v1/gateway/query-transaction', [
-                    'merchantId'   => config('services.santimpay.merchant_id'),
+                    'merchantId' => config('services.santimpay.merchant_id'),
                     'txnReference' => $request->reference,
                 ]);
 
@@ -131,20 +151,5 @@ class ReconcilePendingPayoutsAction
         }
 
         return 'pending';
-    }
-
-    protected function refundFailedPayout(WithdrawalRequest $request, string $reason): void
-    {
-        DB::transaction(function () use ($request, $reason): void {
-            $request->update([
-                'status'         => WithdrawalStatus::REJECTED,
-                'failure_reason' => $reason,
-                'processed_at'   => now(),
-            ]);
-
-            $refundReference = 'REF-' . $request->reference;
-            $amount = Money::fromETB((float) $request->amount);
-            $this->walletBalance->credit($request->user_id, $amount, $refundReference);
-        });
     }
 }

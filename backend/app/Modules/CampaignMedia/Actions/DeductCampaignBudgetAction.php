@@ -3,11 +3,12 @@
 declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia\Actions;
-use Illuminate\Support\Facades\DB;
+
 use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use App\Modules\CampaignMedia\Models\Campaign;
-use App\Shared\ValueObjects\Money;
 use App\Shared\Enums\CampaignStatus;
+use App\Shared\ValueObjects\Money;
+use Illuminate\Support\Facades\DB;
 
 class DeductCampaignBudgetAction implements CampaignBudgetInterface
 {
@@ -18,22 +19,32 @@ class DeductCampaignBudgetAction implements CampaignBudgetInterface
 
     public function execute(int $campaignId, Money $amount): bool
     {
-        return DB::transaction(function()use($campaignId,$amount){
-            $campaign = Campaign::lockforupdate()->find($campaignId);
+        if (! $amount->isPositive()) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($campaignId, $amount): bool {
+            $campaign = Campaign::lockForUpdate()->find($campaignId);
             if (! $campaign) {
                 return false;
             }
-            if($campaign->remaining_budget >= $amount->amount){
-                $campaign->remaining_budget -= $amount->amount;
-                $campaign->save();
-                if($campaign->remaining_budget <= 0){
+
+            $remaining = Money::fromETB((float) $campaign->remaining_budget);
+
+            if ($remaining->isGreaterThanOrEqual($amount)) {
+                $updatedRemaining = $remaining->subtract($amount);
+                $campaign->remaining_budget = $updatedRemaining->toDecimal();
+
+                if (! $updatedRemaining->isPositive()) {
                     $campaign->status = CampaignStatus::DEPLETED;
-                    $campaign->save();
                 }
+
+                $campaign->save();
+
                 return true;
-            }           
+            }
+
             return false;
         });
-        
     }
 }

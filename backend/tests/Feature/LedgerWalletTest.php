@@ -10,9 +10,14 @@ use App\Modules\LedgerWallet\Actions\CreditWalletRewardAction;
 use App\Modules\LedgerWallet\Actions\DebitWalletForWithdrawalAction;
 use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
 use App\Modules\LedgerWallet\Events\WalletBalanceUpdatedEvent;
+use App\Modules\PayoutDisbursement\Actions\RefundRejectedWithdrawalAction;
+use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\LedgerEntryType;
+use App\Shared\Enums\PayoutMethod;
 use App\Shared\Enums\UserRole;
+use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\ValueObjects\Money;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use InvalidArgumentException;
@@ -182,5 +187,62 @@ class LedgerWalletTest extends TestCase
 
         $this->assertEquals(25.50, $response->json('balance.available_balance'));
         $this->assertFalse($response->json('balance.threshold_met')); // 25.50 < 100.00
+    }
+
+    public function test_money_value_object_prevents_float_drift_and_negative_amounts(): void
+    {
+        $a = Money::fromETB(0.10);
+        $b = Money::fromETB(0.20);
+        $sum = $a->add($b);
+
+        $this->assertSame(30, $sum->santim);
+        $this->assertTrue($sum->equals(Money::fromETB(0.30)));
+        $this->assertSame('0.30', $sum->format());
+
+        $this->expectException(InvalidArgumentException::class);
+        Money::fromETB(-1.00);
+    }
+
+    public function test_wallet_service_propagates_system_errors_instead_of_swallowing_them(): void
+    {
+        $walletService = app(WalletBalanceInterface::class);
+
+        // Missing user triggers ModelNotFoundException which must propagate loudly (not return false)
+        $this->expectException(ModelNotFoundException::class);
+        $walletService->debit(999999, Money::fromETB(10.00), 'WD-MISSING-USER');
+    }
+
+    public function test_refund_rejected_withdrawal_action_records_reversal_and_is_idempotent(): void
+    {
+        app(CreditWalletRewardAction::class)->execute($this->user->id, Money::fromETB(300.00), 'INIT-300');
+        app(DebitWalletForWithdrawalAction::class)->execute($this->user->id, Money::fromETB(120.00), 'WD-RACE-001');
+
+        $withdrawal = WithdrawalRequest::create([
+            'user_id' => $this->user->id,
+            'reference' => 'WD-RACE-001',
+            'amount' => 120.00,
+            'method' => PayoutMethod::TELEBIRR,
+            'account_number' => '+251911223344',
+            'status' => WithdrawalStatus::PROCESSING,
+        ]);
+
+        $refundAction = app(RefundRejectedWithdrawalAction::class);
+
+        $firstResult = $refundAction->execute($withdrawal->id, 'Gateway rejected transfer.');
+        $secondResult = $refundAction->execute($withdrawal->id, 'Duplicate webhook retry.');
+
+        $this->assertNotNull($firstResult);
+        $this->assertNull($secondResult);
+
+        $this->assertDatabaseHas('wallet_ledgers', [
+            'user_id' => $this->user->id,
+            'reference' => 'REF-WD-RACE-001',
+            'type' => LedgerEntryType::REVERSAL->value,
+            'amount' => 120.00,
+            'balance_after' => 300.00,
+        ]);
+
+        $balance = app(CalculateAvailableBalanceAction::class)->execute($this->user->id);
+        $this->assertSame(30000, $balance->availableBalance->santim);
     }
 }

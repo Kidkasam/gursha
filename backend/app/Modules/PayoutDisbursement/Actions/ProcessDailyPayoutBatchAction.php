@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\PayoutDisbursement\Actions;
 
-use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\PayoutMethod;
 use App\Shared\Enums\WithdrawalStatus;
-use App\Shared\ValueObjects\Money;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -19,13 +16,13 @@ class ProcessDailyPayoutBatchAction
         protected DisburseTelebirrPayoutAction $telebirrAction,
         protected DisburseCbeBirrPayoutAction $cbeAction,
         protected DisburseAirtimePayoutAction $airtimeAction,
-        protected WalletBalanceInterface $walletBalance
+        protected RefundRejectedWithdrawalAction $refundAction
     ) {}
 
     /**
      * Process a batch of pending withdrawal requests.
      *
-     * @param int $limit Maximum number of requests to process in this run
+     * @param  int  $limit  Maximum number of requests to process in this run
      * @return array Summary of batch execution
      */
     public function execute(int $limit = 50): array
@@ -44,38 +41,37 @@ class ProcessDailyPayoutBatchAction
         ];
 
         foreach ($pending as $request) {
-           
             $locked = WithdrawalRequest::query()
                 ->where('id', $request->id)
                 ->where('status', WithdrawalStatus::PENDING)
                 ->update(['status' => WithdrawalStatus::PROCESSING]);
 
-            if (!$locked) {
+            if (! $locked) {
                 continue;
             }
 
             try {
-             
                 $success = match ($request->method) {
                     PayoutMethod::TELEBIRR => $this->telebirrAction->execute($request),
                     PayoutMethod::CBE_BIRR => $this->cbeAction->execute($request),
-                    PayoutMethod::AIRTIME  => $this->airtimeAction->execute($request),
+                    PayoutMethod::AIRTIME => $this->airtimeAction->execute($request),
                 };
 
                 if ($success) {
                     $stats['disbursed']++;
                 } else {
-                   
-                    $this->refundFailedRequest($request, $request->failure_reason ?? 'Gateway rejected payout.');
+                    $this->refundAction->execute(
+                        $request->id,
+                        $request->fresh()?->failure_reason ?? 'Gateway rejected payout.'
+                    );
                     $stats['rejected']++;
                 }
             } catch (Throwable $e) {
-                
-                Log::error("Payout batch error on request #{$request->id}: " . $e->getMessage());
+                Log::error("Payout batch error on request #{$request->id}: ".$e->getMessage());
 
                 $request->update([
                     'status' => WithdrawalStatus::PENDING,
-                    'failure_reason' => 'Transient error: ' . $e->getMessage(),
+                    'failure_reason' => 'Transient error: '.$e->getMessage(),
                 ]);
 
                 $stats['retried']++;
@@ -83,21 +79,5 @@ class ProcessDailyPayoutBatchAction
         }
 
         return $stats;
-    }
-
-    
-    protected function refundFailedRequest(WithdrawalRequest $request, string $reason): void
-    {
-        DB::transaction(function () use ($request, $reason) {
-            $request->update([
-                'status' => WithdrawalStatus::REJECTED,
-                'failure_reason' => $reason,
-                'processed_at' => now(),
-            ]);
-
-            $refundReference = 'REF-' . $request->reference;
-            $amount = Money::fromETB((float) $request->amount);
-            $this->walletBalance->credit($request->user_id, $amount, $refundReference);
-        });
     }
 }

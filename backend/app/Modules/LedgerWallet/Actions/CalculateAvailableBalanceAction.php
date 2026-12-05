@@ -18,14 +18,14 @@ class CalculateAvailableBalanceAction
         // 1. Calculate net ledger balance from finalized transactions
         $netBalance = (float) WalletLedger::query()
             ->where('user_id', $userId)
-            ->selectRaw("
+            ->selectRaw('
                 COALESCE(SUM(CASE 
                     WHEN type = ? THEN amount 
                     WHEN type = ? THEN -amount 
                     WHEN type = ? THEN amount 
                     ELSE 0 
                 END), 0) as balance
-            ", [
+            ', [
                 LedgerEntryType::CREDIT_REWARD->value,
                 LedgerEntryType::DEBIT_WITHDRAWAL->value,
                 LedgerEntryType::REVERSAL->value,
@@ -41,11 +41,14 @@ class CalculateAvailableBalanceAction
             ])
             ->sum('amount');
 
-        $availableBalance = max(0.0, $netBalance);
+        // Convert ledger/withdrawal SQL decimal totals into exact integer santim
+        $netSantim = (int) round($netBalance * 100);
+        $lockedSantim = max(0, (int) round($lockedAmount * 100));
+        $availableSantim = max(0, $netSantim);
 
         return new WalletBalanceDTO(
-            availableBalance: Money::fromETB($availableBalance),
-            lockedBalance: Money::fromETB($lockedAmount)
+            availableBalance: Money::fromSantim($availableSantim),
+            lockedBalance: Money::fromSantim($lockedSantim)
         );
     }
 }
