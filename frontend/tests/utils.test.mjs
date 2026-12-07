@@ -58,3 +58,16 @@ test('auth modules do not store bearer tokens in localStorage', () => {
     );
   }
 });
+
+test('ContactUsSection posts real tickets to API instead of faking client codes', () => {
+  const contactCode = fs.readFileSync(path.join(srcRoot, 'shared/ui/ContactUsSection.jsx'), 'utf8');
+  assert.equal(contactCode.includes('submitSupportTicketApi'), true);
+  assert.equal(contactCode.includes('Math.random()'), false);
+});
+
+test('App registers recovery and legal policy routes', () => {
+  const appCode = fs.readFileSync(path.join(srcRoot, 'App.jsx'), 'utf8');
+  for (const route of ['/forgot-password', '/reset-password', '/terms', '/privacy', '/anti-fraud']) {
+    assert.equal(appCode.includes(`path="${route}"`), true, `Missing route ${route} in App.jsx`);
+  }
+});

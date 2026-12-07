@@ -1231,6 +1231,33 @@ export default function LandingPage() {
                     {t('landing.contactSupportLink')}
                   </a>
                 </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/terms')}
+                    className="hover:text-emerald-400 transition-colors"
+                  >
+                    {t('landing.termsLink')}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/privacy')}
+                    className="hover:text-emerald-400 transition-colors"
+                  >
+                    {t('landing.privacyLink')}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/anti-fraud')}
+                    className="hover:text-emerald-400 transition-colors"
+                  >
+                    {t('landing.antiFraudLink')}
+                  </button>
+                </li>
               </ul>
             </div>
 

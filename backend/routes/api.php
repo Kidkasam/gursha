@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\SupportTicketController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -9,6 +10,10 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
+Route::post('/support/contact', [SupportTicketController::class, 'store'])
+    ->middleware('throttle:5,1')
+    ->name('api.support.contact');
+
 // Deep infrastructure health probe (accessible via /api/health and /api/healthz)
 Route::match(['GET', 'HEAD'], '/health', $healthHandler = function () {
     $dbOk = false;
@@ -16,8 +21,8 @@ Route::match(['GET', 'HEAD'], '/health', $healthHandler = function () {
     try {
         DB::connection()->getPdo();
         $dbOk = true;
-    } catch (\Throwable $e) {
-        $dbMessage = 'unreachable: ' . $e->getMessage();
+    } catch (Throwable $e) {
+        $dbMessage = 'unreachable: '.$e->getMessage();
     }
 
     $cacheOk = false;
@@ -25,20 +30,20 @@ Route::match(['GET', 'HEAD'], '/health', $healthHandler = function () {
     try {
         Cache::put('health_probe', true, 10);
         $cacheOk = (bool) Cache::get('health_probe');
-        if (!$cacheOk) {
+        if (! $cacheOk) {
             $cacheMessage = 'cache write/read failed';
         }
-    } catch (\Throwable) {
+    } catch (Throwable) {
         $cacheMessage = 'unreachable';
     }
 
     $healthy = $dbOk && $cacheOk;
 
     return response()->json([
-        'status'    => $healthy ? 'healthy' : 'degraded',
-        'services'  => [
+        'status' => $healthy ? 'healthy' : 'degraded',
+        'services' => [
             'database' => $dbMessage,
-            'cache'    => $cacheMessage,
+            'cache' => $cacheMessage,
         ],
         'timestamp' => now()->toIso8601String(),
     ], $healthy ? 200 : 503);

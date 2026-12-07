@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from '@/shared/i18n/LanguageContext';
+import { submitSupportTicketApi } from '@/shared/api/supportApi';
 import Button from './Button';
 import SpotlightCard from './SpotlightCard';
 import SlidingTabs from './SlidingTabs';
@@ -22,6 +23,8 @@ export default function ContactUsSection() {
   const [contact, setContact] = useState('');
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [submittedTicket, setSubmittedTicket] = useState(null);
   const [copiedKey, setCopiedKey] = useState(null);
 
@@ -35,8 +38,9 @@ export default function ContactUsSection() {
     }, 1800);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError('');
     const errs = {};
     if (!name.trim()) errs.name = t('landing.contactSection.nameErr');
     if (!contact.trim()) errs.contact = t('landing.contactSection.contactErr');
@@ -50,21 +54,43 @@ export default function ContactUsSection() {
     }
 
     setErrors({});
-    const code = `GRS-${Math.floor(1000 + Math.random() * 9000)}`;
-    setSubmittedTicket({
-      code,
-      topicLabel:
-        topic === 'viewer'
-          ? t('landing.contactSection.topicViewerLabel')
-          : topic === 'payout'
-          ? t('landing.contactSection.topicPayoutLabel')
-          : t('landing.contactSection.topicAdvertiserLabel'),
-      contact: contact.trim(),
-    });
+    setSubmitting(true);
+    try {
+      const res = await submitSupportTicketApi({
+        topic,
+        name: name.trim(),
+        contact: contact.trim(),
+        message: message.trim(),
+      });
+      const ticketCode = res?.data?.ticket_code || 'GRS-OPEN';
+      setSubmittedTicket({
+        code: ticketCode,
+        topicLabel:
+          topic === 'viewer'
+            ? t('landing.contactSection.topicViewerLabel')
+            : topic === 'payout'
+            ? t('landing.contactSection.topicPayoutLabel')
+            : t('landing.contactSection.topicAdvertiserLabel'),
+        contact: contact.trim(),
+      });
+    } catch (err) {
+      if (err.response?.data?.errors) {
+        const backendErrs = {};
+        for (const [k, v] of Object.entries(err.response.data.errors)) {
+          backendErrs[k] = Array.isArray(v) ? v[0] : v;
+        }
+        setErrors(backendErrs);
+      } else {
+        setSubmitError(err.response?.data?.message || t('landing.contactSection.sendFailedErr'));
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleResetForm = () => {
     setSubmittedTicket(null);
+    setSubmitError('');
     setName('');
     setContact('');
     setMessage('');
@@ -254,6 +280,12 @@ export default function ContactUsSection() {
                     )}
                   </div>
 
+                  {submitError && (
+                    <div className="p-3 rounded-xl bg-red-950/60 border border-red-800/70 text-xs text-red-300">
+                      {submitError}
+                    </div>
+                  )}
+
                   <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <span className="text-[11px] text-slate-500 flex items-center gap-1.5">
                       <IconShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -264,9 +296,11 @@ export default function ContactUsSection() {
                       type="submit"
                       variant="primary"
                       size="md"
+                      loading={submitting}
+                      disabled={submitting}
                       className="font-bold text-xs px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 rounded-xl shadow-[0_0_20px_rgba(16,185,129,0.25)]"
                     >
-                      {t('landing.contactSection.sendBtn')}
+                      {submitting ? t('landing.contactSection.sendingBtn') : t('landing.contactSection.sendBtn')}
                     </Button>
                   </div>
                 </motion.form>

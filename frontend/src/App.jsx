@@ -23,9 +23,12 @@ const AuthenticatedLayout = lazyWithReload(() => import('@/shared/layouts/Authen
 const GuestLayout = lazyWithReload(() => import('@/shared/layouts/GuestLayout'));
 
 const LandingPage = lazyWithReload(() => import('@/shared/pages/LandingPage'));
+const LegalPolicyPage = lazyWithReload(() => import('@/shared/pages/LegalPolicyPage'));
 const NotFoundPage = lazyWithReload(() => import('@/shared/pages/NotFoundPage'));
 const LoginPage = lazyWithReload(() => import('@/modules/auth-identity/pages/LoginPage'));
 const RegisterPage = lazyWithReload(() => import('@/modules/auth-identity/pages/RegisterPage'));
+const ForgotPasswordPage = lazyWithReload(() => import('@/modules/auth-identity/pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazyWithReload(() => import('@/modules/auth-identity/pages/ResetPasswordPage'));
 const ProfileSettingsPage = lazyWithReload(() => import('@/modules/auth-identity/pages/ProfileSettingsPage'));
 const FeedPage = lazyWithReload(() => import('@/modules/campaign-media/pages/FeedPage'));
 const PlaybackSessionPage = lazyWithReload(() => import('@/modules/anti-cheat-quiz/pages/PlaybackSessionPage'));
@@ -168,6 +171,29 @@ function AppRoutes() {
           </RequireGuest>
         }
       />
+      <Route
+        path="/forgot-password"
+        element={
+          <RequireGuest>
+            <GuestLayout>
+              <ForgotPasswordPage />
+            </GuestLayout>
+          </RequireGuest>
+        }
+      />
+      <Route
+        path="/reset-password"
+        element={
+          <RequireGuest>
+            <GuestLayout>
+              <ResetPasswordPage />
+            </GuestLayout>
+          </RequireGuest>
+        }
+      />
+      <Route path="/terms" element={<LegalPolicyPage section="terms" />} />
+      <Route path="/privacy" element={<LegalPolicyPage section="privacy" />} />
+      <Route path="/anti-fraud" element={<LegalPolicyPage section="anti-fraud" />} />
 
       {/* ========================================================
           PUBLIC ROOT / VIEWER EARNING WORKSPACE

@@ -42,8 +42,21 @@ export default function GuestLayout({ children }) {
       </div>
 
       {/* Footer */}
-      <footer className="mt-8 text-center text-xs text-zinc-500 relative z-10">
-        {t('auth.guestFooter', { year: new Date().getFullYear() })}
+      <footer className="mt-8 text-center text-xs text-zinc-500 relative z-10 space-y-2">
+        <p>{t('auth.guestFooter', { year: new Date().getFullYear() })}</p>
+        <div className="flex items-center justify-center gap-4 text-[11px]">
+          <Link to="/terms" className="hover:text-emerald-400 transition">
+            {t('auth.termsLinkText')}
+          </Link>
+          <span className="text-zinc-700">·</span>
+          <Link to="/privacy" className="hover:text-emerald-400 transition">
+            {t('auth.privacyLinkText')}
+          </Link>
+          <span className="text-zinc-700">·</span>
+          <Link to="/anti-fraud" className="hover:text-emerald-400 transition">
+            {t('auth.antiFraudLinkText')}
+          </Link>
+        </div>
       </footer>
     </div>
   );
