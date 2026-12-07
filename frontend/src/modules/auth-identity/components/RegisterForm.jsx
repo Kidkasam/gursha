@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button, TextInput, Dropdown, TurnstileWidget, IconEye, IconEyeOff } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
@@ -34,6 +35,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   // Form fields
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get('phone') || '';
@@ -75,6 +77,12 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     const errs = {};
     if (!firstName.trim()) errs.first_name = t('auth.firstNameRequiredErr');
     if (!lastName.trim()) errs.last_name = t('auth.lastNameRequiredErr');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      errs.email = t('auth.emailRequiredErr');
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      errs.email = t('auth.invalidEmailErr');
+    }
     const cleanPhone = normalizePhone(phone);
     if (!cleanPhone) {
       errs.phone = t('auth.phoneRequiredErr');
@@ -109,6 +117,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       const res = await register({
         name: fullName,
         phone: cleanPhone,
+        email: cleanEmail,
         birth_date: birthDate,
         gender,
         city,
@@ -304,6 +313,17 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         )}
       </div>
 
+      {/* Recovery Email */}
+      <TextInput
+        type="email"
+        label={`${t('auth.emailLabel')} ${t('auth.emailHint')}`}
+        placeholder={t('auth.emailPlaceholder')}
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        error={fieldErrors.email}
+        required
+      />
+
       {/* Demographics Grid: Age Bracket & Gender (Required by Advertisers) */}
       <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 flex flex-col gap-3">
         <div className="flex items-center justify-between">
@@ -414,8 +434,20 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         </Button>
       </div>
 
-      <p className="text-[11px] text-center text-slate-400">
-        {t('auth.registerTerms')}
+      <p className="text-[11px] text-center text-slate-400 leading-relaxed">
+        {t('auth.agreeToPrefix')}{' '}
+        <Link to="/terms" className="text-emerald-400 hover:underline font-medium">
+          {t('auth.termsLinkText')}
+        </Link>
+        ,{' '}
+        <Link to="/privacy" className="text-emerald-400 hover:underline font-medium">
+          {t('auth.privacyLinkText')}
+        </Link>{' '}
+        &{' '}
+        <Link to="/anti-fraud" className="text-emerald-400 hover:underline font-medium">
+          {t('auth.antiFraudLinkText')}
+        </Link>
+        .
       </p>
 
       {onSwitchToLogin && (

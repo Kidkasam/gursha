@@ -13,6 +13,7 @@ class DemographicProfileResource extends JsonResource
     {
         return [
             'name' => $this->resource->name ?? null,
+            'email' => $this->resource->email ?? null,
             'company_name' => $this->resource->company_name ?? null,
             'birth_date' => $this->resource->birth_date?->format('Y-m-d') ?? null,
             'age' => $this->resource->age ?? null,

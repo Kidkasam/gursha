@@ -23,13 +23,14 @@ class DatabaseSeeder extends Seeder
         $viewer = User::updateOrCreate(
             ['phone' => '0911223344'],
             [
-                'name'              => 'Abebe Bikila',
-                'password'          => Hash::make('password123'),
+                'name' => 'Abebe Bikila',
+                'email' => 'viewer@gursha.et',
+                'password' => Hash::make('password123'),
                 'phone_verified_at' => now(),
-                'role'              => UserRole::VIEWER,
-                'gender'            => 'male',
-                'birth_date'        => '1995-05-15',
-                'city'              => 'Addis Ababa',
+                'role' => UserRole::VIEWER,
+                'gender' => 'male',
+                'birth_date' => '1995-05-15',
+                'city' => 'Addis Ababa',
             ]
         );
 
@@ -37,12 +38,13 @@ class DatabaseSeeder extends Seeder
         $advertiser = User::updateOrCreate(
             ['phone' => '0922334455'],
             [
-                'name'              => 'Ethio Telecom Marketing',
-                'password'          => Hash::make('password123'),
+                'name' => 'Ethio Telecom Marketing',
+                'email' => 'advertiser@gursha.et',
+                'password' => Hash::make('password123'),
                 'phone_verified_at' => now(),
-                'role'              => UserRole::ADVERTISER,
-                'company_name'      => 'Ethio Telecom',
-                'city'              => 'Addis Ababa',
+                'role' => UserRole::ADVERTISER,
+                'company_name' => 'Ethio Telecom',
+                'city' => 'Addis Ababa',
             ]
         );
 
@@ -50,11 +52,12 @@ class DatabaseSeeder extends Seeder
         User::updateOrCreate(
             ['phone' => '0933445566'],
             [
-                'name'              => 'System Administrator',
-                'password'          => Hash::make('password123'),
+                'name' => 'System Administrator',
+                'email' => 'admin@gursha.et',
+                'password' => Hash::make('password123'),
                 'phone_verified_at' => now(),
-                'role'              => UserRole::ADMIN,
-                'city'              => 'Addis Ababa',
+                'role' => UserRole::ADMIN,
+                'city' => 'Addis Ababa',
             ]
         );
 
@@ -62,35 +65,35 @@ class DatabaseSeeder extends Seeder
         $telebirrCampaign = Campaign::updateOrCreate(
             ['title' => 'Send Money Instantly with Telebirr'],
             [
-                'advertiser_id'    => $advertiser->id,
-                'video_url'        => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-                'budget'           => 5000.00,
+                'advertiser_id' => $advertiser->id,
+                'video_url' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+                'budget' => 5000.00,
                 'remaining_budget' => 4950.00,
-                'reward_per_view'  => 5.00,
-                'status'           => CampaignStatus::ACTIVE,
-                'started_at'       => now()->subDays(1),
-                'completed_at'     => now()->addDays(30),
+                'reward_per_view' => 5.00,
+                'status' => CampaignStatus::ACTIVE,
+                'started_at' => now()->subDays(1),
+                'completed_at' => now()->addDays(30),
             ]
         );
 
         Question::updateOrCreate(
             [
-                'campaign_id'   => $telebirrCampaign->id,
+                'campaign_id' => $telebirrCampaign->id,
                 'question_text' => 'What is the fastest way to send money across Ethiopia using your smartphone?',
             ],
             [
-                'options'        => ['Telebirr SuperApp', 'Bank Paper Cheque', 'Postal Mail', 'In-Person Cash Deposit'],
+                'options' => ['Telebirr SuperApp', 'Bank Paper Cheque', 'Postal Mail', 'In-Person Cash Deposit'],
                 'correct_option' => 'Telebirr SuperApp',
             ]
         );
 
         Question::updateOrCreate(
             [
-                'campaign_id'   => $telebirrCampaign->id,
+                'campaign_id' => $telebirrCampaign->id,
                 'question_text' => 'Which financial service was highlighted in the demonstration?',
             ],
             [
-                'options'        => ['Instant Digital Transfer', 'Stock Market IPO', 'Foreign Currency Bond', 'Physical Gold Trading'],
+                'options' => ['Instant Digital Transfer', 'Stock Market IPO', 'Foreign Currency Bond', 'Physical Gold Trading'],
                 'correct_option' => 'Instant Digital Transfer',
             ]
         );
@@ -99,35 +102,35 @@ class DatabaseSeeder extends Seeder
         $airlineCampaign = Campaign::updateOrCreate(
             ['title' => 'Ethiopian Airlines: Connect Africa to the World'],
             [
-                'advertiser_id'    => $advertiser->id,
-                'video_url'        => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-                'budget'           => 10000.00,
+                'advertiser_id' => $advertiser->id,
+                'video_url' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+                'budget' => 10000.00,
                 'remaining_budget' => 9800.00,
-                'reward_per_view'  => 10.00,
-                'status'           => CampaignStatus::ACTIVE,
-                'started_at'       => now()->subDays(2),
-                'completed_at'     => now()->addDays(60),
+                'reward_per_view' => 10.00,
+                'status' => CampaignStatus::ACTIVE,
+                'started_at' => now()->subDays(2),
+                'completed_at' => now()->addDays(60),
             ]
         );
 
         Question::updateOrCreate(
             [
-                'campaign_id'   => $airlineCampaign->id,
+                'campaign_id' => $airlineCampaign->id,
                 'question_text' => 'Which airline is recognized as the leading flag carrier of Africa?',
             ],
             [
-                'options'        => ['Ethiopian Airlines', 'Delta Air Lines', 'Lufthansa Cargo', 'Ryanair'],
+                'options' => ['Ethiopian Airlines', 'Delta Air Lines', 'Lufthansa Cargo', 'Ryanair'],
                 'correct_option' => 'Ethiopian Airlines',
             ]
         );
 
         Question::updateOrCreate(
             [
-                'campaign_id'   => $airlineCampaign->id,
+                'campaign_id' => $airlineCampaign->id,
                 'question_text' => 'What modern aircraft was featured in the journey?',
             ],
             [
-                'options'        => ['Boeing 787 Dreamliner', 'Wright Flyer', 'Hot Air Balloon', 'Crop Duster Plane'],
+                'options' => ['Boeing 787 Dreamliner', 'Wright Flyer', 'Hot Air Balloon', 'Crop Duster Plane'],
                 'correct_option' => 'Boeing 787 Dreamliner',
             ]
         );
@@ -136,24 +139,24 @@ class DatabaseSeeder extends Seeder
         $feresCampaign = Campaign::updateOrCreate(
             ['title' => 'Feres: Safe and Affordable Commute in Addis'],
             [
-                'advertiser_id'    => $advertiser->id,
-                'video_url'        => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-                'budget'           => 3000.00,
+                'advertiser_id' => $advertiser->id,
+                'video_url' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+                'budget' => 3000.00,
                 'remaining_budget' => 2900.00,
-                'reward_per_view'  => 3.00,
-                'status'           => CampaignStatus::ACTIVE,
-                'started_at'       => now()->subHours(6),
-                'completed_at'     => now()->addDays(15),
+                'reward_per_view' => 3.00,
+                'status' => CampaignStatus::ACTIVE,
+                'started_at' => now()->subHours(6),
+                'completed_at' => now()->addDays(15),
             ]
         );
 
         Question::updateOrCreate(
             [
-                'campaign_id'   => $feresCampaign->id,
+                'campaign_id' => $feresCampaign->id,
                 'question_text' => 'What convenience does the ride-hailing app offer passengers in Addis Ababa?',
             ],
             [
-                'options'        => ['Quick pickup and transparent fare', 'Free international flights', 'Free hotel suites', 'Bicycle rental only'],
+                'options' => ['Quick pickup and transparent fare', 'Free international flights', 'Free hotel suites', 'Bicycle rental only'],
                 'correct_option' => 'Quick pickup and transparent fare',
             ]
         );

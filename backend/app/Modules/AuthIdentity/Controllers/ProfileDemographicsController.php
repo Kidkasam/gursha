@@ -16,18 +16,19 @@ class ProfileDemographicsController extends Controller
     public function update(UpdateDemographicsRequest $request, UpdateDemographicsAction $action): JsonResponse
     {
         $dto = new UserDemographicDTO(
-            birthDate:   $request->validated('birth_date'),
-            gender:      $request->validated('gender'),
-            city:        $request->validated('city'),
-            name:        $request->validated('name'),
+            birthDate: $request->validated('birth_date'),
+            gender: $request->validated('gender'),
+            city: $request->validated('city'),
+            name: $request->validated('name'),
             companyName: $request->validated('company_name'),
+            email: $request->validated('email'),
         );
 
         $action->execute($request->user(), $dto);
 
         return response()->json([
             'message' => 'Demographics updated successfully.',
-            'data'    => new DemographicProfileResource($request->user()->fresh()),
+            'data' => new DemographicProfileResource($request->user()->fresh()),
         ], 200);
     }
 }

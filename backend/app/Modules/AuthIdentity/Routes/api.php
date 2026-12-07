@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\AuthIdentity\Controllers\LoginController;
+use App\Modules\AuthIdentity\Controllers\PasswordRecoveryController;
 use App\Modules\AuthIdentity\Controllers\PhoneOtpController;
 use App\Modules\AuthIdentity\Controllers\ProfileDemographicsController;
 use App\Modules\AuthIdentity\Controllers\RegisterController;
@@ -19,6 +20,8 @@ Route::post('api/auth/telegram/webhook', [TelegramAuthController::class, 'webhoo
 Route::prefix('api/auth')->name('api.auth.')->middleware('api')->group(function () {
     Route::post('/register', RegisterController::class)->name('register');
     Route::post('/login', LoginController::class)->middleware('throttle:10,1')->name('login');
+    Route::post('/forgot-password', [PasswordRecoveryController::class, 'forgot'])->middleware('throttle:5,1')->name('password.forgot');
+    Route::post('/reset-password', [PasswordRecoveryController::class, 'reset'])->middleware('throttle:5,1')->name('password.reset');
     Route::post('/otp/send', [PhoneOtpController::class, 'send'])->middleware('throttle:5,1')->name('otp.send');
     Route::post('/otp/verify', [PhoneOtpController::class, 'verify'])->middleware('throttle:5,1')->name('otp.verify');
     Route::post('/telegram/start', [TelegramAuthController::class, 'start'])->middleware('throttle:5,1')->name('telegram.start');
@@ -52,5 +55,6 @@ Route::prefix('api/auth')->name('api.auth.')->middleware('api')->group(function 
         })->name('logout');
 
         Route::put('/demographics', [ProfileDemographicsController::class, 'update'])->name('demographics.update');
+        Route::post('/change-password', [PasswordRecoveryController::class, 'changePassword'])->middleware('throttle:5,1')->name('password.change');
     });
 });

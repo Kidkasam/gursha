@@ -15,6 +15,7 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'phone' => $this->phone,
+            'email' => $this->email,
             'role' => $this->role instanceof \BackedEnum ? $this->role->value : $this->role,
             'company_name' => $this->company_name,
             'gender' => $this->gender,

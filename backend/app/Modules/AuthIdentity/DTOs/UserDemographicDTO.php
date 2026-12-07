@@ -13,6 +13,7 @@ final readonly class UserDemographicDTO
         public ?string $gender = null,
         public ?string $city = null,
         public ?string $name = null,
-        public ?string $companyName = null
+        public ?string $companyName = null,
+        public ?string $email = null
     ) {}
 }

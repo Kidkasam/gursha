@@ -21,13 +21,17 @@ class RegisterRequest extends FormRequest
             $phone = trim((string) $this->input('phone'));
             $phone = preg_replace('/[\s\-\(\)]+/', '', $phone);
             if (str_starts_with($phone, '+251')) {
-                $phone = '0' . substr($phone, 4);
+                $phone = '0'.substr($phone, 4);
             } elseif (str_starts_with($phone, '251')) {
-                $phone = '0' . substr($phone, 3);
+                $phone = '0'.substr($phone, 3);
             } elseif (preg_match('/^[79]\d{8}$/', $phone)) {
-                $phone = '0' . $phone;
+                $phone = '0'.$phone;
             }
             $this->merge(['phone' => $phone]);
+        }
+        if ($this->has('email')) {
+            $trimmedEmail = strtolower(trim((string) $this->input('email')));
+            $this->merge(['email' => $trimmedEmail === '' ? null : $trimmedEmail]);
         }
     }
 
@@ -36,6 +40,7 @@ class RegisterRequest extends FormRequest
         return [
             'name' => ['required', 'string'],
             'phone' => ['required', 'string', 'unique:users,phone', 'regex:/^0[79]\d{8}$/'],
+            'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
             'company_name' => ['nullable', 'string'],
             'city' => ['nullable', 'string'],

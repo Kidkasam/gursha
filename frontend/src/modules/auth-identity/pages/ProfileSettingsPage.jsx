@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { updateDemographicsApi } from '../api/authApi';
+import { changePasswordApi, updateDemographicsApi } from '../api/authApi';
 import PhoneVerificationPanel from '../components/PhoneVerificationPanel';
 import { fetchWalletOverviewApi } from '@/modules/ledger-wallet/api/walletApi';
 import { fetchManagedCampaignsApi } from '@/modules/campaign-media/api/campaignApi';
@@ -72,16 +72,25 @@ export default function ProfileSettingsPage() {
 
   // Editable Profile / Demographics state
   const [fullName, setFullName] = useState(user?.name || '');
+  const [email, setEmail] = useState(user?.email || '');
   const [companyName, setCompanyName] = useState(user?.company_name || '');
   const [birthDate, setBirthDate] = useState(user?.demographics?.birth_date || user?.birth_date || '');
   const [gender, setGender] = useState(user?.demographics?.gender || user?.gender || '');
   const [city, setCity] = useState(user?.demographics?.city || user?.city || 'Addis Ababa');
   const [saving, setSaving] = useState(false);
 
+  // Change Password state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [passwordErrors, setPasswordErrors] = useState({});
+  const [savingPassword, setSavingPassword] = useState(false);
+
   // Sync form inputs when fresh user object arrives from /auth/me
   useEffect(() => {
     if (!user) return;
     setFullName(user.name || '');
+    setEmail(user.email || '');
     setCompanyName(user.company_name || '');
     setBirthDate(user.demographics?.birth_date || user.birth_date || '');
     setGender(user.demographics?.gender || user.gender || '');
@@ -168,6 +177,7 @@ export default function ProfileSettingsPage() {
     try {
       const payload = {
         name: fullName.trim(),
+        email: email.trim() ? email.trim().toLowerCase() : null,
         city: city || null,
         ...(isAdvertiser ? { company_name: companyName.trim() } : {}),
         ...(isViewer
@@ -184,6 +194,7 @@ export default function ProfileSettingsPage() {
         const merged = {
           ...user,
           name: response?.data?.name || payload.name,
+          email: response?.data?.email ?? payload.email ?? user.email,
           company_name: response?.data?.company_name ?? payload.company_name ?? user.company_name,
           city: response?.data?.city ?? payload.city,
           birth_date: response?.data?.birth_date ?? payload.birth_date,
@@ -201,6 +212,46 @@ export default function ProfileSettingsPage() {
       showToast(err?.response?.data?.message || t('profile.saveFailedErr'), 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPasswordErrors({});
+
+    const errs = {};
+    if (!currentPassword) errs.current_password = t('auth.passwordRequiredErr');
+    if (newPassword.length < 8) errs.password = t('profile.passwordMin8Err');
+    if (newPassword !== confirmNewPassword) errs.password_confirmation = t('profile.passwordMismatchErr');
+
+    if (Object.keys(errs).length > 0) {
+      setPasswordErrors(errs);
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await changePasswordApi({
+        current_password: currentPassword,
+        password: newPassword,
+        password_confirmation: confirmNewPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      showToast(t('profile.passwordUpdatedToast'), 'success');
+    } catch (err) {
+      if (err?.response?.data?.errors) {
+        const errsMap = {};
+        for (const [k, v] of Object.entries(err.response.data.errors)) {
+          errsMap[k] = Array.isArray(v) ? v[0] : v;
+        }
+        setPasswordErrors(errsMap);
+      } else {
+        showToast(err?.response?.data?.message || t('profile.saveFailedErr'), 'error');
+      }
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -522,6 +573,9 @@ export default function ProfileSettingsPage() {
             <span className="font-mono text-zinc-200 font-medium mt-0.5 block">
               {user?.phone || t('profile.notSet')}
             </span>
+            <span className="text-[11px] font-mono text-zinc-400 mt-0.5 block truncate">
+              {user?.email || t('profile.notSet')}
+            </span>
           </div>
 
           <div className="px-5 py-3">
@@ -788,6 +842,14 @@ export default function ProfileSettingsPage() {
               )}
             </div>
 
+            <TextInput
+              type="email"
+              label={t('profile.emailField')}
+              placeholder={t('profile.emailPlaceholder')}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+
             {isViewer && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <TextInput
@@ -903,6 +965,63 @@ export default function ProfileSettingsPage() {
                 {t('common.amharic')}
               </button>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4">
+            <div className="border-b border-white/[0.06] pb-3">
+              <h3 className="font-display text-sm font-bold text-white">
+                {t('profile.changePasswordHeading')}
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                {t('profile.changePasswordDesc')}
+              </p>
+            </div>
+
+            <form onSubmit={handleChangePassword} className="space-y-3.5">
+              <TextInput
+                type="password"
+                label={t('profile.currentPasswordLabel')}
+                placeholder="••••••••"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                error={passwordErrors.current_password}
+                required
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <TextInput
+                  type="password"
+                  label={t('profile.newPasswordLabel')}
+                  placeholder="••••••••"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  error={passwordErrors.password}
+                  required
+                />
+                <TextInput
+                  type="password"
+                  label={t('profile.confirmNewPasswordLabel')}
+                  placeholder="••••••••"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  error={passwordErrors.password_confirmation}
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  loading={savingPassword}
+                  disabled={savingPassword}
+                  className="font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
+                >
+                  {savingPassword ? t('profile.updatingPassword') : t('profile.updatePasswordBtn')}
+                </Button>
+              </div>
+            </form>
           </div>
 
           <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">

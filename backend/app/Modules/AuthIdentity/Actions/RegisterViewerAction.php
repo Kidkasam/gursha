@@ -19,6 +19,7 @@ class RegisterViewerAction
         $user = User::create([
             'name' => $data['name'],
             'phone' => $data['phone'],
+            'email' => isset($data['email']) ? strtolower(trim((string) $data['email'])) : null,
             'password' => $data['password'],
             'role' => UserRole::VIEWER,
             'gender' => $data['gender'] ?? null,

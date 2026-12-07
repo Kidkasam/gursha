@@ -12,6 +12,23 @@ export async function loginApi(credentials) {
   return response.data;
 }
 
+export async function forgotPasswordApi(payload) {
+  await ensureCsrfCookie(true);
+  const response = await apiClient.post('/auth/forgot-password', payload);
+  return response.data;
+}
+
+export async function resetPasswordApi(payload) {
+  await ensureCsrfCookie(true);
+  const response = await apiClient.post('/auth/reset-password', payload);
+  return response.data;
+}
+
+export async function changePasswordApi(payload) {
+  const response = await apiClient.post('/auth/change-password', payload);
+  return response.data;
+}
+
 export async function sendOtpApi(phone) {
   const response = await apiClient.post('/auth/otp/send', { phone });
   return response.data;

@@ -54,7 +54,7 @@ class ChapaCheckoutService
         $payload = [
             'amount' => (string) $amount->amount,
             'currency' => 'ETB',
-            'email' => "advertiser-{$advertiser->id}@gursha.et",
+            'email' => $advertiser->email ?: "advertiser-{$advertiser->id}@gursha.et",
             'first_name' => $firstName,
             'last_name' => $lastName,
             'tx_ref' => $reference,

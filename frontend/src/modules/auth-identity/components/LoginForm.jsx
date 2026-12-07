@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button, TextInput, TurnstileWidget, IconEye, IconEyeOff, IconUser } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
@@ -132,29 +133,39 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
         )}
       </div>
 
-      {/* Password with Eye icon toggle */}
-      <div className="relative">
-        <TextInput
-          type={showPassword ? 'text' : 'password'}
-          label={t('auth.password')}
-          placeholder="••••••••"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={fieldErrors.password}
-          required
-        />
-        <button
-          type="button"
-          onClick={() => setShowPassword(!showPassword)}
-          className="absolute right-3 top-8 p-1 text-slate-500 hover:text-slate-300 rounded-md transition"
-          aria-label={showPassword ? t('auth.hidePasswordAria') : t('auth.showPasswordAria')}
-        >
-          {showPassword ? (
-            <IconEyeOff className="w-4 h-4 text-slate-400" />
-          ) : (
-            <IconEye className="w-4 h-4 text-slate-500" />
-          )}
-        </button>
+      {/* Password with Eye icon toggle & Forgot Password Link */}
+      <div className="space-y-1">
+        <div className="relative">
+          <TextInput
+            type={showPassword ? 'text' : 'password'}
+            label={t('auth.password')}
+            placeholder="••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={fieldErrors.password}
+            required
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword(!showPassword)}
+            className="absolute right-3 top-8 p-1 text-slate-500 hover:text-slate-300 rounded-md transition"
+            aria-label={showPassword ? t('auth.hidePasswordAria') : t('auth.showPasswordAria')}
+          >
+            {showPassword ? (
+              <IconEyeOff className="w-4 h-4 text-slate-400" />
+            ) : (
+              <IconEye className="w-4 h-4 text-slate-500" />
+            )}
+          </button>
+        </div>
+        <div className="flex justify-end">
+          <Link
+            to="/forgot-password"
+            className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 transition"
+          >
+            {t('auth.forgotPasswordLink')}
+          </Link>
+        </div>
       </div>
 
       {/* Cloudflare Turnstile Checkbox */}
