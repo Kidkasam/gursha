@@ -11,9 +11,13 @@ use App\Shared\Enums\UserRole;
 use App\Shared\Models\AuditLog;
 use App\Shared\Models\SupportTicket;
 use App\Shared\Rules\TurnstileRule;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Transport\ResendTransport;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
@@ -258,5 +262,26 @@ class PasswordRecoveryAndSupportTest extends TestCase
             app()->detectEnvironment(fn () => 'testing');
             config(['services.cloudflare.turnstile_secret_key' => $originalSecret]);
         }
+    }
+
+    public function test_resend_mailer_and_encrypted_queued_reset_notification_work_cleanly(): void
+    {
+        config(['services.resend.key' => 're_test_dummy_key_123']);
+
+        $transport = Mail::mailer('resend')->getSymfonyTransport();
+        $this->assertInstanceOf(ResendTransport::class, $transport);
+
+        $notification = new ResetPasswordNotification(
+            'test-reset-token',
+            'https://gursha.com/reset-password?token=test-reset-token&email=dawit%40example.com'
+        );
+
+        $this->assertInstanceOf(ShouldQueue::class, $notification);
+        $this->assertInstanceOf(ShouldBeEncrypted::class, $notification);
+        $this->assertTrue($notification->afterCommit);
+
+        $mailMessage = $notification->toMail($this->viewer);
+        $this->assertSame('Reset your Gursha password', $mailMessage->subject);
+        $this->assertStringContainsString('/reset-password?token=test-reset-token', (string) $mailMessage->actionUrl);
     }
 }
