@@ -23,14 +23,23 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
+# Install PHP dependencies first to maximize layer caching
+COPY composer.json composer.lock ./
+RUN COMPOSER_ALLOW_SUPERUSER=1 composer install \
+    --no-dev \
+    --no-scripts \
+    --prefer-dist \
+    --no-interaction
+
 # Copy Caddyfile configuration
 COPY Caddyfile /etc/caddy/Caddyfile
 
 # Copy application code
 COPY . .
 
-# Set directory permissions and run FrankenPHP as non-root www-data user
+# Generate optimized autoloader/package manifest and set permissions for www-data
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache /data/caddy /config/caddy \
+    && COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload --no-dev --optimize --no-interaction \
     && chown -R www-data:www-data /var/www/html /data/caddy /config/caddy \
     && chmod -R 775 storage bootstrap/cache
 
