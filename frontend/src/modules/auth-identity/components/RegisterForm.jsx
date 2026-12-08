@@ -1,36 +1,33 @@
 import React, { useState } from 'react';
-import { Button, TextInput, Dropdown } from '@/shared/ui';
+import { Link } from 'react-router-dom';
+import { Button, TextInput, Dropdown, TurnstileWidget, IconEye, IconEyeOff } from '@/shared/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
+import { useTranslation } from '@/shared/i18n';
 import PhoneOtpInput from './PhoneOtpInput';
-
-const AGE_BRACKET_OPTIONS = [
-  { value: '18-24', label: '18 - 24 years old' },
-  { value: '25-34', label: '25 - 34 years old' },
-  { value: '35-44', label: '35 - 44 years old' },
-  { value: '45+', label: '45+ years old' },
-];
-
-const GENDER_OPTIONS = [
-  { value: 'male', label: 'Male' },
-  { value: 'female', label: 'Female' },
-];
-
-const CITY_OPTIONS = [
-  { value: 'Addis Ababa', label: 'Addis Ababa' },
-  { value: 'Hawassa', label: 'Hawassa' },
-  { value: 'Adama', label: 'Adama (Nazret)' },
-  { value: 'Bahir Dar', label: 'Bahir Dar' },
-  { value: 'Dire Dawa', label: 'Dire Dawa' },
-  { value: 'Mekelle', label: 'Mekelle' },
-  { value: 'Gondar', label: 'Gondar' },
-  { value: 'Jimma', label: 'Jimma' },
-  { value: 'Other', label: 'Other City' },
-];
+import TelegramVerifyPanel from './TelegramVerifyPanel';
 
 export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   const { register, verifyOtp, sendOtpApi, loading } = useAuth();
   const { showToast } = useToast();
+  const { t } = useTranslation();
+
+  const GENDER_OPTIONS = [
+    { value: 'male', label: t('common.genders.male') },
+    { value: 'female', label: t('common.genders.female') },
+  ];
+
+  const CITY_OPTIONS = [
+    { value: 'Addis Ababa', label: t('common.cities.Addis Ababa') },
+    { value: 'Hawassa', label: t('common.cities.Hawassa') },
+    { value: 'Adama', label: t('common.cities.Adama') },
+    { value: 'Bahir Dar', label: t('common.cities.Bahir Dar') },
+    { value: 'Dire Dawa', label: t('common.cities.Dire Dawa') },
+    { value: 'Mekelle', label: t('common.cities.Mekelle') },
+    { value: 'Gondar', label: t('common.cities.Gondar') },
+    { value: 'Jimma', label: t('common.cities.Jimma') },
+    { value: 'Other', label: t('common.cities.Other') },
+  ];
   
   // Step state
   const [step, setStep] = useState('profile'); // 'profile' | 'otp'
@@ -38,18 +35,38 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   // Form fields
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [ageBracket, setAgeBracket] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('phone') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [birthDate, setBirthDate] = useState('');
   const [gender, setGender] = useState('');
   const [city, setCity] = useState('Addis Ababa');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
 
   // Errors & Dev OTP
   const [fieldErrors, setFieldErrors] = useState({});
   const [generalError, setGeneralError] = useState('');
   const [devOtp, setDevOtp] = useState('');
+
+  const normalizePhone = (raw) => {
+    let clean = String(raw || '').trim().replace(/[\s\-\(\)]+/g, '');
+    if (clean.startsWith('+251')) {
+      clean = '0' + clean.slice(4);
+    } else if (clean.startsWith('251')) {
+      clean = '0' + clean.slice(3);
+    } else if (/^[79]\d{8}$/.test(clean)) {
+      clean = '0' + clean;
+    }
+    return clean;
+  };
 
   const handleRegister = async (e) => {
     e.preventDefault();
@@ -58,13 +75,37 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
 
     // Client-side quick checks
     const errs = {};
-    if (!firstName.trim()) errs.first_name = 'First name is required';
-    if (!lastName.trim()) errs.last_name = 'Last name is required';
-    if (!phone.trim()) errs.phone = 'Phone number is required';
-    if (!ageBracket) errs.age_bracket = 'Please select your age bracket';
-    if (!gender) errs.gender = 'Please select your gender';
-    if (password.length < 8) errs.password = 'Password must be at least 8 characters';
-    if (password !== passwordConfirmation) errs.password_confirmation = 'Passwords do not match';
+    if (!firstName.trim()) errs.first_name = t('auth.firstNameRequiredErr');
+    if (!lastName.trim()) errs.last_name = t('auth.lastNameRequiredErr');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      errs.email = t('auth.emailRequiredErr');
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      errs.email = t('auth.invalidEmailErr');
+    }
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      errs.phone = t('auth.phoneRequiredErr');
+    } else if (!/^0[79]\d{8}$/.test(cleanPhone)) {
+      errs.phone = t('auth.invalidEthPhoneErr');
+    }
+    if (!birthDate) {
+      errs.birth_date = t('auth.dobRequiredErr');
+    } else {
+      const dob = new Date(birthDate);
+      const today = new Date();
+      let age = today.getFullYear() - dob.getFullYear();
+      const m = today.getMonth() - dob.getMonth();
+      if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+      if (age < 18) {
+        errs.birth_date = t('auth.minAge18Err');
+      }
+    }
+    if (!gender) errs.gender = t('auth.genderRequiredErr');
+    if (password.length < 8) errs.password = t('auth.passwordMin8Err');
+    if (password !== passwordConfirmation) errs.password_confirmation = t('auth.passwordMismatchErr');
+    const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
+    if (!effectiveTurnstile) errs.turnstile = t('auth.turnstileRegErr');
 
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs);
@@ -75,24 +116,22 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       const fullName = `${firstName.trim()} ${lastName.trim()}`;
       const res = await register({
         name: fullName,
-        phone: phone.trim(),
-        age_bracket: ageBracket,
+        phone: cleanPhone,
+        email: cleanEmail,
+        birth_date: birthDate,
         gender,
         city,
         password,
         password_confirmation: passwordConfirmation,
+        turnstile_token: effectiveTurnstile,
       });
 
-      // Capture dev OTP if returned in local environment
+      // Capture dev OTP returned in local environment; initial SMS was already dispatched by backend registration
       if (res.dev_otp) {
         setDevOtp(res.dev_otp);
-      } else {
-        // Trigger dev OTP send fallback
-        const otpRes = await sendOtpApi(phone.trim());
-        if (otpRes.dev_otp) setDevOtp(otpRes.dev_otp);
       }
 
-      showToast(`Account created! A verification code was sent to ${phone.trim()}`, 'success');
+      showToast(t('auth.accountCreatedToast', { phone: cleanPhone }), 'success');
       setStep('otp');
     } catch (err) {
       if (err.response?.data?.errors) {
@@ -101,9 +140,9 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
           backendErrs[k] = Array.isArray(v) ? v[0] : v;
         }
         setFieldErrors(backendErrs);
-        showToast('Registration failed. Please check the highlighted fields.', 'error');
+        showToast(t('auth.registerFieldsErrToast'), 'error');
       } else {
-        const msg = err.response?.data?.message || 'Registration failed. Please check your connection.';
+        const msg = err.response?.data?.message || t('auth.registerConnErrToast');
         setGeneralError(msg);
         showToast(msg, 'error');
       }
@@ -113,11 +152,11 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   const handleVerifyOtp = async (code) => {
     setGeneralError('');
     try {
-      await verifyOtp({ phone: phone.trim(), code });
-      showToast('Phone verified successfully! Welcome to Gursha.', 'success');
+      await verifyOtp({ phone: normalizePhone(phone), code });
+      showToast(t('auth.phoneVerifiedSuccessToast'), 'success');
       onSuccess?.();
     } catch (err) {
-      const msg = err.response?.data?.message || 'Invalid or expired OTP code.';
+      const msg = err.response?.data?.message || t('auth.otpInvalidErr');
       setGeneralError(msg);
       showToast(msg, 'error');
     }
@@ -125,14 +164,14 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
 
   const handleResendOtp = async () => {
     try {
-      const res = await sendOtpApi(phone.trim());
+      const res = await sendOtpApi(normalizePhone(phone));
       if (res.dev_otp) {
         setDevOtp(res.dev_otp);
       }
-      showToast('A new 6-digit verification code has been sent!', 'info');
+      showToast(t('auth.otpResentToast'), 'info');
     } catch (err) {
-      setGeneralError('Could not resend OTP. Please try again.');
-      showToast('Failed to resend OTP.', 'error');
+      setGeneralError(t('auth.otpResendFailedErr'));
+      showToast(t('auth.otpResendFailedToast'), 'error');
     }
   };
 
@@ -142,36 +181,47 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       <div className="flex flex-col gap-6">
         {/* Progress Bar */}
         <div>
-          <div className="flex justify-between items-center text-xs font-semibold text-slate-500 mb-2">
-            <span>STEP 2 OF 2</span>
-            <span className="text-emerald-600 font-bold">100% COMPLETE</span>
+          <div className="flex justify-between items-center text-xs font-semibold text-slate-400 mb-2">
+            <span>{t('auth.step2Heading')}</span>
+            <span className="text-emerald-400 font-bold">{t('auth.completeLabel')}</span>
           </div>
-          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-            <div className="bg-emerald-500 h-full w-full transition-all duration-500"></div>
+          <div className="w-full bg-white/[0.06] h-2 rounded-full overflow-hidden">
+            <div className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full w-full transition-all duration-500"></div>
           </div>
         </div>
 
         <div className="text-center">
-          <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3 text-xl font-black">
+          <div className="w-12 h-12 bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-xl font-black">
             ✓
           </div>
-          <h3 className="text-xl font-bold text-slate-900">Verify Your Phone Number</h3>
-          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-            We sent a 6-digit verification code to{' '}
-            <strong className="text-slate-800 font-mono text-sm">{phone}</strong>
+          <h3 className="text-xl font-black text-white">{t('auth.otpTitle')}</h3>
+          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+            {t('auth.otpSubtitle')}{' '}
+            <strong className="text-white font-mono text-sm">{phone}</strong>
           </p>
         </div>
 
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2">
-          <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold text-[10px] shrink-0">✓</span>
-          <span><strong>Account registered!</strong> Enter the 6-digit code sent to your phone to activate earnings.</span>
+        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs rounded-lg flex items-center gap-2">
+          <span className="w-5 h-5 rounded-md bg-emerald-500 text-slate-950 flex items-center justify-center font-bold text-[10px] shrink-0">✓</span>
+          <span>{t('auth.otpSentNotice')}</span>
         </div>
 
         {generalError && (
-          <div className="p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-xl text-center">
+          <div className="p-3 bg-rose-950/60 border border-rose-500/35 text-rose-300 text-xs rounded-lg text-center">
             {generalError}
           </div>
         )}
+
+        <TelegramVerifyPanel
+          phone={normalizePhone(phone)}
+          onVerified={() => onSuccess?.()}
+        />
+
+        <div className="flex items-center gap-3 text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+          <div className="h-px bg-white/[0.08] flex-1" />
+          <span>{t('auth.telegramOrSmsCode')}</span>
+          <div className="h-px bg-white/[0.08] flex-1" />
+        </div>
 
         <PhoneOtpInput
           onVerify={handleVerifyOtp}
@@ -180,13 +230,13 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
           loading={loading}
         />
 
-        <div className="text-center pt-2 border-t border-slate-100">
+        <div className="text-center pt-2 border-t border-white/[0.07]">
           <button
             type="button"
             onClick={() => setStep('profile')}
-            className="text-xs text-slate-500 hover:text-slate-800 underline"
+            className="text-xs text-slate-400 hover:text-white underline transition"
           >
-            &larr; Change phone number or details
+            {t('auth.changeDetails')}
           </button>
         </div>
       </div>
@@ -198,17 +248,17 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     <form onSubmit={handleRegister} className="flex flex-col gap-4">
       {/* Progress Bar */}
       <div>
-        <div className="flex justify-between items-center text-xs font-semibold text-slate-500 mb-2">
-          <span>STEP 1 OF 2: VIEWER PROFILE</span>
-          <span className="text-emerald-600 font-bold">50%</span>
+        <div className="flex justify-between items-center text-xs font-semibold text-slate-400 mb-2">
+          <span>{t('auth.step1Progress')}</span>
+          <span className="text-emerald-400 font-bold">50%</span>
         </div>
-        <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+        <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
           <div className="bg-emerald-500 h-full w-1/2 transition-all duration-500"></div>
         </div>
       </div>
 
       {generalError && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-xl text-center">
+        <div className="p-3 bg-red-950/60 border border-red-800 text-red-400 text-xs rounded-xl text-center">
           {generalError}
         </div>
       )}
@@ -216,16 +266,16 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       {/* First & Last Name */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <TextInput
-          label="First Name"
-          placeholder="e.g. Abebe"
+          label={t('auth.firstName')}
+          placeholder={t('auth.firstNamePlaceholder')}
           value={firstName}
           onChange={(e) => setFirstName(e.target.value)}
           error={fieldErrors.first_name || fieldErrors.name}
           required
         />
         <TextInput
-          label="Last Name (Father's Name)"
-          placeholder="e.g. Bikila"
+          label={t('auth.lastName')}
+          placeholder={t('auth.lastNamePlaceholder')}
           value={lastName}
           onChange={(e) => setLastName(e.target.value)}
           error={fieldErrors.last_name}
@@ -235,55 +285,66 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
 
       {/* Ethiopian Phone Number */}
       <div>
-        <label className="text-sm font-medium text-slate-700 block mb-1">
-          Ethiopian Phone Number <span className="text-emerald-600 font-normal">(Used for Telebirr/CBE Payouts)</span>
+        <label className="text-xs font-semibold text-slate-300 block mb-1 uppercase tracking-wider">
+          {t('auth.ethiopianPhone')}{' '}
+          <span className="text-emerald-400 font-normal lowercase">{t('auth.phoneHint')}</span>
         </label>
         <div className="relative">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-200">
-            🇪🇹 +251
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold border-r pr-2 my-2 border-slate-800 font-mono">
+            ET +251
           </div>
           <input
             type="tel"
-            placeholder="911223344 or 0911223344"
+            placeholder={t('auth.phonePlaceholder')}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            className={`w-full rounded-xl border pl-20 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all ${
-              fieldErrors.phone ? 'border-red-500 bg-red-50/20' : 'border-slate-300 bg-slate-50/50 focus:bg-white'
+            className={`w-full rounded-xl border pl-20 pr-3 py-2.5 text-sm bg-slate-950 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition-all ${
+              fieldErrors.phone ? 'border-red-500' : 'border-slate-800 focus:border-emerald-500'
             }`}
             required
           />
         </div>
         {fieldErrors.phone && (
-          <span className="text-xs text-red-500 mt-1 block">{fieldErrors.phone}</span>
+          <span className="text-xs text-red-400 mt-1 block">{fieldErrors.phone}</span>
         )}
       </div>
 
+      {/* Recovery Email */}
+      <TextInput
+        type="email"
+        label={`${t('auth.emailLabel')} ${t('auth.emailHint')}`}
+        placeholder={t('auth.emailPlaceholder')}
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        error={fieldErrors.email}
+        required
+      />
+
       {/* Demographics Grid: Age Bracket & Gender (Required by Advertisers) */}
-      <div className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 flex flex-col gap-3">
+      <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-            Targeting Demographics
+          <span className="text-xs font-bold text-zinc-200 uppercase tracking-wider">
+            {t('auth.targetingDemo')}
           </span>
-          <span className="text-[11px] text-emerald-700 font-medium bg-emerald-100/60 px-2 py-0.5 rounded">
-            For Ad Matching
+          <span className="text-[11px] font-mono text-emerald-400 border-l-2 border-emerald-400 pl-2">
+            {t('auth.adMatching')}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Age Bracket */}
-          <Dropdown
-            label="Age Bracket *"
-            placeholder="Select your age"
-            value={ageBracket}
-            onChange={(e) => setAgeBracket(e.target.value)}
-            options={AGE_BRACKET_OPTIONS}
-            error={fieldErrors.age_bracket}
+          {/* Date of Birth */}
+          <TextInput
+            type="date"
+            label={t('auth.dateOfBirth')}
+            value={birthDate}
+            onChange={(e) => setBirthDate(e.target.value)}
+            error={fieldErrors.birth_date}
           />
 
           {/* Gender */}
           <Dropdown
-            label="Gender *"
-            placeholder="Select gender"
+            label={t('auth.genderLabel')}
+            placeholder={t('auth.selectGender')}
             value={gender}
             onChange={(e) => setGender(e.target.value)}
             options={GENDER_OPTIONS}
@@ -293,7 +354,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
 
         {/* City */}
         <Dropdown
-          label="Current City / Region"
+          label={t('auth.currentCity')}
           value={city}
           onChange={(e) => setCity(e.target.value)}
           options={CITY_OPTIONS}
@@ -306,7 +367,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         <div className="relative">
           <TextInput
             type={showPassword ? 'text' : 'password'}
-            label="Password (min 8 chars)"
+            label={t('auth.passwordMin')}
             placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -316,15 +377,20 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-8 text-xs text-slate-400 hover:text-slate-600 font-medium"
+            className="absolute right-3 top-8 p-1 text-slate-500 hover:text-slate-300 rounded-md transition"
+            aria-label={showPassword ? t('auth.hidePasswordAria') : t('auth.showPasswordAria')}
           >
-            {showPassword ? 'Hide' : 'Show'}
+            {showPassword ? (
+              <IconEyeOff className="w-4 h-4 text-slate-400" />
+            ) : (
+              <IconEye className="w-4 h-4 text-slate-500" />
+            )}
           </button>
         </div>
 
         <TextInput
           type={showPassword ? 'text' : 'password'}
-          label="Confirm Password"
+          label={t('auth.confirmPassword')}
           placeholder="••••••••"
           value={passwordConfirmation}
           onChange={(e) => setPasswordConfirmation(e.target.value)}
@@ -333,33 +399,66 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         />
       </div>
 
+      {/* Cloudflare Turnstile Checkbox */}
+      <div>
+        <TurnstileWidget
+          onVerify={(token) => {
+            setTurnstileToken(token);
+            setFieldErrors((prev) => {
+              const updated = { ...prev };
+              delete updated.turnstile;
+              return updated;
+            });
+          }}
+          onExpire={() => setTurnstileToken('')}
+        />
+        {fieldErrors.turnstile && (
+          <p className="text-xs text-red-400 text-center font-medium mt-1">
+            {fieldErrors.turnstile}
+          </p>
+        )}
+      </div>
+
       {/* Terms & Submit */}
       <div className="pt-2">
         <Button
           type="submit"
-          disabled={loading}
-          className="w-full py-3 text-base shadow-lg shadow-emerald-600/20"
+          disabled={loading} loading={loading}
+          className="w-full py-3 text-sm font-bold shadow-lg shadow-emerald-600/20"
         >
-          {loading ? 'Creating Account...' : 'Continue to Phone Verification →'}
+          {loading ? t('auth.creatingAccount') : t('auth.continueToOtp')}
         </Button>
       </div>
 
-      <p className="text-[11px] text-center text-slate-400">
-        By registering, you agree to Gursha's Viewer Terms and double-entry reward policy.
+      <p className="text-[11px] text-center text-slate-400 leading-relaxed">
+        {t('auth.agreeToPrefix')}{' '}
+        <Link to="/terms" className="text-emerald-400 hover:underline font-medium">
+          {t('auth.termsLinkText')}
+        </Link>
+        ,{' '}
+        <Link to="/privacy" className="text-emerald-400 hover:underline font-medium">
+          {t('auth.privacyLinkText')}
+        </Link>{' '}
+        &{' '}
+        <Link to="/anti-fraud" className="text-emerald-400 hover:underline font-medium">
+          {t('auth.antiFraudLinkText')}
+        </Link>
+        .
       </p>
 
       {onSwitchToLogin && (
-        <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500">
-          Already have a Gursha account?{' '}
+        <div className="pt-2 border-t border-slate-800 text-center text-xs text-slate-400">
+          {t('auth.haveAccount')}{' '}
           <button
             type="button"
             onClick={onSwitchToLogin}
-            className="text-emerald-600 font-bold hover:underline ml-1"
+            className="text-emerald-400 font-bold hover:underline ml-1"
           >
-            Sign In
+            {t('common.signIn')}
           </button>
         </div>
       )}
     </form>
   );
 }
+

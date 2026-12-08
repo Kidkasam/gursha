@@ -4,22 +4,90 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia\Requests;
 
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CreateCampaignRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->isAdvertiser() ?? false;
     }
 
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string'],
-            'video_url' => ['required', 'url'],
+            'title' => ['required', 'string', 'max:255'],
+            'video_url' => [
+                'required',
+                'string',
+                'max:2048',
+                'url',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $parsed = parse_url((string) $value);
+                    $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
+                    $host = strtolower((string) ($parsed['host'] ?? ''));
+
+                    if ($scheme !== 'https') {
+                        $fail('Campaign video URLs must use HTTPS.');
+
+                        return;
+                    }
+
+                    if ($host === '' || in_array($host, ['localhost', '127.0.0.1', '::1', '0.0.0.0'], true)
+                        || str_ends_with($host, '.local')
+                        || str_ends_with($host, '.internal')) {
+                        $fail('Internal or loopback video URLs are not permitted.');
+
+                        return;
+                    }
+
+                    if (filter_var($host, FILTER_VALIDATE_IP) !== false
+                        && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                        $fail('Private or reserved IP addresses cannot be used as video URLs.');
+                    }
+                },
+            ],
             'budget' => ['required', 'numeric', 'min:1'],
-            'reward_per_view' => ['required', 'numeric', 'min:0.1'],
+            'reward_per_view' => ['required', 'numeric', 'min:0.1', 'lte:budget'],
+            'target_cities' => ['nullable', 'array'],
+            'target_cities.*' => ['string'],
+            'target_genders' => ['nullable', 'array'],
+            'target_genders.*' => ['string', 'in:male,female'],
+            'min_age' => ['nullable', 'integer', 'min:18', 'max:100'],
+            'max_age' => ['nullable', 'integer', 'min:18', 'gte:min_age'],
+            'duration_seconds' => ['nullable', 'integer', 'min:5', 'max:300'],
+            'quiz_question' => ['nullable', 'string', 'max:500'],
+            'quiz_options' => ['nullable', 'array', 'min:2', 'max:6'],
+            'quiz_options.*' => ['string', 'max:255'],
+            'quiz_correct_option' => ['nullable', 'string', 'max:255'],
+            'started_at' => ['nullable', 'date'],
+            'completed_at' => ['nullable', 'date', 'after:started_at'],
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator): void {
+            $question = trim((string) $this->input('quiz_question', ''));
+            if ($question === '') {
+                return;
+            }
+
+            $options = array_values(array_unique(array_filter(array_map(
+                fn ($opt) => trim((string) $opt),
+                (array) $this->input('quiz_options', [])
+            ), fn ($opt) => $opt !== '')));
+
+            $correct = trim((string) $this->input('quiz_correct_option', ''));
+
+            if (count($options) < 2) {
+                $validator->errors()->add('quiz_options', 'Custom quiz questions require at least 2 distinct answer options.');
+            }
+
+            if ($correct === '' || ! in_array($correct, $options, true)) {
+                $validator->errors()->add('quiz_correct_option', 'The correct option must exactly match one of the provided quiz options.');
+            }
+        });
     }
 }

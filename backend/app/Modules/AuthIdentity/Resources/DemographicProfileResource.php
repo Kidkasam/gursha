@@ -12,6 +12,11 @@ class DemographicProfileResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
+            'name' => $this->resource->name ?? null,
+            'email' => $this->resource->email ?? null,
+            'company_name' => $this->resource->company_name ?? null,
+            'birth_date' => $this->resource->birth_date?->format('Y-m-d') ?? null,
+            'age' => $this->resource->age ?? null,
             'age_bracket' => $this->resource->age_bracket ?? null,
             'gender' => $this->resource->gender ?? null,
             'city' => $this->resource->city ?? null,

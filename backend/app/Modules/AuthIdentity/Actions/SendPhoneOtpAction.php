@@ -4,18 +4,30 @@ declare(strict_types=1);
 
 namespace App\Modules\AuthIdentity\Actions;
 
+use App\Modules\AuthIdentity\Services\SmsGatewayService;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 
 class SendPhoneOtpAction
 {
+    public function __construct(
+        protected SmsGatewayService $smsGateway
+    ) {}
+
     public function execute(string $phone): string
     {
-        $code = app()->isLocal() ? '123456' : (string) random_int(100000, 999999);
+        $code = app()->environment('local', 'testing') ? '123456' : (string) random_int(100000, 999999);
+        $otpHash = hash_hmac('sha256', $code, (string) config('app.key'));
 
-        Cache::put("otp_{$phone}", $code, now()->addMinutes(5));
+        // Store only the keyed digest in cache (never plaintext OTP) and start resend cooldown
+        Cache::put("otp_hash_{$phone}", $otpHash, now()->addMinutes(5));
+        Cache::put("otp_cooldown_{$phone}", true, now()->addSeconds(60));
+        Cache::forget("otp_attempts_{$phone}");
 
-        Log::info("DEV OTP FOR [{$phone}]: {$code}");
+        // Dispatch via SMS gateway
+        $this->smsGateway->send(
+            $phone,
+            "Your Gursha verification code is: {$code}. Valid for 5 minutes."
+        );
 
         return $code;
     }

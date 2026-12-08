@@ -6,15 +6,19 @@ export default function Badge({
   className = '',
 }) {
   const variants = {
-    default: 'bg-gray-100 text-gray-800',
-    success: 'bg-emerald-100 text-emerald-800',
-    warning: 'bg-amber-100 text-amber-800',
-    danger: 'bg-red-100 text-red-800',
-    info: 'bg-blue-100 text-blue-800',
+    default: 'border-zinc-600 text-zinc-300',
+    success: 'border-emerald-500 text-emerald-400',
+    warning: 'border-zinc-400 text-zinc-200',
+    danger: 'border-rose-400 text-rose-300',
+    info: 'border-zinc-500 text-zinc-300',
   };
 
   return (
-    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${variants[variant] || variants.default} ${className}`}>
+    <span
+      className={`inline-flex items-center border-l-2 pl-2 text-[11px] font-mono uppercase tracking-[0.1em] ${
+        variants[variant] || variants.default
+      } ${className}`}
+    >
       {children}
     </span>
   );

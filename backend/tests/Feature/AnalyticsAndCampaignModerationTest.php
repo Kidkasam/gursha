@@ -1,0 +1,329 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Modules\AntiCheatQuiz\Models\AdInteraction;
+use App\Modules\AntiCheatQuiz\Models\SurveyResponse;
+use App\Modules\AuthIdentity\Models\User;
+use App\Modules\CampaignMedia\Models\Campaign;
+use App\Shared\Enums\CampaignStatus;
+use App\Shared\Enums\UserRole;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AnalyticsAndCampaignModerationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+    private User $advertiserA;
+    private User $advertiserB;
+    private User $viewer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::create([
+            'name' => 'Platform Admin',
+            'phone' => '+251911000001',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::ADMIN,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->advertiserA = User::create([
+            'name' => 'Advertiser Alpha',
+            'phone' => '+251922000001',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::ADVERTISER,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->advertiserB = User::create([
+            'name' => 'Advertiser Beta',
+            'phone' => '+251922000002',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::ADVERTISER,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->viewer = User::create([
+            'name' => 'Addis Viewer',
+            'phone' => '+251911000099',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'city' => 'Addis Ababa',
+            'gender' => 'male',
+            'birth_date' => now()->subYears(28)->toDateString(),
+            'phone_verified_at' => now(),
+        ]);
+    }
+
+    public function test_admin_overview_returns_real_time_series_and_city_aggregates(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Telebirr 5G Launch',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 1000,
+            'remaining_budget' => 900,
+            'reward_per_view' => 5.0,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        AdInteraction::create([
+            'user_id' => $this->viewer->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 30.0,
+            'completed' => true,
+            'quiz_passed' => true,
+        ]);
+
+        Sanctum::actingAs($this->advertiserA);
+        $this->getJson('/api/analytics/admin/overview?days=7')->assertStatus(403);
+
+        Sanctum::actingAs($this->admin);
+        $res = $this->getJson('/api/analytics/admin/overview?days=7');
+        $res->assertStatus(200)
+            ->assertJsonPath('data.telemetry.demographics.cities.Addis Ababa', 1);
+
+        $series = $res->json('data.time_series');
+        $this->assertCount(7, $series);
+        $this->assertEquals(1, array_sum(array_column($series, 'completed_views')));
+    }
+
+    public function test_campaign_analytics_returns_demographics_outcomes_retention_and_enforces_ownership(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Tomoca Roast',
+            'video_url' => 'https://example.com/tomoca.mp4',
+            'budget' => 500,
+            'remaining_budget' => 480,
+            'reward_per_view' => 5.0,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        $viewerYoungFemale = User::create([
+            'name' => 'Selam Hawassa',
+            'phone' => '+251911000102',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'city' => 'Hawassa',
+            'gender' => 'female',
+            'birth_date' => now()->subYears(21)->toDateString(),
+            'phone_verified_at' => now(),
+        ]);
+
+        $viewerOlderFemale = User::create([
+            'name' => 'Tigist Adama',
+            'phone' => '+251911000103',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'city' => 'Adama',
+            'gender' => 'female',
+            'birth_date' => now()->subYears(39)->toDateString(),
+            'phone_verified_at' => now(),
+        ]);
+
+        $viewerFlaggedMale = User::create([
+            'name' => 'Dawit Dire',
+            'phone' => '+251911000104',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'city' => 'Dire Dawa',
+            'gender' => 'male',
+            'birth_date' => now()->subYears(48)->toDateString(),
+            'phone_verified_at' => now(),
+        ]);
+
+        // 1. Male 25-34 verified pass
+        AdInteraction::create([
+            'user_id' => $this->viewer->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 30.0,
+            'completed' => true,
+            'quiz_passed' => true,
+        ]);
+
+        // 2. Female 18-24 verified pass + survey intent
+        AdInteraction::create([
+            'user_id' => $viewerYoungFemale->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 30.0,
+            'completed' => true,
+            'quiz_passed' => true,
+        ]);
+        SurveyResponse::create([
+            'user_id' => $viewerYoungFemale->id,
+            'campaign_id' => $campaign->id,
+            'question' => 'Would you try this brand?',
+            'selected_answer' => 'Likely to Try',
+        ]);
+
+        // 3. Female 35-44 completed video but failed quiz
+        AdInteraction::create([
+            'user_id' => $viewerOlderFemale->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 30.0,
+            'completed' => true,
+            'quiz_passed' => false,
+        ]);
+
+        // 4. Male 45+ flagged anti-cheat seek attempt (dropped at 12s)
+        AdInteraction::create([
+            'user_id' => $viewerFlaggedMale->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 12.0,
+            'completed' => false,
+            'quiz_passed' => false,
+            'telemetry_flags' => ['seek_violation' => true],
+        ]);
+
+        Sanctum::actingAs($this->advertiserB);
+        $this->getJson("/api/analytics/campaign/{$campaign->id}?days=30")->assertStatus(403);
+
+        Sanctum::actingAs($this->advertiserA);
+        $res = $this->getJson("/api/analytics/campaign/{$campaign->id}?days=30");
+        $res->assertStatus(200)
+            ->assertJsonPath('data.total_views', 4)
+            ->assertJsonPath('data.completed_views', 3)
+            ->assertJsonPath('data.quiz_passed_count', 2)
+            ->assertJsonPath('data.outcomes.verified_passed', 2)
+            ->assertJsonPath('data.outcomes.quiz_failed', 1)
+            ->assertJsonPath('data.outcomes.flagged_anti_cheat', 1)
+            ->assertJsonPath('data.outcomes.dropped_early', 0)
+            ->assertJsonPath('data.financial_summary.settled_spend', 10)
+            ->assertJsonPath('data.financial_summary.wasted_spend_avoided', 10)
+            ->assertJsonPath('data.financial_summary.estimated_remaining_views', 96);
+
+        $ageGroups = collect($res->json('data.demographics.age_groups'))->keyBy('bracket');
+        $this->assertEquals(1, $ageGroups['18-24']['verified']);
+        $this->assertEquals(100.0, $ageGroups['18-24']['pass_rate']);
+        $this->assertEquals(1, $ageGroups['35-44']['failed']);
+        $this->assertEquals(0.0, $ageGroups['35-44']['pass_rate']);
+
+        $genders = collect($res->json('data.demographics.genders'))->keyBy('gender');
+        $this->assertEquals(2, $genders['Female']['views']);
+        $this->assertEquals(1, $genders['Female']['verified']);
+        $this->assertEquals(1, $genders['Female']['failed']);
+        $this->assertEquals(50.0, $genders['Male']['pass_rate']);
+
+        $this->assertCount(10, $res->json('data.time_series'));
+        $this->assertCount(4, $res->json('data.recent_sessions'));
+        $this->assertCount(4, $res->json('data.demographics.city_breakdown'));
+    }
+
+    public function test_managed_campaigns_scoping_and_moderation_status_toggle(): void
+    {
+        $campA = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Alpha Draft Campaign',
+            'video_url' => 'https://example.com/a.mp4',
+            'budget' => 500,
+            'remaining_budget' => 500,
+            'reward_per_view' => 2.5,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        $campB = Campaign::create([
+            'advertiser_id' => $this->advertiserB->id,
+            'title' => 'Beta Depleted Campaign',
+            'video_url' => 'https://example.com/b.mp4',
+            'budget' => 200,
+            'remaining_budget' => 0,
+            'reward_per_view' => 2.5,
+            'status' => CampaignStatus::DEPLETED,
+        ]);
+
+        Sanctum::actingAs($this->advertiserA);
+        $this->getJson('/api/campaigns/manage')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $campA->id);
+
+        Sanctum::actingAs($this->advertiserB);
+        $this->patchJson("/api/campaigns/{$campA->id}/status", ['status' => 'paused'])
+            ->assertStatus(403);
+
+        Sanctum::actingAs($this->admin);
+        $this->getJson('/api/campaigns/manage')
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data');
+
+        $this->patchJson("/api/campaigns/{$campA->id}/status", ['status' => 'paused'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'paused');
+
+        $this->patchJson("/api/campaigns/{$campB->id}/status", ['status' => 'active'])
+            ->assertStatus(422);
+    }
+
+    public function test_profile_update_supports_actor_name_company_and_scheduled_campaign(): void
+    {
+        Sanctum::actingAs($this->advertiserA);
+
+        $this->putJson('/api/auth/demographics', [
+            'name' => 'Alpha Updated',
+            'company_name' => 'Alpha Roasters PLC',
+            'city' => 'Hawassa',
+        ])->assertStatus(200)
+          ->assertJsonPath('data.name', 'Alpha Updated')
+          ->assertJsonPath('data.company_name', 'Alpha Roasters PLC')
+          ->assertJsonPath('data.city', 'Hawassa');
+
+        $start = now()->addHour()->toIso8601String();
+        $end = now()->addDays(7)->toIso8601String();
+
+        $this->postJson('/api/campaigns', [
+            'title' => 'Scheduled Campaign',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 250,
+            'reward_per_view' => 2.5,
+            'started_at' => $start,
+            'completed_at' => $end,
+        ])->assertStatus(201)
+          ->assertJsonPath('data.title', 'Scheduled Campaign');
+
+        $this->assertDatabaseHas('campaigns', [
+            'title' => 'Scheduled Campaign',
+            'advertiser_id' => $this->advertiserA->id,
+        ]);
+    }
+
+    public function test_leads_csv_export_neutralizes_spreadsheet_formula_injection(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => '=SUM(1+1) Campaign',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 500,
+            'remaining_budget' => 500,
+            'reward_per_view' => 5.0,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        SurveyResponse::create([
+            'campaign_id' => $campaign->id,
+            'user_id' => $this->viewer->id,
+            'question' => '@HYPERLINK("https://evil.test")',
+            'selected_answer' => '=cmd|/C calc!A0',
+        ]);
+
+        Sanctum::actingAs($this->advertiserA);
+
+        $response = $this->get("/api/analytics/campaign/{$campaign->id}/leads/csv");
+        $response->assertOk();
+
+        $csv = $response->streamedContent();
+        $this->assertStringContainsString("'=SUM(1+1) Campaign", $csv);
+        $this->assertStringContainsString("'@HYPERLINK(\"\"https://evil.test\"\")", $csv);
+        $this->assertStringContainsString("'=cmd|/C calc!A0", $csv);
+    }
+}

@@ -10,7 +10,10 @@ class LedgerWalletServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Register LedgerWallet bindings
+        $this->app->bind(
+            \App\Modules\LedgerWallet\Contracts\WalletBalanceInterface::class,
+            \App\Modules\LedgerWallet\Services\WalletBalanceService::class
+        );
     }
 
     public function boot(): void

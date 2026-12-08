@@ -15,10 +15,13 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->decimal('amount', 12, 2);
             $table->string('type');
-            $table->string('reference');
+            $table->string('reference')->unique();
             $table->decimal('balance_after', 12, 2)->default(0);
             $table->timestamps();
+
+            $table->index(['user_id', 'created_at']);
         });
+
     }
 
     public function down(): void

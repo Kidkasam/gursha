@@ -35,3 +35,13 @@ Thumbs.db
 *.ntvs*
 *.njsproj
 *.sln
+
+# SQLite local databases
+*.sqlite
+*.sqlite3
+backend/gursha
+
+# Graphify outputs
+graphify-out/
+
+

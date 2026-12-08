@@ -7,8 +7,9 @@ export { default as CsvExportButton } from './components/CsvExportButton';
 
 export { default as AdvertiserDashboard } from './pages/AdvertiserDashboard';
 export { default as AdminDashboard } from './pages/AdminDashboard';
+export { default as AdminCampaignsPage } from './pages/AdminCampaignsPage';
 
-export { useAnalytics } from './hooks/useAnalytics';
+export { useAnalytics, useAdminOverview } from './hooks/useAnalytics';
 
 export * from './api/analyticsApi';
 export * from './types';

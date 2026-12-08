@@ -1,11 +1,15 @@
 import { apiClient } from '@/shared/utils';
 
-export async function fetchCampaignAnalyticsApi(campaignId) {
-  const response = await apiClient.get(`/analytics/campaign/${campaignId}`);
+export async function fetchCampaignAnalyticsApi(campaignId, days = 30) {
+  const response = await apiClient.get(`/analytics/campaign/${campaignId}`, {
+    params: { days },
+  });
   return response.data;
 }
 
-export async function fetchAdminOverviewApi() {
-  const response = await apiClient.get('/analytics/admin/overview');
+export async function fetchAdminOverviewApi(days = 30) {
+  const response = await apiClient.get('/analytics/admin/overview', {
+    params: { days },
+  });
   return response.data;
 }

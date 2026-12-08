@@ -1,5 +1,11 @@
 <?php
 
+use App\Http\Middleware\AttachCorrelationId;
+use App\Http\Middleware\EnforceDailyAdCap;
+use App\Http\Middleware\EnsureIdempotency;
+use App\Http\Middleware\EnsureSessionMatchesPassword;
+use App\Http\Middleware\EnsureUserIsAdmin;
+use App\Http\Middleware\VerifyDeviceFingerprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,7 +18,20 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $trustedProxies = array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('TRUSTED_PROXIES', '127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16'))
+        )));
+        $middleware->trustProxies(at: count($trustedProxies) === 1 && $trustedProxies[0] === '*' ? '*' : $trustedProxies);
+        $middleware->append(AttachCorrelationId::class);
+        $middleware->statefulApi();
+        $middleware->appendToGroup('api', EnsureSessionMatchesPassword::class);
+        $middleware->alias([
+            'admin' => EnsureUserIsAdmin::class,
+            'ad.cap' => EnforceDailyAdCap::class,
+            'idempotent' => EnsureIdempotency::class,
+            'device.fingerprint' => VerifyDeviceFingerprint::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

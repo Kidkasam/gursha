@@ -6,29 +6,34 @@ namespace App\Modules\AuthIdentity\Models;
 
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Models\SurveyResponse;
+use App\Modules\AuthIdentity\Notifications\ResetPasswordNotification;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\LedgerWallet\Models\WalletLedger;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\UserRole;
+use Illuminate\Auth\Passwords\CanResetPassword as CanResetPasswordTrait;
+use Illuminate\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-class User extends Authenticatable
+class User extends Authenticatable implements CanResetPasswordContract
 {
-    use HasApiTokens, HasFactory, Notifiable;
+    use CanResetPasswordTrait, HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [
         'name',
         'phone',
+        'email',
         'password',
         'phone_verified_at',
+        'telegram_user_id',
         'role',
         'company_name',
         'gender',
-        'age_bracket',
+        'birth_date',
         'city',
     ];
 
@@ -43,7 +48,34 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'password' => 'hashed',
             'phone_verified_at' => 'datetime',
+            'telegram_user_id' => 'integer',
+            'birth_date' => 'date',
         ];
+    }
+
+    public function getAgeAttribute(): ?int
+    {
+        return $this->birth_date?->age;
+    }
+
+    public function getAgeBracketAttribute(): ?string
+    {
+        $age = $this->age;
+        if ($age === null) {
+            return null;
+        }
+
+        if ($age <= 24) {
+            return '18-24';
+        }
+        if ($age <= 34) {
+            return '25-34';
+        }
+        if ($age <= 44) {
+            return '35-44';
+        }
+
+        return '45+';
     }
 
     public function isViewer(): bool
@@ -89,5 +121,17 @@ class User extends Authenticatable
     public function withdrawalRequests(): HasMany
     {
         return $this->hasMany(WithdrawalRequest::class, 'user_id');
+    }
+
+    public function buildPasswordResetUrl(string $token): string
+    {
+        $frontendUrl = rtrim((string) config('services.chapa.frontend_url', config('app.url')), '/');
+
+        return "{$frontendUrl}/reset-password?token=".urlencode($token).'&email='.urlencode((string) $this->email);
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new ResetPasswordNotification($token, $this->buildPasswordResetUrl((string) $token)));
     }
 }

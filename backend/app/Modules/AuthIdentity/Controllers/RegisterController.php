@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\AuthIdentity\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Modules\AuthIdentity\Actions\RegisterViewerAction;
 use App\Modules\AuthIdentity\Requests\RegisterRequest;
 use App\Modules\AuthIdentity\Resources\UserResource;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 class RegisterController extends Controller
 {
@@ -19,14 +22,28 @@ class RegisterController extends Controller
     public function __invoke(RegisterRequest $request): JsonResponse
     {
         $user = $this->registerViewerAction->execute($request->validated());
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $useCookieSession = EnsureFrontendRequestsAreStateful::fromFrontend($request) && $request->hasSession();
 
-        return response()->json([
+        if ($useCookieSession) {
+            Auth::guard('web')->login($user);
+            $request->session()->regenerate();
+            $request->session()->put(
+                EnsureSessionMatchesPassword::SESSION_DIGEST_KEY,
+                hash('sha256', (string) $user->password)
+            );
+        }
+
+        $payload = [
             'message' => 'Registration successful. An OTP code has been sent to your phone.',
             'data' => new UserResource($user),
-            'token' => $token,
-            'dev_otp' => app()->isLocal() ? \Illuminate\Support\Facades\Cache::get("otp_{$user->phone}") : null,
-        ], 201);
-    }
+            'auth_mode' => $useCookieSession ? 'cookie' : 'token',
+            'dev_otp' => app()->environment('local', 'testing') ? '123456' : null,
+        ];
 
+        if (! $useCookieSession) {
+            $payload['token'] = $user->createToken('auth_token')->plainTextToken;
+        }
+
+        return response()->json($payload, 201);
+    }
 }

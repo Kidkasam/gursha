@@ -15,7 +15,6 @@ class GenerateSignedVideoTokenAction
 
     public function execute(Campaign $campaign, int $userId): string
     {
-        // TODO: Generate signed Cloudflare token
-        return '';
+        return $this->cdnTokenSigner->sign($campaign->video_url, 3600);
     }
 }

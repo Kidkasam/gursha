@@ -27,16 +27,30 @@ class Campaign extends Model
         'budget',
         'remaining_budget',
         'reward_per_view',
+        'target_cities',
+        'target_genders',
+        'min_age',
+        'max_age',
+        'duration_seconds',
         'status',
+        'started_at',
+        'completed_at',
     ];
 
     protected function casts(): array
     {
         return [
-            'status' => CampaignStatus::class,
-            'budget' => 'float',
+            'status'           => CampaignStatus::class,
+            'budget'           => 'float',
             'remaining_budget' => 'float',
-            'reward_per_view' => 'float',
+            'reward_per_view'  => 'float',
+            'target_cities'    => 'array',
+            'target_genders'   => 'array',
+            'min_age'          => 'integer',
+            'max_age'          => 'integer',
+            'duration_seconds' => 'integer',
+            'started_at'       => 'datetime',
+            'completed_at'     => 'datetime',
         ];
     }
 

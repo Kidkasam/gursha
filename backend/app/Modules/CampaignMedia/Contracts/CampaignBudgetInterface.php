@@ -9,4 +9,8 @@ use App\Shared\ValueObjects\Money;
 interface CampaignBudgetInterface
 {
     public function deductBudget(int $campaignId, Money $amount): bool;
+
+    public function reserveReward(int $campaignId): Money;
+
+    public function releaseReservation(int $campaignId, Money $amount): void;
 }

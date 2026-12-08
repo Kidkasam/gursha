@@ -1,49 +1,59 @@
 import React from 'react';
+import { IconCheckCircle, IconAlertCircle, IconInfo, IconX } from './icons';
 
-export default function Toast({ message, type = 'info', onClose }) {
+/**
+ * Toast notification powered by transitions.dev 22-toast open/close asymmetry (350ms in / 250ms out).
+ */
+export default function Toast({ message, type = 'info', open = true, onClose }) {
   if (!message) return null;
 
   const typeConfig = {
     success: {
-      bg: 'bg-emerald-600 border-emerald-500',
-      icon: '✓',
-      title: 'Success',
+      bg: 'bg-[#0e121b]/95 border-emerald-500/35 text-slate-100 shadow-2xl shadow-emerald-950/50',
+      iconBg: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
+      icon: <IconCheckCircle className="w-4 h-4" />,
     },
     error: {
-      bg: 'bg-red-600 border-red-500',
-      icon: '✕',
-      title: 'Error',
+      bg: 'bg-[#0e121b]/95 border-red-500/35 text-slate-100 shadow-2xl shadow-red-950/50',
+      iconBg: 'bg-red-500/15 text-red-400 border border-red-500/30',
+      icon: <IconAlertCircle className="w-4 h-4" />,
     },
     info: {
-      bg: 'bg-slate-900 border-slate-700',
-      icon: 'ℹ',
-      title: 'Notice',
+      bg: 'bg-[#0e121b]/95 border-white/[0.12] text-slate-100 shadow-2xl',
+      iconBg: 'bg-white/[0.06] text-slate-300 border border-white/[0.1]',
+      icon: <IconInfo className="w-4 h-4" />,
     },
     warning: {
-      bg: 'bg-amber-600 border-amber-500',
-      icon: '!',
-      title: 'Warning',
+      bg: 'bg-[#0e121b]/95 border-amber-500/35 text-slate-100 shadow-2xl shadow-amber-950/50',
+      iconBg: 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
+      icon: <IconAlertCircle className="w-4 h-4" />,
     },
   };
 
   const current = typeConfig[type] || typeConfig.info;
 
   return (
-    <div className="fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 text-white rounded-xl shadow-2xl border backdrop-blur-md transition-all duration-300 animate-slide-in max-w-sm sm:max-w-md ${current.bg}">
-      <span className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-xs font-black shrink-0">
-        {current.icon}
-      </span>
-      <div className="flex-1 text-sm font-medium pr-2">
-        {message}
+    <div
+      className={`t-toast ${open ? 'is-open' : ''} fixed top-5 right-5 z-[70] flex flex-col max-w-sm sm:max-w-md w-full pointer-events-auto`}
+    >
+      <div className={`relative flex items-center gap-3 p-3.5 rounded-xl border ${current.bg} backdrop-blur-xl`}>
+        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${current.iconBg}`}>
+          {current.icon}
+        </div>
+        <div className="flex-1 pr-2">
+          <p className="text-xs font-semibold text-slate-100 leading-snug">
+            {message}
+          </p>
+        </div>
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors"
+          >
+            <IconX className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
-      {onClose && (
-        <button
-          onClick={onClose}
-          className="text-white/70 hover:text-white text-xs font-bold p-1 rounded hover:bg-white/10"
-        >
-          ✕
-        </button>
-      )}
     </div>
   );
 }

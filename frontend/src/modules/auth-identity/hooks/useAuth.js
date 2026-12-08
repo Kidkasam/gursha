@@ -1,32 +1,75 @@
-import { useState } from 'react';
-import { 
-  loginApi, 
-  registerApi, 
-  sendOtpApi, 
-  verifyOtpApi, 
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import {
+  loginApi,
+  registerApi,
+  sendOtpApi,
+  verifyOtpApi,
   logoutApi,
-  getMeApi
+  getMeApi,
 } from '../api/authApi';
+import { setAuthToken } from '@/shared/utils';
+import { generateDeviceFingerprint } from './useDeviceFingerprint';
 
-export function useAuth() {
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
-      const saved = localStorage.getItem('gursha_user');
-      return saved ? JSON.parse(saved) : null;
+      const savedUser = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
+      return savedUser ? JSON.parse(savedUser) : null;
     } catch {
       return null;
     }
   });
+
   const [loading, setLoading] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [error, setError] = useState(null);
 
-  const saveSession = (token, userData) => {
-    if (token) localStorage.setItem('gursha_token', token);
+  const saveSession = useCallback((authToken, userData) => {
+    setIsLoggingOut(false);
+    // Only keep fallback token in JS memory (never localStorage); SPA uses HttpOnly Sanctum cookies
+    setAuthToken(authToken || null);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('gursha_token');
+    }
     if (userData) {
       localStorage.setItem('gursha_user', JSON.stringify(userData));
       setUser(userData);
     }
-  };
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const savedUser = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
+    if (!savedUser) return null;
+
+    try {
+      const res = await getMeApi();
+      const freshUser = res?.data || res;
+      if (freshUser && freshUser.id) {
+        localStorage.setItem('gursha_user', JSON.stringify(freshUser));
+        setUser(freshUser);
+      }
+      return freshUser;
+    } catch (err) {
+      if (err?.response?.status === 401) {
+        setAuthToken(null);
+        localStorage.removeItem('gursha_token');
+        localStorage.removeItem('gursha_user');
+        setUser(null);
+      }
+      return null;
+    }
+  }, []);
+
+  // Ensure deterministic hardware fingerprint and sync server cookie session on boot
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      generateDeviceFingerprint();
+      localStorage.removeItem('gursha_token');
+    }
+    refreshUser();
+  }, [refreshUser]);
 
   const register = async (payload, onSuccess) => {
     setLoading(true);
@@ -54,7 +97,7 @@ export function useAuth() {
       onSuccess?.(data);
       return data;
     } catch (err) {
-      const message = err.response?.data?.message || err.message || 'Login failed';
+      const message = err.response?.data?.message || 'Login failed';
       setError(message);
       throw err;
     } finally {
@@ -67,7 +110,8 @@ export function useAuth() {
     setError(null);
     try {
       const data = await verifyOtpApi({ phone, code });
-      if (user) {
+      const refreshed = await refreshUser();
+      if (!refreshed && user) {
         const updated = { ...user, phone_verified: true };
         saveSession(null, updated);
       }
@@ -83,27 +127,64 @@ export function useAuth() {
   };
 
   const logout = async (onSuccess) => {
+    setIsLoggingOut(true);
     try {
       await logoutApi();
     } catch {
-      // ignore
-    } finally {
-      localStorage.removeItem('gursha_token');
-      localStorage.removeItem('gursha_user');
-      setUser(null);
-      onSuccess?.();
+      // ignore network errors or already-expired cookie sessions
     }
+
+    setAuthToken(null);
+    localStorage.removeItem('gursha_token');
+    localStorage.removeItem('gursha_user');
+    setUser(null);
+    onSuccess?.();
   };
 
-  return {
+  const value = {
     user,
+    token: null,
     isAuthenticated: !!user,
+    isLoggingOut,
     loading,
     error,
     login,
     register,
     verifyOtp,
     sendOtpApi,
+    refreshUser,
     logout,
+    setUser,
+    setToken: setAuthToken,
   };
+
+  return React.createElement(AuthContext.Provider, { value }, children);
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    let user = null;
+    try {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
+      if (saved) user = JSON.parse(saved);
+    } catch {}
+    return {
+      user,
+      token: null,
+      isAuthenticated: !!user,
+      isLoggingOut: false,
+      loading: false,
+      error: null,
+      login: async () => {},
+      register: async () => {},
+      verifyOtp: async () => {},
+      sendOtpApi: async () => {},
+      refreshUser: async () => null,
+      logout: async () => {},
+      setUser: () => {},
+      setToken: () => {},
+    };
+  }
+  return context;
 }

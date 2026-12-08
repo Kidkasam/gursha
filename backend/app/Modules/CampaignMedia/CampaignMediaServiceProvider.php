@@ -4,19 +4,24 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia;
 
+use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
+use App\Modules\CampaignMedia\Services\CampaignBudgetService;
 use Illuminate\Support\ServiceProvider;
 
 class CampaignMediaServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Register CampaignMedia contracts
+        $this->app->bind(
+            CampaignBudgetInterface::class,
+            CampaignBudgetService::class
+        );
     }
 
     public function boot(): void
     {
-        $this->loadRoutesFrom(__DIR__ . '/Routes/api.php');
-        $this->loadRoutesFrom(__DIR__ . '/Routes/web.php');
-        $this->loadMigrationsFrom(__DIR__ . '/Database/Migrations');
+        $this->loadRoutesFrom(__DIR__.'/Routes/api.php');
+        $this->loadRoutesFrom(__DIR__.'/Routes/web.php');
+        $this->loadMigrationsFrom(__DIR__.'/Database/Migrations');
     }
 }

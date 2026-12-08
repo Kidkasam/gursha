@@ -16,8 +16,8 @@ class SubmitQuizAnswersRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'session_id' => ['required', 'integer'],
-            'question_id' => ['required', 'integer'],
+            'session_id'      => ['required', 'integer', 'exists:ad_interactions,id'],
+            'question_id'     => ['required', 'integer', 'exists:questions,id'],
             'selected_option' => ['required', 'string'],
         ];
     }

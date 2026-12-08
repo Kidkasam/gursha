@@ -12,9 +12,9 @@ class WalletBalanceResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            'available_balance' => $this->resource->availableBalance ?? 0,
-            'locked_balance' => $this->resource->lockedBalance ?? 0,
-            'threshold_met' => ($this->resource->availableBalance ?? 0) >= 100,
+            'available_balance' => $this->resource->availableBalance->amount,
+            'locked_balance' => $this->resource->lockedBalance->amount,
+            'threshold_met' => $this->resource->availableBalance->amount >= 100.0,
         ];
     }
 }

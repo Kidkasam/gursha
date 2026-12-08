@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Modules\AuthIdentity\Models\User;
+use App\Shared\Enums\UserRole;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class TelegramVerificationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::flush();
+
+        config()->set('services.telegram.bot_username', 'gursha_verify_bot');
+        config()->set('services.telegram.bot_token', 'test-bot-token');
+        config()->set('services.telegram.webhook_secret', 'test-webhook-secret');
+
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 1]], 200),
+        ]);
+    }
+
+    public function test_webhook_rejects_invalid_secret_header(): void
+    {
+        $this->postJson('/api/auth/telegram/webhook', [
+            'update_id' => 1,
+        ], [
+            'X-Telegram-Bot-Api-Secret-Token' => 'wrong-secret',
+        ])->assertStatus(403);
+    }
+
+    public function test_valid_telegram_contact_verifies_user_and_binds_telegram_id(): void
+    {
+        $user = User::create([
+            'name' => 'Abebe Kebede',
+            'phone' => '0911223344',
+            'password' => 'password123',
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => null,
+        ]);
+
+        $startResponse = $this->postJson('/api/auth/telegram/start', [
+            'phone' => '+251911223344',
+        ])->assertStatus(200);
+
+        $token = $startResponse->json('token');
+        $this->assertStringStartsWith("https://t.me/gursha_verify_bot?start={$token}", $startResponse->json('deep_link'));
+
+        $this->postJson('/api/auth/telegram/webhook', [
+            'update_id' => 101,
+            'message' => [
+                'chat' => ['id' => 555001],
+                'from' => ['id' => 777001],
+                'text' => "/start {$token}",
+            ],
+        ], [
+            'X-Telegram-Bot-Api-Secret-Token' => 'test-webhook-secret',
+        ])->assertStatus(200);
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), '/sendMessage')
+                && ($request['reply_markup']['keyboard'][0][0]['request_contact'] ?? false) === true;
+        });
+
+        $this->postJson('/api/auth/telegram/webhook', [
+            'update_id' => 102,
+            'message' => [
+                'chat' => ['id' => 555001],
+                'from' => ['id' => 777001],
+                'contact' => [
+                    'phone_number' => '+251911223344',
+                    'user_id' => 777001,
+                ],
+            ],
+        ], [
+            'X-Telegram-Bot-Api-Secret-Token' => 'test-webhook-secret',
+        ])->assertStatus(200);
+
+        $user->refresh();
+        $this->assertNotNull($user->phone_verified_at);
+        $this->assertSame(777001, $user->telegram_user_id);
+
+        $this->getJson("/api/auth/telegram/status?token={$token}")
+            ->assertStatus(200)
+            ->assertJson([
+                'status' => 'verified',
+                'phone_verified' => true,
+            ]);
+    }
+
+    public function test_spoofed_forwarded_contact_is_rejected(): void
+    {
+        $user = User::create([
+            'name' => 'Test Viewer',
+            'phone' => '0911223344',
+            'password' => 'password123',
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => null,
+        ]);
+
+        $token = $this->postJson('/api/auth/telegram/start', [
+            'phone' => '0911223344',
+        ])->json('token');
+
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'test-webhook-secret'];
+
+        $this->postJson('/api/auth/telegram/webhook', [
+            'message' => [
+                'chat' => ['id' => 555002],
+                'from' => ['id' => 777002],
+                'text' => "/start {$token}",
+            ],
+        ], $headers)->assertStatus(200);
+
+        $this->postJson('/api/auth/telegram/webhook', [
+            'message' => [
+                'chat' => ['id' => 555002],
+                'from' => ['id' => 777002],
+                'contact' => [
+                    'phone_number' => '+251911223344',
+                    'user_id' => 999999,
+                ],
+            ],
+        ], $headers)->assertStatus(200);
+
+        $user->refresh();
+        $this->assertNull($user->phone_verified_at);
+        $this->assertNull($user->telegram_user_id);
+
+        $this->getJson("/api/auth/telegram/status?token={$token}")
+            ->assertStatus(200)
+            ->assertJson([
+                'status' => 'error',
+                'phone_verified' => false,
+            ]);
+    }
+
+    public function test_duplicate_telegram_account_cannot_verify_second_user(): void
+    {
+        User::create([
+            'name' => 'Existing User',
+            'phone' => '0911000001',
+            'password' => 'password123',
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+            'telegram_user_id' => 888001,
+        ]);
+
+        $secondUser = User::create([
+            'name' => 'Second User',
+            'phone' => '0911000002',
+            'password' => 'password123',
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => null,
+        ]);
+
+        $token = $this->postJson('/api/auth/telegram/start', [
+            'phone' => '0911000002',
+        ])->json('token');
+
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'test-webhook-secret'];
+
+        $this->postJson('/api/auth/telegram/webhook', [
+            'message' => [
+                'chat' => ['id' => 555003],
+                'from' => ['id' => 888001],
+                'text' => "/start {$token}",
+            ],
+        ], $headers)->assertStatus(200);
+
+        $this->postJson('/api/auth/telegram/webhook', [
+            'message' => [
+                'chat' => ['id' => 555003],
+                'from' => ['id' => 888001],
+                'contact' => [
+                    'phone_number' => '+251911000002',
+                    'user_id' => 888001,
+                ],
+            ],
+        ], $headers)->assertStatus(200);
+
+        $secondUser->refresh();
+        $this->assertNull($secondUser->phone_verified_at);
+        $this->assertNull($secondUser->telegram_user_id);
+
+        $this->getJson("/api/auth/telegram/status?token={$token}")
+            ->assertStatus(200)
+            ->assertJson([
+                'status' => 'error',
+                'phone_verified' => false,
+            ]);
+    }
+}

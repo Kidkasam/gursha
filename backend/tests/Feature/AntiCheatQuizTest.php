@@ -1,0 +1,408 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Modules\AntiCheatQuiz\Models\AdInteraction;
+use App\Modules\AntiCheatQuiz\Models\Question;
+use App\Modules\AuthIdentity\Models\User;
+use App\Modules\CampaignMedia\Models\Campaign;
+use App\Shared\Enums\CampaignStatus;
+use App\Shared\Enums\UserRole;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AntiCheatQuizTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $viewer;
+
+    private User $advertiser;
+
+    private Campaign $campaign;
+
+    private Question $question;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->advertiser = User::create([
+            'name' => 'Ad Agency PLC',
+            'phone' => '+251911000001',
+            'password' => bcrypt('password123'),
+            'role' => UserRole::ADVERTISER,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->viewer = User::create([
+            'name' => 'Chala Tadesse',
+            'phone' => '+251922000002',
+            'password' => bcrypt('password123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Ethio Telecom 5G Promo',
+            'video_url' => 'https://example.com/video.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 2.50,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+            'started_at' => now(),
+        ]);
+
+        $this->question = Question::create([
+            'campaign_id' => $this->campaign->id,
+            'question_text' => 'What speed network was announced?',
+            'options' => ['3G', '4G', '5G', 'Dial-Up'],
+            'correct_option' => '5G',
+        ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function deviceHeaders(): array
+    {
+        return ['X-Device-Fingerprint' => 'fp_anticheat_viewer_01'];
+    }
+
+    public function test_it_locks_concurrent_playback_sessions(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        // 1. Start first session -> succeeds with 201 Created
+        $res1 = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ]);
+        $res1->assertCreated()
+            ->assertJsonStructure(['data' => ['id', 'video_url', 'question']]);
+
+        // 2. Start immediate second session while first is within 120s cooldown -> HTTP 409 Conflict
+        $res2 = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ]);
+        $res2->assertStatus(409);
+    }
+
+    public function test_it_penalizes_seeking_and_excessive_blurs_via_telemetry(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ]);
+        $sessionId = (int) $startRes->json('data.id');
+
+        // Submit telemetry reporting scrubbing and 4 tab blurs
+        $telemetryRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/telemetry', [
+            'session_id' => $sessionId,
+            'duration' => 30.0,
+            'watched_duration' => 20.0,
+            'blur_count' => 4,
+            'seek_count' => 2,
+        ]);
+        $telemetryRes->assertOk();
+
+        // Check AdInteraction flags
+        $interaction = AdInteraction::findOrFail($sessionId);
+        $this->assertTrue($interaction->telemetry_flags['seek_violation'] ?? false);
+        $this->assertTrue($interaction->telemetry_flags['excessive_blur'] ?? false);
+
+        // Time passes, user answers correctly, but telemetry flags must block reward
+        DB::table('ad_interactions')->where('id', $sessionId)->update([
+            'created_at' => now()->subSeconds(35),
+        ]);
+
+        $verifyRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ]);
+
+        $verifyRes->assertStatus(422);
+        $this->assertFalse((bool) $verifyRes->json('rewarded'));
+    }
+
+    public function test_it_rejects_unassigned_or_mismatched_question_ids(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ]);
+        $sessionId = (int) $startRes->json('data.id');
+
+        // Create an unrelated question from another campaign
+        $otherQuestion = Question::create([
+            'campaign_id' => null,
+            'question_text' => 'Unrelated question',
+            'options' => ['A', 'B'],
+            'correct_option' => 'A',
+        ]);
+
+        // Submit verification with unrelated question ID
+        $verifyRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $otherQuestion->id,
+            'selected_option' => 'A',
+        ]);
+
+        $verifyRes->assertStatus(422)
+            ->assertJson([
+                'message' => 'Invalid question submitted for this verification session.',
+                'quiz_passed' => false,
+                'rewarded' => false,
+            ]);
+    }
+
+    public function test_it_rejects_premature_verification_as_speed_hack(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ]);
+        $sessionId = (int) $startRes->json('data.id');
+
+        // Immediately try to verify (0 seconds elapsed for a 30s video)
+        $verifyRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ]);
+
+        $verifyRes->assertStatus(422);
+        $this->assertFalse((bool) $verifyRes->json('rewarded'));
+
+        $interaction = AdInteraction::findOrFail($sessionId);
+        $this->assertTrue($interaction->telemetry_flags['speed_hack_detected'] ?? false);
+    }
+
+    public function test_it_verifies_and_rewards_valid_attentive_viewer(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ]);
+        $sessionId = (int) $startRes->json('data.id');
+
+        // Simulate complete attentive viewing duration elapsed (35 seconds > 30s) and telemetry heartbeat
+        $this->travel(35)->seconds();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/telemetry', [
+            'session_id' => $sessionId,
+            'duration' => 30.0,
+            'watched_duration' => 30.0,
+            'blur_count' => 0,
+            'seek_count' => 0,
+        ])->assertOk();
+
+        $verifyRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ]);
+
+        $verifyRes->assertOk()
+            ->assertJson([
+                'message' => 'Ad verified and rewarded successfully!',
+                'quiz_passed' => true,
+                'rewarded' => true,
+            ]);
+
+        // Assert session completed
+        $interaction = AdInteraction::findOrFail($sessionId);
+        $this->assertTrue((bool) $interaction->completed);
+        $this->assertTrue((bool) $interaction->quiz_passed);
+
+        // Assert campaign remaining budget was reserved at start (100 - 2.50 = 97.50)
+        $this->campaign->refresh();
+        $this->assertEquals(97.50, $this->campaign->remaining_budget);
+
+        // Assert viewer wallet ledger credited with 2.50 ETB
+        $this->assertDatabaseHas('wallet_ledgers', [
+            'user_id' => $this->viewer->id,
+            'amount' => 2.50,
+            'balance_after' => 2.50,
+        ]);
+    }
+
+    public function test_viewer_cannot_repeat_already_rewarded_campaign_and_feed_hides_it(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated();
+
+        $sessionId = (int) $startRes->json('data.id');
+        $this->travel(35)->seconds();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/telemetry', [
+            'session_id' => $sessionId,
+            'duration' => 30.0,
+            'watched_duration' => 30.0,
+            'blur_count' => 0,
+            'seek_count' => 0,
+        ])->assertOk();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ])->assertOk();
+
+        // Feed must now hide the completed campaign for this viewer
+        $feedRes = $this->getJson('/api/campaigns/feed')->assertOk();
+        $this->assertNotContains($this->campaign->id, array_column($feedRes->json('data'), 'id'));
+
+        // Re-starting the same already-rewarded campaign must return 409 Conflict
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertStatus(409)
+            ->assertJsonPath('message', fn ($msg) => str_contains($msg, 'already earned the reward'));
+    }
+
+    public function test_atomic_daily_ad_cap_blocks_excess_sessions_even_with_cold_cache(): void
+    {
+        config(['services.ads.daily_cap' => 1]);
+        Sanctum::actingAs($this->viewer);
+
+        $campaignTwo = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Second Brand Ad',
+            'video_url' => 'https://example.com/video2.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 2.50,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+            'started_at' => now(),
+        ]);
+
+        // Complete first ad up to cap = 1
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated();
+
+        $sessionId = (int) $startRes->json('data.id');
+        $this->travel(35)->seconds();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/telemetry', [
+            'session_id' => $sessionId,
+            'duration' => 30.0,
+            'watched_duration' => 30.0,
+            'blur_count' => 0,
+            'seek_count' => 0,
+        ])->assertOk();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ])->assertOk();
+
+        // Flush cache so EnforceDailyAdCap falls back cleanly and DB check inside transaction still blocks
+        Cache::flush();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $campaignTwo->id,
+        ])->assertStatus(429);
+    }
+
+    public function test_it_rejects_verification_without_telemetry_watch_progress(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated();
+
+        $sessionId = (int) $startRes->json('data.id');
+
+        // Elapsed time passes without submitting playback telemetry
+        $this->travel(35)->seconds();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ])->assertStatus(422);
+
+        $interaction = AdInteraction::findOrFail($sessionId);
+        $this->assertTrue($interaction->telemetry_flags['insufficient_watch_telemetry'] ?? false);
+        $this->campaign->refresh();
+        $this->assertEquals(100.00, (float) $this->campaign->remaining_budget);
+    }
+
+    public function test_survey_validates_session_campaign_match_and_prevents_duplicates(): void
+    {
+        $otherCampaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Other Ad',
+            'video_url' => 'https://example.com/other.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 2.50,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+            'started_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->viewer);
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated();
+        $sessionId = (int) $startRes->json('data.id');
+
+        // Wrong campaign_id for this session rejected
+        $this->postJson('/api/sessions/survey', [
+            'session_id' => $sessionId,
+            'campaign_id' => $otherCampaign->id,
+            'question' => 'Would you buy?',
+            'selected_answer' => 'Yes',
+        ])->assertStatus(422);
+
+        // Matching campaign succeeds once, then second submission returns 409
+        $this->postJson('/api/sessions/survey', [
+            'session_id' => $sessionId,
+            'campaign_id' => $this->campaign->id,
+            'question' => 'Would you buy?',
+            'selected_answer' => 'Yes',
+        ])->assertCreated();
+
+        $this->postJson('/api/sessions/survey', [
+            'session_id' => $sessionId,
+            'campaign_id' => $this->campaign->id,
+            'question' => 'Would you buy?',
+            'selected_answer' => 'No',
+        ])->assertStatus(409);
+    }
+
+    public function test_campaign_creation_rejects_mismatched_custom_quiz_correct_option(): void
+    {
+        Sanctum::actingAs($this->advertiser);
+
+        $this->postJson('/api/campaigns', [
+            'title' => 'Invalid Quiz Campaign',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 500,
+            'reward_per_view' => 2.5,
+            'quiz_question' => 'What color is the cup?',
+            'quiz_options' => ['Red', 'Blue'],
+            'quiz_correct_option' => 'Green',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['quiz_correct_option']);
+    }
+}

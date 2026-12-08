@@ -5,12 +5,48 @@ declare(strict_types=1);
 namespace App\Modules\AntiCheatQuiz\Actions;
 
 use App\Modules\AntiCheatQuiz\DTOs\TelemetryVerificationDTO;
+use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 
 class ValidateAntiScrubTelemetryAction
 {
-    public function execute(TelemetryVerificationDTO $dto): bool
+    private const MAX_ALLOWED_BLURS = 2;
+
+    public function execute(TelemetryVerificationDTO $dto, ?int $userId = null): bool
     {
-        // TODO: Verify no scrub, tab blur, or window minimize violations
-        return true;
+        $query = AdInteraction::query()->where('id', $dto->sessionId);
+
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        $session = $query->firstOrFail();
+
+        $flags = $session->telemetry_flags ?? [];
+        $isValid = true;
+
+        if ($dto->seekCount > 0) {
+            $flags['seek_violation'] = true;
+            $isValid = false;
+        }
+
+        if ($dto->blurCount > self::MAX_ALLOWED_BLURS) {
+            $flags['excessive_blur'] = true;
+            $isValid = false;
+        }
+
+        // Clamp reported watched duration to actual server elapsed wall time + 2s clock skew buffer
+        $elapsedSeconds = max(0.0, (float) $session->created_at->diffInMilliseconds(now(), false) / 1000.0);
+        if ($dto->watchedDuration > ($elapsedSeconds + 5.0)) {
+            $flags['speed_hack_detected'] = true;
+            $isValid = false;
+        }
+
+        $trustedWatched = min((float) $dto->watchedDuration, $elapsedSeconds + 2.0);
+        $session->watched_seconds = max((float) $session->watched_seconds, $trustedWatched);
+        $flags['last_telemetry_at'] = now()->toIso8601String();
+        $session->telemetry_flags = $flags;
+        $session->save();
+
+        return $isValid;
     }
 }

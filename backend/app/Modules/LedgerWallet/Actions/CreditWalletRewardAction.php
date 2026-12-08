@@ -4,15 +4,52 @@ declare(strict_types=1);
 
 namespace App\Modules\LedgerWallet\Actions;
 
+use App\Modules\AuthIdentity\Models\User;
+use App\Modules\LedgerWallet\Events\WalletBalanceUpdatedEvent;
+use App\Modules\LedgerWallet\Exceptions\DuplicateLedgerReferenceException;
 use App\Modules\LedgerWallet\Models\WalletLedger;
 use App\Shared\Enums\LedgerEntryType;
 use App\Shared\ValueObjects\Money;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class CreditWalletRewardAction
 {
-    public function execute(int $userId, Money $amount, string $reference): WalletLedger
-    {
-        // TODO: Record credit entry in immutable ledger
-        return new WalletLedger();
+    public function __construct(
+        protected CalculateAvailableBalanceAction $calculateBalance
+    ) {}
+
+    public function execute(
+        int $userId,
+        Money $amount,
+        string $reference,
+        LedgerEntryType $type = LedgerEntryType::CREDIT_REWARD
+    ): WalletLedger {
+        if (! $amount->isPositive()) {
+            throw new InvalidArgumentException('Credit amount must be greater than zero.');
+        }
+
+        return DB::transaction(function () use ($userId, $amount, $reference, $type): WalletLedger {
+            User::query()->where('id', $userId)->lockForUpdate()->firstOrFail();
+
+            if (WalletLedger::query()->where('reference', $reference)->exists()) {
+                throw new DuplicateLedgerReferenceException("Ledger entry [{$reference}] has already been recorded.");
+            }
+
+            $currentBalance = $this->calculateBalance->execute($userId)->availableBalance;
+            $balanceAfter = $currentBalance->add($amount);
+
+            $ledger = WalletLedger::create([
+                'user_id' => $userId,
+                'amount' => $amount->toDecimal(),
+                'type' => $type,
+                'reference' => $reference,
+                'balance_after' => $balanceAfter->toDecimal(),
+            ]);
+
+            WalletBalanceUpdatedEvent::dispatch($ledger);
+
+            return $ledger;
+        });
     }
 }
