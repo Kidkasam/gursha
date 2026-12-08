@@ -262,4 +262,70 @@ class PayoutWebhookTest extends TestCase
         $this->assertEquals(CampaignStatus::ACTIVE, $campaign->status);
         $this->assertEquals(500.00, $campaign->remaining_budget);
     }
+
+    public function test_payout_webhook_rejects_unknown_gateway_and_malformed_timestamp(): void
+    {
+        $this->postJson('/api/payouts/webhooks/unknown', [
+            'reference' => 'WD-FAKE',
+            'status' => 'success',
+        ])->assertStatus(404);
+
+        $payload = json_encode(['reference' => 'WD-FAKE', 'status' => 'success']);
+        $signature = hash_hmac('sha256', (string) $payload, $this->chapaSecret);
+
+        $this->call(
+            'POST',
+            '/api/payouts/webhooks/chapa',
+            [],
+            [],
+            [],
+            [
+                'HTTP_X_CHAPA_SIGNATURE' => $signature,
+                'HTTP_X_WEBHOOK_TIMESTAMP' => 'not-a-timestamp',
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            (string) $payload
+        )->assertStatus(400);
+    }
+
+    public function test_payout_webhook_fails_closed_in_production_without_ip_allowlist_or_timestamp(): void
+    {
+        $payload = json_encode(['reference' => 'WD-PROD', 'status' => 'success']);
+        $signature = hash_hmac('sha256', (string) $payload, $this->chapaSecret);
+
+        app()->detectEnvironment(fn () => 'production');
+        try {
+            config(['services.webhooks.allowed_ips' => []]);
+
+            $this->call(
+                'POST',
+                '/api/payouts/webhooks/chapa',
+                [],
+                [],
+                [],
+                [
+                    'HTTP_X_CHAPA_SIGNATURE' => $signature,
+                    'CONTENT_TYPE' => 'application/json',
+                ],
+                (string) $payload
+            )->assertStatus(403);
+
+            config(['services.webhooks.allowed_ips' => ['127.0.0.1']]);
+
+            $this->call(
+                'POST',
+                '/api/payouts/webhooks/chapa',
+                [],
+                [],
+                [],
+                [
+                    'HTTP_X_CHAPA_SIGNATURE' => $signature,
+                    'CONTENT_TYPE' => 'application/json',
+                ],
+                (string) $payload
+            )->assertStatus(400);
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
+    }
 }

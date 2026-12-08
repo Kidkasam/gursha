@@ -36,7 +36,15 @@ export async function fetchPayoutQueueApi(status) {
  * @param {number|string} id
  */
 export async function approvePayoutApi(id) {
-  const response = await apiClient.post(`/payouts/admin/${id}/approve`);
+  const response = await apiClient.post(
+    `/payouts/admin/${id}/approve`,
+    {},
+    {
+      headers: {
+        'Idempotency-Key': createIdempotencyKey(),
+      },
+    }
+  );
   return response.data;
 }
 
@@ -46,8 +54,16 @@ export async function approvePayoutApi(id) {
  * @param {string} [reason]
  */
 export async function rejectPayoutApi(id, reason) {
-  const response = await apiClient.post(`/payouts/admin/${id}/reject`, {
-    reason: reason || 'Rejected by administrator.',
-  });
+  const response = await apiClient.post(
+    `/payouts/admin/${id}/reject`,
+    {
+      reason: reason || 'Rejected by administrator.',
+    },
+    {
+      headers: {
+        'Idempotency-Key': createIdempotencyKey(),
+      },
+    }
+  );
   return response.data;
 }

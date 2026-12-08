@@ -9,6 +9,7 @@ use App\Modules\PayoutDisbursement\Actions\RefundRejectedWithdrawalAction;
 use App\Modules\PayoutDisbursement\Events\PayoutDisbursedEvent;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\WithdrawalStatus;
+use App\Shared\Services\PaymentWebhookVerifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,26 +20,35 @@ class PayoutWebhookController extends Controller
     public function handle(
         string $gateway,
         Request $request,
-        RefundRejectedWithdrawalAction $refundAction
+        RefundRejectedWithdrawalAction $refundAction,
+        PaymentWebhookVerifier $verifier
     ): JsonResponse {
-        Log::info("Incoming Payout Webhook [{$gateway}]: ".$request->getContent());
+        Log::info("Incoming Payout Webhook [{$gateway}]", [
+            'bytes' => strlen((string) $request->getContent()),
+        ]);
+
+        if (! $verifier->isAllowedGateway($gateway)) {
+            Log::warning("Rejected unsupported payout webhook gateway [{$gateway}]");
+
+            return response()->json(['message' => 'Unsupported payment gateway.'], 404);
+        }
 
         // 1. Source IP Whitelist validation
-        if (! $this->validateSourceIp($request)) {
+        if (! $verifier->validateSourceIp($request)) {
             Log::warning("Forbidden Webhook source IP [{$request->ip()}] for gateway [{$gateway}]");
 
             return response()->json(['message' => 'Forbidden webhook source IP address.'], 403);
         }
 
         // 2. Replay Attack Window validation
-        if (! $this->validateReplayWindow($request)) {
+        if (! $verifier->validateReplayWindow($request)) {
             Log::warning("Expired or out-of-bounds webhook timestamp for gateway [{$gateway}]");
 
             return response()->json(['message' => 'Webhook timestamp expired or out of permitted replay window.'], 400);
         }
 
         // 3. Signature validation
-        if (! $this->validateSignature($gateway, $request)) {
+        if (! $verifier->validateSignature($gateway, $request)) {
             Log::warning("Unauthorized Webhook signature for [{$gateway}]");
 
             return response()->json(['message' => 'Invalid webhook signature.'], 401);
@@ -106,83 +116,5 @@ class PayoutWebhookController extends Controller
         }
 
         return response()->json(['message' => 'Webhook received with pending/unhandled status.'], 200);
-    }
-
-    private function validateSignature(string $gateway, Request $request): bool
-    {
-        if ($gateway === 'chapa') {
-            $secret = config('services.chapa.webhook_secret');
-            if (empty($secret) && app()->environment('local', 'testing')) {
-                return true;
-            }
-            if (empty($secret)) {
-                return false;
-            }
-
-            $signature = $request->header('x-chapa-signature') ?? $request->header('chapa-signature');
-            if (empty($signature)) {
-                return false;
-            }
-
-            $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
-
-            return hash_equals($expected, (string) $signature);
-        }
-
-        if ($gateway === 'santimpay') {
-            $secret = config('services.santimpay.token') ?? config('services.santimpay.private_key');
-            if (empty($secret) && app()->environment('local', 'testing')) {
-                return true;
-            }
-            if (empty($secret)) {
-                return false;
-            }
-
-            $signature = $request->header('signed-token') ?? $request->header('x-santimpay-signature');
-            if (empty($signature)) {
-                return false;
-            }
-
-            $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
-
-            return hash_equals($expected, (string) $signature);
-        }
-
-        return true;
-    }
-
-    protected function validateSourceIp(Request $request): bool
-    {
-        if (app()->environment('local', 'testing')) {
-            return true;
-        }
-
-        $allowedIps = config('services.webhooks.allowed_ips', []);
-        if (empty($allowedIps)) {
-            return true;
-        }
-
-        return in_array($request->ip(), $allowedIps, true);
-    }
-
-    protected function validateReplayWindow(Request $request): bool
-    {
-        $timestamp = $request->header('X-Chapa-Signature-Timestamp')
-            ?? $request->header('X-Webhook-Timestamp')
-            ?? $request->input('timestamp')
-            ?? $request->input('created_at');
-
-        if (! $timestamp) {
-            return true; // No explicit timestamp header supplied
-        }
-
-        $unixTime = is_numeric($timestamp) ? (int) $timestamp : strtotime((string) $timestamp);
-        if (! $unixTime) {
-            return true;
-        }
-
-        $window = (int) config('services.webhooks.replay_window_seconds', 300);
-
-        return abs(now()->timestamp - $unixTime) <= $window;
     }
 }

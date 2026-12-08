@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 
 // Public payment gateway status callbacks (signed by HMAC and rate-limited)
 Route::post('api/payouts/webhooks/{gateway}', [PayoutWebhookController::class, 'handle'])
+    ->whereIn('gateway', ['chapa', 'santimpay'])
     ->middleware('throttle:webhooks')
     ->name('api.payouts.webhooks');
 
@@ -21,7 +22,11 @@ Route::prefix('api/payouts')->name('api.payouts.')->middleware(['api', 'auth:san
     // Admin-only payout queue & approval controls
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/queue', [AdminPayoutApprovalController::class, 'index'])->name('queue');
-        Route::post('/{id}/approve', [AdminPayoutApprovalController::class, 'approve'])->name('approve');
-        Route::post('/{id}/reject', [AdminPayoutApprovalController::class, 'reject'])->name('reject');
+        Route::post('/{id}/approve', [AdminPayoutApprovalController::class, 'approve'])
+            ->middleware(['idempotent', 'throttle:payouts'])
+            ->name('approve');
+        Route::post('/{id}/reject', [AdminPayoutApprovalController::class, 'reject'])
+            ->middleware(['idempotent', 'throttle:payouts'])
+            ->name('reject');
     });
 });

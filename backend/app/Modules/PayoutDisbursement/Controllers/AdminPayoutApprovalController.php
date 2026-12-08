@@ -93,7 +93,10 @@ class AdminPayoutApprovalController extends Controller
         Request $request,
         RefundRejectedWithdrawalAction $refundAction
     ): JsonResponse {
-        $reason = (string) $request->input('reason', 'Rejected by administrator.');
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+        $reason = trim((string) ($validated['reason'] ?? '')) ?: 'Rejected by administrator.';
 
         $rejected = DB::transaction(function () use ($id, $reason, $request, $refundAction): ?WithdrawalRequest {
             $withdrawal = $refundAction->execute($id, $reason, [WithdrawalStatus::PENDING]);
