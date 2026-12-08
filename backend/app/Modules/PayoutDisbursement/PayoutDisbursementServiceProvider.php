@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\PayoutDisbursement;
 
 use App\Modules\PayoutDisbursement\Commands\ProcessDailyPayoutsCommand;
+use App\Modules\PayoutDisbursement\Commands\ReconcilePendingPayoutsCommand;
 use Illuminate\Support\ServiceProvider;
 
 class PayoutDisbursementServiceProvider extends ServiceProvider
@@ -23,6 +24,7 @@ class PayoutDisbursementServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 ProcessDailyPayoutsCommand::class,
+                ReconcilePendingPayoutsCommand::class,
             ]);
         }
     }

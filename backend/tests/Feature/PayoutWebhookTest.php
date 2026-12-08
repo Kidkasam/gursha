@@ -17,6 +17,8 @@ use App\Shared\Enums\UserRole;
 use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class PayoutWebhookTest extends TestCase
@@ -327,5 +329,46 @@ class PayoutWebhookTest extends TestCase
         } finally {
             app()->detectEnvironment(fn () => 'testing');
         }
+    }
+
+    public function test_reconcile_command_resolves_telebirr_payout_via_chapa_fallback(): void
+    {
+        $withdrawal = WithdrawalRequest::create([
+            'user_id' => $this->user->id,
+            'reference' => 'WD-RECON-TELEBIRR',
+            'amount' => 150.00,
+            'method' => PayoutMethod::TELEBIRR,
+            'account_number' => '+251911445566',
+            'status' => WithdrawalStatus::PROCESSING,
+        ]);
+
+        DB::table('withdrawal_requests')
+            ->where('id', $withdrawal->id)
+            ->update(['updated_at' => now()->subMinutes(20)]);
+
+        Http::fake([
+            'https://api.chapa.co/v1/transfers/verify/WD-RECON-TELEBIRR' => Http::response([
+                'status' => 'success',
+                'data' => ['status' => 'success'],
+            ], 200),
+        ]);
+
+        app()->detectEnvironment(fn () => 'production');
+        try {
+            config([
+                'services.santimpay.token' => '',
+                'services.chapa.secret_key' => 'CHASECK_TEST-reconcile',
+                'services.chapa.base_url' => 'https://api.chapa.co/v1',
+            ]);
+
+            $this->artisan('payouts:reconcile', ['--minutes' => 15])
+                ->assertSuccessful();
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
+
+        $withdrawal->refresh();
+        $this->assertEquals(WithdrawalStatus::COMPLETED, $withdrawal->status);
+        $this->assertNotNull($withdrawal->processed_at);
     }
 }

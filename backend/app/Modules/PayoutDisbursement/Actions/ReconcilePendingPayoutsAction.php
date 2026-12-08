@@ -103,51 +103,78 @@ class ReconcilePendingPayoutsAction
             return 'pending';
         }
 
-        // 1. Chapa Inquiry (CBE Birr transfers)
         if ($request->method === PayoutMethod::CBE_BIRR) {
-            $secretKey = config('services.chapa.secret_key');
-            if (empty($secretKey)) {
-                return 'pending';
-            }
-
-            $response = Http::timeout(15)
-                ->withToken($secretKey)
-                ->get("https://api.chapa.co/v1/transfers/verify/{$request->reference}");
-
-            if ($response->successful()) {
-                $status = strtolower((string) $response->json('data.status'));
-                if (in_array($status, ['success', 'completed', 'paid', 'successful'], true)) {
-                    return 'completed';
-                }
-                if (in_array($status, ['failed', 'rejected', 'reversed', 'cancelled'], true)) {
-                    return 'failed';
-                }
-            }
+            return $this->queryChapaStatus($request);
         }
 
-        // 2. SantimPay Inquiry (Telebirr transfers)
         if ($request->method === PayoutMethod::TELEBIRR) {
-            $token = config('services.santimpay.token');
-            if (empty($token)) {
-                return 'pending';
-            }
+            $useChapaFallback = empty(config('services.santimpay.token'))
+                && ! empty(config('services.chapa.secret_key'));
 
-            $response = Http::timeout(15)
-                ->withToken($token)
-                ->post('https://services.santimpay.com/api/v1/gateway/query-transaction', [
-                    'merchantId' => config('services.santimpay.merchant_id'),
-                    'txnReference' => $request->reference,
-                ]);
+            return $useChapaFallback
+                ? $this->queryChapaStatus($request)
+                : $this->querySantimPayStatus($request);
+        }
 
-            if ($response->successful()) {
-                $status = strtolower((string) ($response->json('status') ?? $response->json('data.status')));
-                if (in_array($status, ['success', 'completed', 'paid'], true)) {
-                    return 'completed';
-                }
-                if (in_array($status, ['failed', 'rejected', 'cancelled'], true)) {
-                    return 'failed';
-                }
-            }
+        return 'pending';
+    }
+
+    private function queryChapaStatus(WithdrawalRequest $request): string
+    {
+        $secretKey = (string) config('services.chapa.secret_key', '');
+        if ($secretKey === '') {
+            return 'pending';
+        }
+
+        $baseUrl = rtrim((string) config('services.chapa.base_url', 'https://api.chapa.co/v1'), '/');
+        $response = Http::timeout(15)
+            ->withToken($secretKey)
+            ->get("{$baseUrl}/transfers/verify/{$request->reference}");
+
+        if (! $response->successful()) {
+            return 'pending';
+        }
+
+        $status = strtolower((string) $response->json('data.status'));
+
+        if (in_array($status, ['success', 'completed', 'paid', 'successful'], true)) {
+            return 'completed';
+        }
+
+        if (in_array($status, ['failed', 'rejected', 'reversed', 'cancelled'], true)) {
+            return 'failed';
+        }
+
+        return 'pending';
+    }
+
+    private function querySantimPayStatus(WithdrawalRequest $request): string
+    {
+        $token = (string) config('services.santimpay.token', '');
+        if ($token === '') {
+            return 'pending';
+        }
+
+        $baseUrl = rtrim((string) config('services.santimpay.base_url', 'https://services.santimpay.com/api/v1'), '/');
+        $response = Http::timeout(15)
+            ->withToken($token)
+            ->post("{$baseUrl}/gateway/query-transaction", [
+                'merchantId' => config('services.santimpay.merchant_id'),
+                'txnReference' => $request->reference,
+            ]);
+
+        if (! $response->successful()) {
+            return 'pending';
+        }
+
+        $status = strtolower((string) ($response->json('status') ?? $response->json('data.status')));
+
+        if (in_array($status, ['success', 'completed', 'paid'], true)) {
+            return 'completed';
+        }
+
+        if (in_array($status, ['failed', 'rejected', 'cancelled'], true)) {
+            return 'failed';
         }
 
         return 'pending';
