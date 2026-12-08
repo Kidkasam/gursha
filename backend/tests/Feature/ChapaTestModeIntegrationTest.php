@@ -7,15 +7,18 @@ namespace Tests\Feature;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
+use App\Modules\CampaignMedia\Services\ChapaCheckoutService;
 use App\Modules\PayoutDisbursement\Actions\DisburseTelebirrPayoutAction;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\PayoutMethod;
 use App\Shared\Enums\UserRole;
 use App\Shared\Enums\WithdrawalStatus;
+use App\Shared\Services\CdnTokenSigner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ChapaTestModeIntegrationTest extends TestCase
@@ -224,5 +227,87 @@ class ChapaTestModeIntegrationTest extends TestCase
                 && ($request['status'] ?? '') === 'success'
                 && ($request['account_number'] ?? '') === '0911223344';
         });
+    }
+
+    public function test_production_forbids_chapa_mock_checkout_and_mock_cdn_token(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Prod Guard Campaign',
+            'video_url' => 'https://cdn.example.com/ad.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 0.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::DRAFT,
+            'started_at' => now(),
+        ]);
+
+        app()->detectEnvironment(fn () => 'production');
+        try {
+            config(['services.chapa.secret_key' => '']);
+            config(['services.cloudflare.stream_private_key' => '']);
+
+            try {
+                app(ChapaCheckoutService::class)->initializeDeposit($campaign, $this->advertiser, \App\Shared\ValueObjects\Money::fromETB(100));
+                $this->fail('Expected RuntimeException for blank Chapa secret in production');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('CHAPA_SECRET_KEY', $e->getMessage());
+            }
+
+            try {
+                app(CdnTokenSigner::class)->sign($campaign->video_url);
+                $this->fail('Expected RuntimeException for blank Cloudflare Stream key in production');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('CLOUDFLARE_STREAM_PRIVATE_KEY', $e->getMessage());
+            }
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
+    }
+
+    public function test_campaign_creation_blocks_insecure_or_internal_ssrf_video_urls(): void
+    {
+        Sanctum::actingAs($this->advertiser);
+
+        foreach ([
+            'http://example.com/ad.mp4',
+            'https://127.0.0.1/internal.mp4',
+            'https://169.254.169.254/latest/meta-data',
+        ] as $unsafeUrl) {
+            $this->postJson('/api/campaigns', [
+                'title' => 'Unsafe URL Campaign',
+                'video_url' => $unsafeUrl,
+                'budget' => 100.00,
+                'reward_per_view' => 5.00,
+            ])->assertStatus(422)
+                ->assertJsonValidationErrors(['video_url']);
+        }
+    }
+
+    public function test_playback_token_controller_checks_eligibility_and_deposit_webhook_rejects_unknown_gateway(): void
+    {
+        $draftCampaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Draft Ad',
+            'video_url' => 'https://cdn.example.com/draft.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 500.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::DRAFT,
+            'started_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->viewer);
+        $this->postJson("/api/campaigns/{$draftCampaign->id}/token")->assertStatus(403);
+
+        $draftCampaign->update(['status' => CampaignStatus::ACTIVE]);
+        $this->postJson("/api/campaigns/{$draftCampaign->id}/token")
+            ->assertOk()
+            ->assertJsonPath('data.campaign_id', $draftCampaign->id);
+
+        $this->postJson('/api/campaigns/webhooks/deposit/unknown', [
+            'tx_ref' => 'DEP-1',
+            'status' => 'success',
+        ])->assertStatus(404);
     }
 }

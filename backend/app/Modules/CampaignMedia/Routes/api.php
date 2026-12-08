@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 
 // Public payment webhook for campaign escrow funding (Chapa / SantimPay)
 Route::post('api/campaigns/webhooks/deposit/{gateway}', [CampaignDepositWebhookController::class, 'handle'])
+    ->whereIn('gateway', ['chapa', 'santimpay'])
     ->middleware('throttle:webhooks')
     ->name('api.campaigns.webhooks.deposit');
 

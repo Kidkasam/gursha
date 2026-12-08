@@ -120,7 +120,11 @@ class ChapaCheckoutService
         $secretKey = (string) config('services.chapa.secret_key', '');
         $isMockUrl = str_contains((string) $deposit->checkout_url, 'mock_checkout=1');
 
-        if ($isMockUrl || $this->shouldUseMock($secretKey)) {
+        if (app()->isProduction() && $isMockUrl) {
+            throw new \RuntimeException('Simulated deposit verification is disabled in production.');
+        }
+
+        if ($this->shouldUseMock($secretKey) || ($isMockUrl && ! app()->isProduction())) {
             $finalizer->execute($deposit, $deposit->gateway_reference);
 
             return [
@@ -175,6 +179,10 @@ class ChapaCheckoutService
     private function shouldUseMock(string $secretKey): bool
     {
         if (trim($secretKey) === '') {
+            if (app()->isProduction()) {
+                throw new \RuntimeException('CHAPA_SECRET_KEY must be configured in production.');
+            }
+
             return true;
         }
 
