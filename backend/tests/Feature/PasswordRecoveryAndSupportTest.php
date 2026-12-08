@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Symfony\Component\Mime\MessageConverter;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Sanctum\Sanctum;
@@ -282,6 +283,23 @@ class PasswordRecoveryAndSupportTest extends TestCase
 
         $mailMessage = $notification->toMail($this->viewer);
         $this->assertSame('Reset your Gursha password', $mailMessage->subject);
-        $this->assertStringContainsString('/reset-password?token=test-reset-token', (string) $mailMessage->actionUrl);
+        $this->assertStringContainsString('/reset-password?token=test-reset-token', (string) ($mailMessage->viewData['resetUrl'] ?? ''));
+
+        // Render full HTML + text email through Laravel's array mailer and verify inline logo CID attachment
+        config(['mail.default' => 'array']);
+        Notification::sendNow($this->viewer, $notification);
+
+        $sentMessages = Mail::mailer('array')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $sentMessages);
+
+        $email = MessageConverter::toEmail($sentMessages[0]->getOriginalMessage());
+        $html = (string) $email->getHtmlBody();
+        $text = (string) $email->getTextBody();
+
+        $this->assertStringContainsString('Gursha', $html);
+        $this->assertStringContainsString('cid:', $html);
+        $this->assertStringContainsString('/reset-password?token=test-reset-token', $html);
+        $this->assertStringContainsString('Selam Dawit Mekonnen,', $text);
+        $this->assertNotEmpty($email->getAttachments());
     }
 }

@@ -40,14 +40,25 @@ class ResetPasswordNotification extends Notification implements ShouldQueue, Sho
     public function toMail(object $notifiable): MailMessage
     {
         $expireMinutes = (int) config('auth.passwords.users.expire', 60);
+        $frontendUrl = rtrim((string) (config('services.chapa.frontend_url') ?: config('app.url')), '/');
 
         return (new MailMessage)
             ->subject('Reset your Gursha password')
-            ->greeting('Selam '.($notifiable->name ?? 'there').',')
-            ->line('We received a request to reset the password for your Gursha account.')
-            ->action('Reset Password', $this->resetUrl)
-            ->line("This password reset link expires in {$expireMinutes} minutes.")
-            ->line('If you did not request a password reset, you can safely ignore this email.')
+            ->view(
+                [
+                    'html' => 'emails.auth.reset-password',
+                    'text' => 'emails.auth.reset-password-text',
+                ],
+                [
+                    'recipientName' => $notifiable->name ?? 'there',
+                    'recipientEmail' => (string) ($notifiable->email ?? ''),
+                    'resetUrl' => $this->resetUrl,
+                    'expireMinutes' => $expireMinutes,
+                    'loginUrl' => "{$frontendUrl}/login",
+                    'supportUrl' => "{$frontendUrl}/#contact",
+                    'privacyUrl' => "{$frontendUrl}/privacy",
+                ]
+            )
             ->withSymfonyMessage(function (Email $message): void {
                 // Prevent mail clients like Gmail from grouping distinct reset emails into one thread
                 $message->getHeaders()->addTextHeader('X-Entity-Ref-ID', substr(hash('sha256', $this->token), 0, 24));
