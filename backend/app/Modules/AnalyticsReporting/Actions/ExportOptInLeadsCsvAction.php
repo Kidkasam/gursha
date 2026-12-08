@@ -52,13 +52,13 @@ class ExportOptInLeadsCsvAction
                         fputcsv($handle, [
                             $item->id,
                             $item->user_id ?? 'Anonymous',
-                            $item->user?->phone ?? 'N/A',
-                            $item->user?->city ?? 'N/A',
-                            $item->user?->gender ?? 'N/A',
-                            $item->user?->age_bracket ?? 'N/A',
-                            $item->campaign?->title ?? 'N/A',
-                            $item->question,
-                            $item->selected_answer,
+                            $this->sanitizeCsvCell($item->user?->phone ?? 'N/A'),
+                            $this->sanitizeCsvCell($item->user?->city ?? 'N/A'),
+                            $this->sanitizeCsvCell($item->user?->gender ?? 'N/A'),
+                            $this->sanitizeCsvCell($item->user?->age_bracket ?? 'N/A'),
+                            $this->sanitizeCsvCell($item->campaign?->title ?? 'N/A'),
+                            $this->sanitizeCsvCell($item->question),
+                            $this->sanitizeCsvCell($item->selected_answer),
                             $item->created_at?->toIso8601String() ?? '',
                         ]);
                     }
@@ -66,5 +66,17 @@ class ExportOptInLeadsCsvAction
 
             fclose($handle);
         }, 200, $headers);
+    }
+
+    private function sanitizeCsvCell(mixed $value): string
+    {
+        $text = str_replace(["\r", "\n"], ' ', (string) $value);
+        $trimmed = ltrim($text);
+
+        if ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', "\t"], true)) {
+            return "'".$text;
+        }
+
+        return $text;
     }
 }

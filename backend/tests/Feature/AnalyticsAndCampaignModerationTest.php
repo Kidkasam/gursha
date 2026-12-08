@@ -296,4 +296,34 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'advertiser_id' => $this->advertiserA->id,
         ]);
     }
+
+    public function test_leads_csv_export_neutralizes_spreadsheet_formula_injection(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => '=SUM(1+1) Campaign',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 500,
+            'remaining_budget' => 500,
+            'reward_per_view' => 5.0,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        SurveyResponse::create([
+            'campaign_id' => $campaign->id,
+            'user_id' => $this->viewer->id,
+            'question' => '@HYPERLINK("https://evil.test")',
+            'selected_answer' => '=cmd|/C calc!A0',
+        ]);
+
+        Sanctum::actingAs($this->advertiserA);
+
+        $response = $this->get("/api/analytics/campaign/{$campaign->id}/leads/csv");
+        $response->assertOk();
+
+        $csv = $response->streamedContent();
+        $this->assertStringContainsString("'=SUM(1+1) Campaign", $csv);
+        $this->assertStringContainsString("'@HYPERLINK(\"\"https://evil.test\"\")", $csv);
+        $this->assertStringContainsString("'=cmd|/C calc!A0", $csv);
+    }
 }
