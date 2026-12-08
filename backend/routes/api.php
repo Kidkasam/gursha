@@ -4,6 +4,7 @@ use App\Http\Controllers\SupportTicketController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/user', function (Request $request) {
@@ -22,7 +23,8 @@ Route::match(['GET', 'HEAD'], '/health', $healthHandler = function () {
         DB::connection()->getPdo();
         $dbOk = true;
     } catch (Throwable $e) {
-        $dbMessage = 'unreachable: '.$e->getMessage();
+        Log::error('Health probe database error', ['error' => $e->getMessage()]);
+        $dbMessage = 'unreachable';
     }
 
     $cacheOk = false;

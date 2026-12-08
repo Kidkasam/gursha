@@ -9,6 +9,7 @@ use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -158,5 +159,44 @@ class RateLimitingAndHealthCheckTest extends TestCase
 
         $throttled->assertStatus(429);
         $this->assertStringContainsString('Too many playback requests', $throttled->json('message'));
+    }
+
+    public function test_health_endpoint_hides_database_exception_details(): void
+    {
+        DB::shouldReceive('connection->getPdo')
+            ->once()
+            ->andThrow(new \RuntimeException('SQLSTATE[08006] secret_internal_dsn'));
+
+        $response = $this->getJson('/api/health');
+
+        $response->assertStatus(503)
+            ->assertJsonPath('status', 'degraded')
+            ->assertJsonPath('services.database', 'unreachable');
+
+        $this->assertStringNotContainsString('secret_internal_dsn', (string) $response->getContent());
+    }
+
+    public function test_trusted_proxy_resolves_forwarded_client_ip_for_rate_limiting(): void
+    {
+        $headersA = [
+            'REMOTE_ADDR' => '127.0.0.1',
+            'HTTP_X_FORWARDED_FOR' => '196.188.42.10',
+        ];
+        $headersB = [
+            'REMOTE_ADDR' => '127.0.0.1',
+            'HTTP_X_FORWARDED_FOR' => '196.188.42.11',
+        ];
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->call('POST', '/api/auth/forgot-password', ['email' => 'missing@example.com'], [], [], $headersA)
+                ->assertStatus(200);
+        }
+
+        // Client A is throttled after 5 requests, while Client B via same reverse proxy is unaffected
+        $this->call('POST', '/api/auth/forgot-password', ['email' => 'missing@example.com'], [], [], $headersA)
+            ->assertStatus(429);
+
+        $this->call('POST', '/api/auth/forgot-password', ['email' => 'missing@example.com'], [], [], $headersB)
+            ->assertStatus(200);
     }
 }
