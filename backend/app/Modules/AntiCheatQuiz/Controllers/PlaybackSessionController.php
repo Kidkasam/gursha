@@ -92,9 +92,22 @@ class PlaybackSessionController extends Controller
             'selected_answer' => ['required', 'string', 'max:255'],
         ]);
 
-        AdInteraction::where('id', $validated['session_id'])
+        $session = AdInteraction::where('id', $validated['session_id'])
             ->where('user_id', $user->id)
             ->firstOrFail();
+
+        if ((int) $session->campaign_id !== (int) $validated['campaign_id']) {
+            return response()->json([
+                'message' => 'Survey campaign does not match playback session.',
+            ], 422);
+        }
+
+        $flags = $session->telemetry_flags ?? [];
+        if (! empty($flags['survey_submitted'])) {
+            return response()->json([
+                'message' => 'Survey response already submitted for this session.',
+            ], 409);
+        }
 
         $record = $action->execute(
             (int) $user->id,
@@ -102,6 +115,10 @@ class PlaybackSessionController extends Controller
             (string) $validated['question'],
             (string) $validated['selected_answer']
         );
+
+        $flags['survey_submitted'] = true;
+        $session->telemetry_flags = $flags;
+        $session->save();
 
         return response()->json([
             'message' => 'Survey response recorded successfully.',

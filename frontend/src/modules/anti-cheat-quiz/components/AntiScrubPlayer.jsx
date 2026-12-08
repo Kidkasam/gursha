@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useVisibilityDetector } from '../hooks/useVisibilityDetector';
 import { useTranslation } from '@/shared/i18n';
 import {
@@ -76,6 +76,20 @@ export default function AntiScrubPlayer({
     }
   }, [isPlaying, isTabVisible, videoError, isSimulated]);
 
+  const flushFinalTelemetry = useCallback(
+    (finalSeconds) => {
+      if (!sessionId || !onTelemetryUpdate) return;
+      onTelemetryUpdate({
+        session_id: sessionId,
+        duration,
+        watched_duration: Math.max(finalSeconds, duration),
+        blur_count: blurCount,
+        seek_count: seekCount,
+      });
+    },
+    [sessionId, duration, blurCount, seekCount, onTelemetryUpdate]
+  );
+
   // Simulated player fallback timer (runs when videoUrl is mock/invalid)
   useEffect(() => {
     if (!isSimulated || !isPlaying || !isTabVisible) return;
@@ -87,6 +101,7 @@ export default function AntiScrubPlayer({
           clearInterval(interval);
           if (!isCompletedRef.current) {
             isCompletedRef.current = true;
+            flushFinalTelemetry(duration);
             onCompleted?.();
           }
           return duration;
@@ -96,7 +111,7 @@ export default function AntiScrubPlayer({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isSimulated, isPlaying, isTabVisible, duration, onCompleted]);
+  }, [isSimulated, isPlaying, isTabVisible, duration, flushFinalTelemetry, onCompleted]);
 
   // Send periodic telemetry to backend
   useEffect(() => {
@@ -136,6 +151,7 @@ export default function AntiScrubPlayer({
     const targetDuration = e.target.duration || duration;
     if (mediaTime >= targetDuration - 0.5 && !isCompletedRef.current) {
       isCompletedRef.current = true;
+      flushFinalTelemetry(targetDuration);
       onCompleted?.();
     }
   };
@@ -143,6 +159,7 @@ export default function AntiScrubPlayer({
   const handleVideoEnded = () => {
     if (!isCompletedRef.current) {
       isCompletedRef.current = true;
+      flushFinalTelemetry(duration);
       onCompleted?.();
     }
   };

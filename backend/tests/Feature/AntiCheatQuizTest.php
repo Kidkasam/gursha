@@ -104,7 +104,7 @@ class AntiCheatQuizTest extends TestCase
         $sessionId = (int) $startRes->json('data.id');
 
         // Submit telemetry reporting scrubbing and 4 tab blurs
-        $telemetryRes = $this->postJson('/api/sessions/telemetry', [
+        $telemetryRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/telemetry', [
             'session_id' => $sessionId,
             'duration' => 30.0,
             'watched_duration' => 20.0,
@@ -123,7 +123,7 @@ class AntiCheatQuizTest extends TestCase
             'created_at' => now()->subSeconds(35),
         ]);
 
-        $verifyRes = $this->postJson('/api/sessions/verify', [
+        $verifyRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
             'session_id' => $sessionId,
             'question_id' => $this->question->id,
             'selected_option' => '5G',
@@ -151,7 +151,7 @@ class AntiCheatQuizTest extends TestCase
         ]);
 
         // Submit verification with unrelated question ID
-        $verifyRes = $this->postJson('/api/sessions/verify', [
+        $verifyRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
             'session_id' => $sessionId,
             'question_id' => $otherQuestion->id,
             'selected_option' => 'A',
@@ -175,7 +175,7 @@ class AntiCheatQuizTest extends TestCase
         $sessionId = (int) $startRes->json('data.id');
 
         // Immediately try to verify (0 seconds elapsed for a 30s video)
-        $verifyRes = $this->postJson('/api/sessions/verify', [
+        $verifyRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
             'session_id' => $sessionId,
             'question_id' => $this->question->id,
             'selected_option' => '5G',
@@ -197,10 +197,18 @@ class AntiCheatQuizTest extends TestCase
         ]);
         $sessionId = (int) $startRes->json('data.id');
 
-        // Simulate complete attentive viewing duration elapsed (35 seconds > 30s)
+        // Simulate complete attentive viewing duration elapsed (35 seconds > 30s) and telemetry heartbeat
         $this->travel(35)->seconds();
 
-        $verifyRes = $this->postJson('/api/sessions/verify', [
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/telemetry', [
+            'session_id' => $sessionId,
+            'duration' => 30.0,
+            'watched_duration' => 30.0,
+            'blur_count' => 0,
+            'seek_count' => 0,
+        ])->assertOk();
+
+        $verifyRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
             'session_id' => $sessionId,
             'question_id' => $this->question->id,
             'selected_option' => '5G',
@@ -241,7 +249,15 @@ class AntiCheatQuizTest extends TestCase
         $sessionId = (int) $startRes->json('data.id');
         $this->travel(35)->seconds();
 
-        $this->postJson('/api/sessions/verify', [
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/telemetry', [
+            'session_id' => $sessionId,
+            'duration' => 30.0,
+            'watched_duration' => 30.0,
+            'blur_count' => 0,
+            'seek_count' => 0,
+        ])->assertOk();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
             'session_id' => $sessionId,
             'question_id' => $this->question->id,
             'selected_option' => '5G',
@@ -280,10 +296,19 @@ class AntiCheatQuizTest extends TestCase
             'campaign_id' => $this->campaign->id,
         ])->assertCreated();
 
+        $sessionId = (int) $startRes->json('data.id');
         $this->travel(35)->seconds();
 
-        $this->postJson('/api/sessions/verify', [
-            'session_id' => (int) $startRes->json('data.id'),
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/telemetry', [
+            'session_id' => $sessionId,
+            'duration' => 30.0,
+            'watched_duration' => 30.0,
+            'blur_count' => 0,
+            'seek_count' => 0,
+        ])->assertOk();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
             'question_id' => $this->question->id,
             'selected_option' => '5G',
         ])->assertOk();
@@ -294,6 +319,75 @@ class AntiCheatQuizTest extends TestCase
         $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
             'campaign_id' => $campaignTwo->id,
         ])->assertStatus(429);
+    }
+
+    public function test_it_rejects_verification_without_telemetry_watch_progress(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated();
+
+        $sessionId = (int) $startRes->json('data.id');
+
+        // Elapsed time passes without submitting playback telemetry
+        $this->travel(35)->seconds();
+
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ])->assertStatus(422);
+
+        $interaction = AdInteraction::findOrFail($sessionId);
+        $this->assertTrue($interaction->telemetry_flags['insufficient_watch_telemetry'] ?? false);
+        $this->campaign->refresh();
+        $this->assertEquals(100.00, (float) $this->campaign->remaining_budget);
+    }
+
+    public function test_survey_validates_session_campaign_match_and_prevents_duplicates(): void
+    {
+        $otherCampaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Other Ad',
+            'video_url' => 'https://example.com/other.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 2.50,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+            'started_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->viewer);
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated();
+        $sessionId = (int) $startRes->json('data.id');
+
+        // Wrong campaign_id for this session rejected
+        $this->postJson('/api/sessions/survey', [
+            'session_id' => $sessionId,
+            'campaign_id' => $otherCampaign->id,
+            'question' => 'Would you buy?',
+            'selected_answer' => 'Yes',
+        ])->assertStatus(422);
+
+        // Matching campaign succeeds once, then second submission returns 409
+        $this->postJson('/api/sessions/survey', [
+            'session_id' => $sessionId,
+            'campaign_id' => $this->campaign->id,
+            'question' => 'Would you buy?',
+            'selected_answer' => 'Yes',
+        ])->assertCreated();
+
+        $this->postJson('/api/sessions/survey', [
+            'session_id' => $sessionId,
+            'campaign_id' => $this->campaign->id,
+            'question' => 'Would you buy?',
+            'selected_answer' => 'No',
+        ])->assertStatus(409);
     }
 
     public function test_campaign_creation_rejects_mismatched_custom_quiz_correct_option(): void

@@ -51,11 +51,24 @@ class VerifyAndRewardSessionAction
                 return false;
             }
 
-            // 2. Server-side elapsed time verification (clock-skew safe)
+            // 2. Server-side elapsed time and real telemetry progress verification
             $minDuration = (int) ($session->campaign?->duration_seconds ?? 30);
+            $requiredWatchSeconds = max(5, $minDuration - 2);
             $elapsedSeconds = max(0, (int) $session->created_at->diffInSeconds(now(), false));
-            if ($elapsedSeconds < max(5, $minDuration - 2)) {
+            if ($elapsedSeconds < $requiredWatchSeconds) {
                 $flags['speed_hack_detected'] = true;
+                if ($budgetReserved) {
+                    $releaseHeldBudget();
+                } else {
+                    $session->telemetry_flags = $flags;
+                    $session->save();
+                }
+
+                return false;
+            }
+
+            if ((float) $session->watched_seconds < (float) $requiredWatchSeconds) {
+                $flags['insufficient_watch_telemetry'] = true;
                 if ($budgetReserved) {
                     $releaseHeldBudget();
                 } else {

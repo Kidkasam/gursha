@@ -34,7 +34,16 @@ class ValidateAntiScrubTelemetryAction
             $isValid = false;
         }
 
-        $session->watched_seconds = max((float) $session->watched_seconds, (float) $dto->watchedDuration);
+        // Clamp reported watched duration to actual server elapsed wall time + 2s clock skew buffer
+        $elapsedSeconds = max(0.0, (float) $session->created_at->diffInMilliseconds(now(), false) / 1000.0);
+        if ($dto->watchedDuration > ($elapsedSeconds + 5.0)) {
+            $flags['speed_hack_detected'] = true;
+            $isValid = false;
+        }
+
+        $trustedWatched = min((float) $dto->watchedDuration, $elapsedSeconds + 2.0);
+        $session->watched_seconds = max((float) $session->watched_seconds, $trustedWatched);
+        $flags['last_telemetry_at'] = now()->toIso8601String();
         $session->telemetry_flags = $flags;
         $session->save();
 
