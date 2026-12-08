@@ -10,6 +10,7 @@ import IconSwap from './IconSwap';
 import TextSwap from './TextSwap';
 import SuccessCheck from './SuccessCheck';
 import ScrollReveal from './ScrollReveal';
+import TurnstileWidget from './TurnstileWidget';
 import { IconCopy, IconCheck, IconClock, IconShieldCheck } from './icons';
 
 /**
@@ -22,6 +23,7 @@ export default function ContactUsSection() {
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
   const [message, setMessage] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -48,6 +50,9 @@ export default function ContactUsSection() {
       errs.message = t('landing.contactSection.messageErr');
     }
 
+    const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
+    if (!effectiveTurnstile) errs.turnstile_token = t('auth.turnstileErr');
+
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       return;
@@ -61,6 +66,7 @@ export default function ContactUsSection() {
         name: name.trim(),
         contact: contact.trim(),
         message: message.trim(),
+        turnstile_token: effectiveTurnstile,
       });
       const ticketCode = res?.data?.ticket_code || 'GRS-OPEN';
       setSubmittedTicket({
@@ -94,6 +100,7 @@ export default function ContactUsSection() {
     setName('');
     setContact('');
     setMessage('');
+    setTurnstileToken('');
     setErrors({});
   };
 
@@ -285,6 +292,21 @@ export default function ContactUsSection() {
                       {submitError}
                     </div>
                   )}
+
+                  <div>
+                    <TurnstileWidget
+                      onVerify={(token) => {
+                        setTurnstileToken(token);
+                        if (errors.turnstile_token) setErrors((p) => ({ ...p, turnstile_token: '' }));
+                      }}
+                      onExpire={() => setTurnstileToken('')}
+                    />
+                    {errors.turnstile_token && (
+                      <p className="text-[11px] font-medium text-red-400 text-center">
+                        {errors.turnstile_token}
+                      </p>
+                    )}
+                  </div>
 
                   <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <span className="text-[11px] text-slate-500 flex items-center gap-1.5">

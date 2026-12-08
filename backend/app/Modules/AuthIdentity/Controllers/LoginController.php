@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\AuthIdentity\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Modules\AuthIdentity\Actions\AuthenticateUserAction;
 use App\Modules\AuthIdentity\Requests\LoginRequest;
 use App\Modules\AuthIdentity\Resources\UserResource;
@@ -26,6 +27,10 @@ class LoginController extends Controller
         if ($useCookieSession) {
             Auth::guard('web')->login($result['user']);
             $request->session()->regenerate();
+            $request->session()->put(
+                EnsureSessionMatchesPassword::SESSION_DIGEST_KEY,
+                hash('sha256', (string) $result['user']->password)
+            );
         }
 
         $payload = [

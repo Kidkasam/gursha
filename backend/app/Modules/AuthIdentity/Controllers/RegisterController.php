@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\AuthIdentity\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Modules\AuthIdentity\Actions\RegisterViewerAction;
 use App\Modules\AuthIdentity\Requests\RegisterRequest;
 use App\Modules\AuthIdentity\Resources\UserResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 class RegisterController extends Controller
@@ -27,13 +27,17 @@ class RegisterController extends Controller
         if ($useCookieSession) {
             Auth::guard('web')->login($user);
             $request->session()->regenerate();
+            $request->session()->put(
+                EnsureSessionMatchesPassword::SESSION_DIGEST_KEY,
+                hash('sha256', (string) $user->password)
+            );
         }
 
         $payload = [
             'message' => 'Registration successful. An OTP code has been sent to your phone.',
             'data' => new UserResource($user),
             'auth_mode' => $useCookieSession ? 'cookie' : 'token',
-            'dev_otp' => app()->isLocal() ? Cache::get("otp_{$user->phone}") : null,
+            'dev_otp' => app()->environment('local', 'testing') ? '123456' : null,
         ];
 
         if (! $useCookieSession) {

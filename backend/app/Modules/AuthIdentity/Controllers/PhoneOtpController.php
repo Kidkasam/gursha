@@ -6,7 +6,6 @@ namespace App\Modules\AuthIdentity\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\AuthIdentity\Actions\SendPhoneOtpAction;
-use App\Modules\AuthIdentity\Models\User;
 use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,12 +17,25 @@ class PhoneOtpController extends Controller
 
     public function send(Request $request, SendPhoneOtpAction $action): JsonResponse
     {
+        $user = $request->user();
         $phone = PhoneNumberNormalizer::toLocal($request->input('phone'));
         $request->merge(['phone' => $phone]);
 
         $request->validate([
             'phone' => ['required', 'string', 'regex:/^0[79]\d{8}$/'],
         ]);
+
+        if (! $user || PhoneNumberNormalizer::toLocal((string) $user->phone) !== $phone) {
+            return response()->json([
+                'message' => 'You can only request verification codes for your registered phone number.',
+            ], 403);
+        }
+
+        if (Cache::has("otp_cooldown_{$phone}")) {
+            return response()->json([
+                'message' => 'Please wait 60 seconds before requesting another verification code.',
+            ], 429);
+        }
 
         $otp = $action->execute($phone);
 
@@ -35,6 +47,7 @@ class PhoneOtpController extends Controller
 
     public function verify(Request $request): JsonResponse
     {
+        $user = $request->user();
         $phone = PhoneNumberNormalizer::toLocal($request->input('phone'));
         $request->merge(['phone' => $phone]);
 
@@ -43,23 +56,30 @@ class PhoneOtpController extends Controller
             'code'  => ['required', 'string', 'size:6'],
         ]);
 
+        if (! $user || PhoneNumberNormalizer::toLocal((string) $user->phone) !== $phone) {
+            return response()->json([
+                'message' => 'You can only verify your own registered phone number.',
+            ], 403);
+        }
+
         $phone = $request->input('phone');
-        $code = $request->input('code');
+        $code = (string) $request->input('code');
 
         // Brute-force protection: Lock out after max failed attempts
         $attemptKey = "otp_attempts_{$phone}";
         $attempts = (int) Cache::get($attemptKey, 0);
 
         if ($attempts >= self::MAX_VERIFY_ATTEMPTS) {
-            Cache::forget("otp_{$phone}");
+            Cache::forget("otp_hash_{$phone}");
             return response()->json([
                 'message' => 'Too many invalid attempts. For your security, this OTP has been invalidated. Please request a new one.',
             ], 429);
         }
 
-        $cachedOtp = Cache::get("otp_{$phone}");
+        $cachedHash = (string) Cache::get("otp_hash_{$phone}", '');
+        $providedHash = hash_hmac('sha256', $code, (string) config('app.key'));
 
-        if (! $cachedOtp || $cachedOtp !== $code) {
+        if ($cachedHash === '' || ! hash_equals($cachedHash, $providedHash)) {
             Cache::put($attemptKey, $attempts + 1, now()->addMinutes(5));
 
             $remaining = self::MAX_VERIFY_ATTEMPTS - ($attempts + 1);
@@ -68,14 +88,12 @@ class PhoneOtpController extends Controller
             ], 422);
         }
 
-        // Clean up OTP and attempt cache on success
-        Cache::forget("otp_{$phone}");
+        // Clean up OTP, cooldown, and attempt cache on success
+        Cache::forget("otp_hash_{$phone}");
+        Cache::forget("otp_cooldown_{$phone}");
         Cache::forget($attemptKey);
 
-        $user = User::where('phone', $phone)->first();
-        if ($user) {
-            $user->update(['phone_verified_at' => now()]);
-        }
+        $user->update(['phone_verified_at' => now()]);
 
         return response()->json([
             'message' => 'Phone verified successfully.',

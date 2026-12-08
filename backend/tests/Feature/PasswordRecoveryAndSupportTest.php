@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\AuthIdentity\Notifications\ResetPasswordNotification;
 use App\Shared\Enums\UserRole;
 use App\Shared\Models\AuditLog;
 use App\Shared\Models\SupportTicket;
+use App\Shared\Rules\TurnstileRule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Validator;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -161,5 +166,97 @@ class PasswordRecoveryAndSupportTest extends TestCase
         $this->assertNotNull($ticket);
         $this->assertSame('payout', $ticket->topic);
         $this->assertSame('open', $ticket->status);
+    }
+
+    public function test_password_change_invalidates_stale_cookie_session_via_password_digest(): void
+    {
+        $headers = [
+            'Origin' => 'http://localhost:5180',
+            'Referer' => 'http://localhost:5180/login',
+        ];
+
+        $this->withHeaders($headers)->get('/sanctum/csrf-cookie')->assertNoContent();
+        $this->withHeaders($headers)->postJson('/api/auth/login', [
+            'phone' => '+251911223344',
+            'password' => 'oldpassword123',
+        ])->assertOk();
+
+        // Simulate a stale browser session digest saved before a password update
+        $this->withHeaders($headers)
+            ->withSession([EnsureSessionMatchesPassword::SESSION_DIGEST_KEY => str_repeat('0', 64)])
+            ->getJson('/api/auth/me')
+            ->assertStatus(401);
+    }
+
+    public function test_login_locks_out_after_five_failed_attempts_per_phone(): void
+    {
+        RateLimiter::clear('login_failed:0911223344');
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/auth/login', [
+                'phone' => '0911223344',
+                'password' => 'wrongpass123',
+            ])->assertStatus(422);
+        }
+
+        $this->postJson('/api/auth/login', [
+            'phone' => '+251911223344',
+            'password' => 'oldpassword123',
+        ])->assertStatus(429);
+
+        RateLimiter::clear('login_failed:0911223344');
+    }
+
+    public function test_otp_requires_authentication_ownership_hashed_storage_and_cooldown(): void
+    {
+        $this->postJson('/api/auth/otp/send', ['phone' => '0911223344'])->assertStatus(401);
+        $this->postJson('/api/auth/otp/verify', ['phone' => '0911223344', 'code' => '123456'])->assertStatus(401);
+
+        Sanctum::actingAs($this->viewer);
+
+        // Sending OTP for another user's phone is forbidden
+        $this->postJson('/api/auth/otp/send', ['phone' => '0999887766'])->assertStatus(403);
+
+        // Sending OTP stores HMAC digest (never plaintext) and enforces cooldown
+        $this->postJson('/api/auth/otp/send', ['phone' => '0911223344'])
+            ->assertOk()
+            ->assertJsonPath('dev_otp', '123456');
+
+        $this->assertNull(Cache::get('otp_0911223344'));
+        $this->assertNotEmpty(Cache::get('otp_hash_0911223344'));
+
+        $this->postJson('/api/auth/otp/send', ['phone' => '0911223344'])->assertStatus(429);
+
+        $this->postJson('/api/auth/otp/verify', ['phone' => '0911223344', 'code' => '123456'])
+            ->assertOk()
+            ->assertJsonPath('is_verified', true);
+    }
+
+    public function test_weak_password_is_rejected_and_turnstile_dummy_secret_fails_in_production(): void
+    {
+        $this->postJson('/api/auth/register', [
+            'name' => 'Test User',
+            'phone' => '0911556677',
+            'email' => 'weak@example.com',
+            'birth_date' => now()->subYears(22)->toDateString(),
+            'gender' => 'male',
+            'password' => 'onlyletters',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['password']);
+
+        $originalSecret = config('services.cloudflare.turnstile_secret_key');
+        app()->detectEnvironment(fn () => 'production');
+        try {
+            config(['services.cloudflare.turnstile_secret_key' => '1x0000000000000000000000000000000AA']);
+            $rule = new TurnstileRule;
+            $validator = Validator::make(
+                ['turnstile_token' => 'test-token'],
+                ['turnstile_token' => [$rule]]
+            );
+            $this->assertTrue($validator->fails());
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+            config(['services.cloudflare.turnstile_secret_key' => $originalSecret]);
+        }
     }
 }

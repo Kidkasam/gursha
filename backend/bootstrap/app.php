@@ -3,6 +3,7 @@
 use App\Http\Middleware\AttachCorrelationId;
 use App\Http\Middleware\EnforceDailyAdCap;
 use App\Http\Middleware\EnsureIdempotency;
+use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\VerifyDeviceFingerprint;
 use Illuminate\Foundation\Application;
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(AttachCorrelationId::class);
         $middleware->statefulApi();
+        $middleware->appendToGroup('api', EnsureSessionMatchesPassword::class);
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,
             'ad.cap' => EnforceDailyAdCap::class,

@@ -32,7 +32,14 @@ class TurnstileRule implements ValidationRule
         }
 
         // 3. Verify against Cloudflare Turnstile API
-        $secret = config('services.cloudflare.turnstile_secret_key');
+        $secret = (string) config('services.cloudflare.turnstile_secret_key', '');
+
+        if (app()->isProduction() && ($secret === '' || $secret === '1x0000000000000000000000000000000AA')) {
+            Log::critical('Cloudflare Turnstile is misconfigured with missing or dummy secret key in production.');
+            $fail('Security verification is unavailable on this server.');
+
+            return;
+        }
 
         // Always pass in local development if using Cloudflare's dummy test secret
         if (app()->isLocal() && $secret === '1x0000000000000000000000000000000AA') {

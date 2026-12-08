@@ -7,8 +7,11 @@ namespace App\Modules\AuthIdentity\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\AuthIdentity\Services\TelegramVerificationService;
 use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
+use App\Shared\Rules\TurnstileRule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 
 class TelegramAuthController extends Controller
 {
@@ -19,7 +22,21 @@ class TelegramAuthController extends Controller
 
         $request->validate([
             'phone' => ['required', 'string', 'regex:/^0[79]\d{8}$/'],
+            'turnstile_token' => [
+                Rule::requiredIf(fn () => config('services.cloudflare.turnstile_enabled', true) && ! app()->runningUnitTests() && ! $request->user('sanctum')),
+                new TurnstileRule,
+            ],
         ]);
+
+        $phoneRateKey = "telegram_start:{$phone}";
+        if (RateLimiter::tooManyAttempts($phoneRateKey, 5)) {
+            $retryAfter = RateLimiter::availableIn($phoneRateKey);
+
+            return response()->json([
+                'message' => "Too many Telegram verification requests for this phone. Try again in {$retryAfter} seconds.",
+            ], 429);
+        }
+        RateLimiter::hit($phoneRateKey, 300);
 
         if (! $telegram->isConfigured()) {
             return response()->json([

@@ -16,9 +16,11 @@ class SendPhoneOtpAction
     public function execute(string $phone): string
     {
         $code = app()->environment('local', 'testing') ? '123456' : (string) random_int(100000, 999999);
+        $otpHash = hash_hmac('sha256', $code, (string) config('app.key'));
 
-        // Store OTP in cache for 5 minutes and reset attempt tracker
-        Cache::put("otp_{$phone}", $code, now()->addMinutes(5));
+        // Store only the keyed digest in cache (never plaintext OTP) and start resend cooldown
+        Cache::put("otp_hash_{$phone}", $otpHash, now()->addMinutes(5));
+        Cache::put("otp_cooldown_{$phone}", true, now()->addSeconds(60));
         Cache::forget("otp_attempts_{$phone}");
 
         // Dispatch via SMS gateway

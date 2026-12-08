@@ -18,16 +18,16 @@ Route::post('api/auth/telegram/webhook', [TelegramAuthController::class, 'webhoo
     ->name('api.auth.telegram.webhook');
 
 Route::prefix('api/auth')->name('api.auth.')->middleware('api')->group(function () {
-    Route::post('/register', RegisterController::class)->name('register');
+    Route::post('/register', RegisterController::class)->middleware('throttle:10,1')->name('register');
     Route::post('/login', LoginController::class)->middleware('throttle:10,1')->name('login');
     Route::post('/forgot-password', [PasswordRecoveryController::class, 'forgot'])->middleware('throttle:5,1')->name('password.forgot');
     Route::post('/reset-password', [PasswordRecoveryController::class, 'reset'])->middleware('throttle:5,1')->name('password.reset');
-    Route::post('/otp/send', [PhoneOtpController::class, 'send'])->middleware('throttle:5,1')->name('otp.send');
-    Route::post('/otp/verify', [PhoneOtpController::class, 'verify'])->middleware('throttle:5,1')->name('otp.verify');
     Route::post('/telegram/start', [TelegramAuthController::class, 'start'])->middleware('throttle:5,1')->name('telegram.start');
     Route::get('/telegram/status', [TelegramAuthController::class, 'status'])->middleware('throttle:30,1')->name('telegram.status');
 
     Route::middleware('auth:sanctum')->group(function () {
+        Route::post('/otp/send', [PhoneOtpController::class, 'send'])->middleware('throttle:3,1')->name('otp.send');
+        Route::post('/otp/verify', [PhoneOtpController::class, 'verify'])->middleware('throttle:5,1')->name('otp.verify');
         Route::get('/me', function (Request $request) {
             return response()->json([
                 'data' => new UserResource($request->user()),

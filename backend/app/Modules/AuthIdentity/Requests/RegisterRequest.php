@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\AuthIdentity\Requests;
 
+use App\Modules\AuthIdentity\Support\PasswordPolicy;
 use App\Shared\Rules\TurnstileRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -41,7 +42,7 @@ class RegisterRequest extends FormRequest
             'name' => ['required', 'string'],
             'phone' => ['required', 'string', 'unique:users,phone', 'regex:/^0[79]\d{8}$/'],
             'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'string', 'max:128', PasswordPolicy::rule()],
             'company_name' => ['nullable', 'string'],
             'city' => ['nullable', 'string'],
             'birth_date' => ['required', 'date', 'before:-18 years'],

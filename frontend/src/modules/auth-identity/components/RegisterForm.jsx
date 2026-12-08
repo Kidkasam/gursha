@@ -126,13 +126,9 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         turnstile_token: effectiveTurnstile,
       });
 
-      // Capture dev OTP if returned in local environment
+      // Capture dev OTP returned in local environment; initial SMS was already dispatched by backend registration
       if (res.dev_otp) {
         setDevOtp(res.dev_otp);
-      } else {
-        // Trigger dev OTP send fallback
-        const otpRes = await sendOtpApi(cleanPhone);
-        if (otpRes.dev_otp) setDevOtp(otpRes.dev_otp);
       }
 
       showToast(t('auth.accountCreatedToast', { phone: cleanPhone }), 'success');
