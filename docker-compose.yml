@@ -1,5 +1,5 @@
 services:
-  # 1. PostgreSQL Database
+  # 1. PostgreSQL Database (internal network only)
   postgres:
     image: postgres:16-alpine
     container_name: gursha_db
@@ -7,9 +7,9 @@ services:
     environment:
       POSTGRES_DB: ${DB_DATABASE:-gursha}
       POSTGRES_USER: ${DB_USERNAME:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-secretpassword}
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    expose:
+      - "5432"
     volumes:
       - pgsql_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,18 +21,18 @@ services:
     networks:
       - gursha_network
 
-  # 2. Redis Cache, Sessions & Queue Broker (with AOF persistence)
+  # 2. Redis Cache, Sessions & Queue Broker (internal, AOF persistence + password auth)
   redis:
     image: redis:7-alpine
     container_name: gursha_redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
+    expose:
+      - "6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -40,31 +40,34 @@ services:
     networks:
       - gursha_network
 
-  # 3. Laravel Backend API (FrankenPHP Production Server)
+  # 3. Laravel Backend API (FrankenPHP internal upstream behind Nginx)
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: gursha_backend
     restart: unless-stopped
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
     environment:
       APP_ENV: ${APP_ENV:-production}
-      APP_KEY: ${APP_KEY:-base64:D3oLJ2G1la3il5/Q8vzOqwXucka6xq5emYCa8Vjv0B8=}
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
       APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-gursha}
       DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-secretpassword}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       CACHE_STORE: redis
       QUEUE_CONNECTION: redis
       SESSION_DRIVER: redis
+      SESSION_ENCRYPT: ${SESSION_ENCRYPT:-true}
+      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:80,http://localhost}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
@@ -90,16 +93,18 @@ services:
     command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=90"]
     environment:
       APP_ENV: ${APP_ENV:-production}
-      APP_KEY: ${APP_KEY:-base64:D3oLJ2G1la3il5/Q8vzOqwXucka6xq5emYCa8Vjv0B8=}
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-gursha}
       DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-secretpassword}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       CACHE_STORE: redis
       QUEUE_CONNECTION: redis
     depends_on:
@@ -122,16 +127,18 @@ services:
     command: ["php", "artisan", "schedule:work"]
     environment:
       APP_ENV: ${APP_ENV:-production}
-      APP_KEY: ${APP_KEY:-base64:D3oLJ2G1la3il5/Q8vzOqwXucka6xq5emYCa8Vjv0B8=}
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-gursha}
       DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-secretpassword}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       CACHE_STORE: redis
       QUEUE_CONNECTION: redis
     depends_on:
@@ -144,7 +151,7 @@ services:
     networks:
       - gursha_network
 
-  # 6. Automated PostgreSQL Daily Backup Sidecar
+  # 6. Automated PostgreSQL Daily Backup Sidecar (mount encrypted storage / offsite sync in prod)
   db_backup:
     image: prodrigestivill/postgres-backup-local:16-alpine
     container_name: gursha_db_backup
@@ -153,7 +160,7 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_DB: ${DB_DATABASE:-gursha}
       POSTGRES_USER: ${DB_USERNAME:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-secretpassword}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       SCHEDULE: "@daily"
       BACKUP_KEEP_DAYS: 14
       BACKUP_KEEP_WEEKS: 4
