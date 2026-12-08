@@ -199,4 +199,23 @@ class RateLimitingAndHealthCheckTest extends TestCase
         $this->call('POST', '/api/auth/forgot-password', ['email' => 'missing@example.com'], [], [], $headersB)
             ->assertStatus(200);
     }
+
+    public function test_named_rate_limiters_isolate_distinct_guest_routes_for_same_ip(): void
+    {
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/auth/forgot-password', [
+                'email' => 'missing@example.com',
+            ])->assertStatus(200);
+        }
+
+        // Exhausting forgot-password on 127.0.0.1 must throttle forgot-password only
+        $this->postJson('/api/auth/forgot-password', [
+            'email' => 'missing@example.com',
+        ])->assertStatus(429);
+
+        // Unrelated public/auth endpoints from the same IP must remain unaffected
+        $this->postJson('/api/support/contact', [])->assertStatus(422);
+        $this->postJson('/api/auth/login', [])->assertStatus(422);
+        $this->postJson('/api/auth/register', [])->assertStatus(422);
+    }
 }

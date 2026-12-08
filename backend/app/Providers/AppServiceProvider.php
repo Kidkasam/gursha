@@ -88,6 +88,36 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(30)
                 ->by($request->user()?->id ?: $request->ip());
         });
+
+        // Register route-specific limiters so unrelated public or auth routes
+        // never share a single IP or user rate-limit bucket across paths.
+        $routeLimits = [
+            'auth-register' => [10, false],
+            'auth-login' => [10, false],
+            'auth-forgot-password' => [5, false],
+            'auth-reset-password' => [5, false],
+            'auth-telegram-start' => [5, false],
+            'auth-telegram-status' => [30, false],
+            'auth-telegram-webhook' => [60, false],
+            'support-contact' => [5, false],
+            'auth-change-password' => [5, true],
+            'auth-otp-send' => [3, true],
+            'auth-otp-verify' => [5, true],
+            'video-token' => [20, true],
+            'session-telemetry' => [30, true],
+            'analytics-csv' => [10, true],
+            'wallet-overview' => [60, true],
+        ];
+
+        foreach ($routeLimits as $name => [$maxPerMinute, $preferUserKey]) {
+            RateLimiter::for($name, function (Request $request) use ($maxPerMinute, $preferUserKey) {
+                $key = $preferUserKey
+                    ? ($request->user()?->id ?: $request->ip())
+                    : $request->ip();
+
+                return Limit::perMinute($maxPerMinute)->by($key);
+            });
+        }
     }
 }
 

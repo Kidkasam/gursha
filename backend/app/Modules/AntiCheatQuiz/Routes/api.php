@@ -11,7 +11,7 @@ Route::prefix('api/sessions')->name('api.sessions.')->middleware(['api', 'auth:s
         ->middleware(['ad.cap', 'device.fingerprint:required', 'throttle:sessions'])
         ->name('start');
     Route::post('/telemetry', [PlaybackSessionController::class, 'telemetry'])
-        ->middleware(['device.fingerprint:required', 'throttle:30,1'])
+        ->middleware(['device.fingerprint:required', 'throttle:session-telemetry'])
         ->name('telemetry');
     Route::post('/survey', [PlaybackSessionController::class, 'survey'])->middleware('throttle:sessions')->name('survey');
     Route::post('/verify', [QuizVerificationController::class, 'verify'])

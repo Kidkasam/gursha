@@ -6,5 +6,5 @@ use App\Modules\LedgerWallet\Controllers\WalletOverviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['api', 'auth:sanctum'])->prefix('api/wallet')->name('api.wallet.')->group(function () {
-    Route::get('/', [WalletOverviewController::class, 'index'])->middleware('throttle:60,1')->name('overview');
+    Route::get('/', [WalletOverviewController::class, 'index'])->middleware('throttle:wallet-overview')->name('overview');
 });

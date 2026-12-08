@@ -14,20 +14,20 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::post('api/auth/telegram/webhook', [TelegramAuthController::class, 'webhook'])
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:auth-telegram-webhook')
     ->name('api.auth.telegram.webhook');
 
 Route::prefix('api/auth')->name('api.auth.')->middleware('api')->group(function () {
-    Route::post('/register', RegisterController::class)->middleware('throttle:10,1')->name('register');
-    Route::post('/login', LoginController::class)->middleware('throttle:10,1')->name('login');
-    Route::post('/forgot-password', [PasswordRecoveryController::class, 'forgot'])->middleware('throttle:5,1')->name('password.forgot');
-    Route::post('/reset-password', [PasswordRecoveryController::class, 'reset'])->middleware('throttle:5,1')->name('password.reset');
-    Route::post('/telegram/start', [TelegramAuthController::class, 'start'])->middleware('throttle:5,1')->name('telegram.start');
-    Route::get('/telegram/status', [TelegramAuthController::class, 'status'])->middleware('throttle:30,1')->name('telegram.status');
+    Route::post('/register', RegisterController::class)->middleware('throttle:auth-register')->name('register');
+    Route::post('/login', LoginController::class)->middleware('throttle:auth-login')->name('login');
+    Route::post('/forgot-password', [PasswordRecoveryController::class, 'forgot'])->middleware('throttle:auth-forgot-password')->name('password.forgot');
+    Route::post('/reset-password', [PasswordRecoveryController::class, 'reset'])->middleware('throttle:auth-reset-password')->name('password.reset');
+    Route::post('/telegram/start', [TelegramAuthController::class, 'start'])->middleware('throttle:auth-telegram-start')->name('telegram.start');
+    Route::get('/telegram/status', [TelegramAuthController::class, 'status'])->middleware('throttle:auth-telegram-status')->name('telegram.status');
 
     Route::middleware('auth:sanctum')->group(function () {
-        Route::post('/otp/send', [PhoneOtpController::class, 'send'])->middleware('throttle:3,1')->name('otp.send');
-        Route::post('/otp/verify', [PhoneOtpController::class, 'verify'])->middleware('throttle:5,1')->name('otp.verify');
+        Route::post('/otp/send', [PhoneOtpController::class, 'send'])->middleware('throttle:auth-otp-send')->name('otp.send');
+        Route::post('/otp/verify', [PhoneOtpController::class, 'verify'])->middleware('throttle:auth-otp-verify')->name('otp.verify');
         Route::get('/me', function (Request $request) {
             return response()->json([
                 'data' => new UserResource($request->user()),
@@ -55,6 +55,6 @@ Route::prefix('api/auth')->name('api.auth.')->middleware('api')->group(function 
         })->name('logout');
 
         Route::put('/demographics', [ProfileDemographicsController::class, 'update'])->name('demographics.update');
-        Route::post('/change-password', [PasswordRecoveryController::class, 'changePassword'])->middleware('throttle:5,1')->name('password.change');
+        Route::post('/change-password', [PasswordRecoveryController::class, 'changePassword'])->middleware('throttle:auth-change-password')->name('password.change');
     });
 });

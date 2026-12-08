@@ -12,7 +12,7 @@ Route::get('/user', function (Request $request) {
 })->middleware('auth:sanctum');
 
 Route::post('/support/contact', [SupportTicketController::class, 'store'])
-    ->middleware('throttle:5,1')
+    ->middleware('throttle:support-contact')
     ->name('api.support.contact');
 
 // Deep infrastructure health probe (accessible via /api/health and /api/healthz)

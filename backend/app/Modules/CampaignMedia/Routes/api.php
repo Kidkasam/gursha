@@ -36,7 +36,7 @@ Route::prefix('api/campaigns')->name('api.campaigns.')->middleware('api')->group
             ->middleware('throttle:campaign-mutations')
             ->name('updateStatus');
         Route::post('/{id}/token', [VideoPlaybackTokenController::class, 'generate'])
-            ->middleware('throttle:20,1')
+            ->middleware('throttle:video-token')
             ->name('token');
     });
 });

@@ -13,7 +13,7 @@ Route::prefix('api/analytics')->name('api.analytics.')->middleware(['api', 'auth
         ->middleware('throttle:analytics')
         ->name('campaign');
     Route::get('/campaign/{id}/leads/csv', [LeadsExportController::class, 'export'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:analytics-csv')
         ->name('leads.csv');
 
     // Admin-only platform metrics overview
