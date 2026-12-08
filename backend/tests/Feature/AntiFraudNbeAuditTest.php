@@ -391,4 +391,37 @@ class AntiFraudNbeAuditTest extends TestCase
 
         $this->withHeaders($headers)->postJson('/api/auth/logout')->assertOk();
     }
+
+    public function test_malformed_device_fingerprint_and_unverified_phone_withdrawal_are_rejected(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->admin->id,
+            'title' => 'Strict Fingerprint Guard',
+            'video_url' => 'https://stream.example.com/ad.mp4',
+            'total_budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 2.50,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        Sanctum::actingAs($this->viewer1);
+        $this->withHeaders(['X-Device-Fingerprint' => 'short_123'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $campaign->id])
+            ->assertStatus(422);
+
+        $unverified = User::create([
+            'name' => 'Unverified Viewer',
+            'phone' => '+251944444444',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => null,
+        ]);
+
+        app(CreditWalletRewardAction::class)->execute($unverified->id, Money::fromETB(300.00), 'UNVERIFIED-SEED');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('verify your phone number');
+        app(RequestWithdrawalAction::class)->execute($unverified->id, Money::fromETB(150.00), PayoutMethod::TELEBIRR, '0944444444');
+    }
 }

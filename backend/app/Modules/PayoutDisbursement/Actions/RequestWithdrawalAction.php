@@ -45,7 +45,13 @@ class RequestWithdrawalAction
 
         return DB::transaction(function () use ($userId, $amount, $method, $accountNumber, $destinationCandidates, $dailyCeiling, $monthlyCeiling) {
             // Lock user before computing NBE cumulative windows so concurrent withdrawals serialize
-            User::query()->where('id', $userId)->lockForUpdate()->firstOrFail();
+            $user = User::query()->where('id', $userId)->lockForUpdate()->firstOrFail();
+
+            if (! $user->isPhoneVerified()) {
+                throw new InvalidArgumentException(
+                    'Please verify your phone number before requesting a withdrawal.'
+                );
+            }
 
             // Prevent multiple viewer accounts from funneling cashouts into the same Telebirr/CBE/airtime destination
             $boundToOtherUser = WithdrawalRequest::query()

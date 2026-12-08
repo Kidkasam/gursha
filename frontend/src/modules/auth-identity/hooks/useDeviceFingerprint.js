@@ -69,7 +69,7 @@ export function generateDeviceFingerprint() {
     localStorage.setItem('gursha_device_fingerprint', hexDigest);
     return hexDigest;
   } catch {
-    const fallback = 'fp_dev_' + Math.random().toString(36).substring(2, 12);
+    const fallback = 'fp_dev_' + Math.random().toString(36).padEnd(14, '0').substring(2, 14);
     localStorage.setItem('gursha_device_fingerprint', fallback);
     return fallback;
   }

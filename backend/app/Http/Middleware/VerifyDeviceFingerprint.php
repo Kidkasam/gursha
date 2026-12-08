@@ -21,7 +21,7 @@ class VerifyDeviceFingerprint
         $user = $request->user();
 
         if ($user) {
-            if ($mode === 'required' && ($fingerprint === '' || strlen($fingerprint) < 8)) {
+            if ($mode === 'required' && ! VerifyDeviceFingerprintAction::isValidFormat($fingerprint)) {
                 return response()->json([
                     'message' => 'Valid X-Device-Fingerprint header is required for verified interactions.',
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
