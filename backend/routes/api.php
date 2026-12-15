@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\AdminAuditLogController;
+use App\Http\Controllers\AdminSupportTicketController;
 use App\Http\Controllers\SupportTicketController;
 use App\Shared\Support\HealthProbe;
 use Illuminate\Http\Request;
@@ -12,6 +14,12 @@ Route::get('/user', function (Request $request) {
 Route::post('/support/contact', [SupportTicketController::class, 'store'])
     ->middleware('throttle:support-contact')
     ->name('api.support.contact');
+
+Route::middleware(['auth:sanctum', 'admin', 'throttle:analytics'])->prefix('admin')->name('api.admin.')->group(function () {
+    Route::get('/support-tickets', [AdminSupportTicketController::class, 'index'])->name('tickets.index');
+    Route::patch('/support-tickets/{id}', [AdminSupportTicketController::class, 'update'])->name('tickets.update');
+    Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit.index');
+});
 
 // Deep infrastructure health probe (accessible via /api/health and /api/healthz)
 Route::match(['GET', 'HEAD'], '/health', $healthHandler = fn () => HealthProbe::response())->name('api.health');
