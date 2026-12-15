@@ -109,6 +109,8 @@ services:
       - "8000"
     environment:
       <<: *backend-env
+    volumes:
+      - storage_data:/var/www/html/storage/app
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
       interval: 15s
@@ -133,6 +135,8 @@ services:
     command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=90"]
     environment:
       <<: *backend-env
+    volumes:
+      - storage_data:/var/www/html/storage/app
     depends_on:
       postgres:
         condition: service_healthy
@@ -153,6 +157,8 @@ services:
     command: ["php", "artisan", "schedule:work"]
     environment:
       <<: *backend-env
+    volumes:
+      - storage_data:/var/www/html/storage/app
     depends_on:
       postgres:
         condition: service_healthy
@@ -212,6 +218,7 @@ services:
 volumes:
   pgsql_data:
   redis_data:
+  storage_data:
 
 # Private Network connecting all containers
 networks:
