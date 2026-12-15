@@ -424,4 +424,29 @@ class AntiFraudNbeAuditTest extends TestCase
         $this->expectExceptionMessage('verify your phone number');
         app(RequestWithdrawalAction::class)->execute($unverified->id, Money::fromETB(150.00), PayoutMethod::TELEBIRR, '0944444444');
     }
+
+    public function test_admin_payout_queue_returns_paginated_items_and_metadata(): void
+    {
+        for ($i = 1; $i <= 3; $i++) {
+            WithdrawalRequest::create([
+                'user_id' => $this->viewer1->id,
+                'reference' => "WD-PAGE-{$i}",
+                'amount' => 150.00,
+                'method' => PayoutMethod::TELEBIRR,
+                'account_number' => '0911111111',
+                'status' => WithdrawalStatus::PENDING,
+            ]);
+        }
+
+        Sanctum::actingAs($this->admin);
+
+        $this->getJson('/api/payouts/admin/queue?status=pending&per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('data.0.reference', 'WD-PAGE-3');
+    }
 }

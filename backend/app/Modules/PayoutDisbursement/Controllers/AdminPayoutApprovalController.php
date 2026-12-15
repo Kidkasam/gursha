@@ -11,6 +11,7 @@ use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Modules\PayoutDisbursement\Resources\WithdrawalRequestResource;
 use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\Services\AuditLogger;
+use App\Shared\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,20 +20,22 @@ class AdminPayoutApprovalController extends Controller
 {
     /**
      * GET /api/payouts/admin/queue
-     * List pending payouts with query limit to prevent memory spikes.
+     * List payouts using SQL pagination to keep admin queue queries bounded.
      */
     public function index(Request $request): JsonResponse
     {
         $status = $request->query('status', WithdrawalStatus::PENDING->value);
+        $perPage = ApiPagination::resolvePerPage($request);
 
-        $queue = WithdrawalRequest::query()
-            ->when($status, fn ($query) => $query->where('status', $status))
+        $paginator = WithdrawalRequest::query()
+            ->when($status && $status !== 'all', fn ($query) => $query->where('status', $status))
             ->orderBy('created_at', 'asc')
-            ->limit(100)
-            ->get();
+            ->orderBy('id', 'asc')
+            ->paginate($perPage);
 
         return response()->json([
-            'data' => WithdrawalRequestResource::collection($queue),
+            'data' => WithdrawalRequestResource::collection($paginator->items()),
+            'meta' => ApiPagination::meta($paginator),
         ]);
     }
 

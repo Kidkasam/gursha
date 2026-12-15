@@ -22,11 +22,15 @@ export async function requestWithdrawalApi(payload) {
 }
 
 /**
- * Fetch admin payout queue with optional status filter
+ * Fetch admin payout queue with optional status filter and pagination params
  * @param {string} [status]
+ * @param {{ page?: number, per_page?: number }} [options]
  */
-export async function fetchPayoutQueueApi(status) {
-  const params = status && status !== 'all' ? { status } : {};
+export async function fetchPayoutQueueApi(status, options = {}) {
+  const params = {
+    ...(status && status !== 'all' ? { status } : {}),
+    ...options,
+  };
   const response = await apiClient.get('/payouts/admin/queue', { params });
   return response.data;
 }

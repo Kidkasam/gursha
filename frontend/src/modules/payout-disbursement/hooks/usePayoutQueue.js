@@ -4,25 +4,28 @@ import { WithdrawalStatus } from '../types';
 
 export function usePayoutQueue(initialStatus = WithdrawalStatus.PENDING) {
   const [queue, setQueue] = useState([]);
+  const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [actionInProgressId, setActionInProgressId] = useState(null);
 
-  const fetchQueue = useCallback(async (status = statusFilter) => {
+  const fetchQueue = useCallback(async (status = statusFilter, options = {}) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetchPayoutQueueApi(status);
+      const response = await fetchPayoutQueueApi(status, options);
       const list = Array.isArray(response)
         ? response
         : (Array.isArray(response?.data)
             ? response.data
             : (Array.isArray(response?.data?.data) ? response.data.data : []));
       setQueue(list);
+      setMeta(response?.meta ?? null);
     } catch (err) {
       const msg = err.response?.data?.message || err.message || 'Failed to fetch payout queue';
       setError(msg);
+      setMeta(null);
     } finally {
       setLoading(false);
     }
@@ -84,6 +87,7 @@ export function usePayoutQueue(initialStatus = WithdrawalStatus.PENDING) {
 
   return {
     queue,
+    meta,
     loading,
     error,
     statusFilter,
