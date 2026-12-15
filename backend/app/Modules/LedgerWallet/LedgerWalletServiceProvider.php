@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\LedgerWallet;
 
+use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
+use App\Modules\LedgerWallet\Services\WalletBalanceService;
 use Illuminate\Support\ServiceProvider;
 
 class LedgerWalletServiceProvider extends ServiceProvider
@@ -11,8 +13,8 @@ class LedgerWalletServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(
-            \App\Modules\LedgerWallet\Contracts\WalletBalanceInterface::class,
-            \App\Modules\LedgerWallet\Services\WalletBalanceService::class
+            WalletBalanceInterface::class,
+            WalletBalanceService::class
         );
     }
 

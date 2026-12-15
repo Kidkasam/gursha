@@ -99,7 +99,7 @@ class RateLimitingAndHealthCheckTest extends TestCase
         // Attempt 1, 2, 3 should pass through rate limiter (may fail validation if invalid payload, but not 429)
         for ($i = 0; $i < 3; $i++) {
             $res = $this->withHeaders([
-                'X-Idempotency-Key' => 'req-'.$i,
+                'X-Idempotency-Key' => 'req-' . $i,
                 'X-Device-Fingerprint' => 'fp_rate_limit_device_01',
             ])->postJson('/api/payouts/withdraw', [
                 'amount' => 150,

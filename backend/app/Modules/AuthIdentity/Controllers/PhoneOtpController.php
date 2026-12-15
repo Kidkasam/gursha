@@ -61,7 +61,7 @@ class PhoneOtpController extends Controller
 
         $request->validate([
             'phone' => ['required', 'string', 'regex:/^0[79]\d{8}$/'],
-            'code'  => ['required', 'string', 'size:6'],
+            'code' => ['required', 'string', 'size:6'],
         ]);
 
         if (! $user || PhoneNumberNormalizer::toLocal((string) $user->phone) !== $phone) {
@@ -89,6 +89,7 @@ class PhoneOtpController extends Controller
 
         if ($attempts >= self::MAX_VERIFY_ATTEMPTS) {
             Cache::forget("otp_hash_{$phone}");
+
             return response()->json([
                 'message' => 'Too many invalid attempts. For your security, this OTP has been invalidated. Please request a new one.',
             ], 429);
@@ -117,6 +118,7 @@ class PhoneOtpController extends Controller
             }
 
             $remaining = max(0, self::MAX_VERIFY_ATTEMPTS - $newAttempts);
+
             return response()->json([
                 'message' => "Invalid or expired OTP code. {$remaining} attempt(s) remaining.",
             ], 422);

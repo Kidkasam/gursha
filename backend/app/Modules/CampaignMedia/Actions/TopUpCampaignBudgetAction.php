@@ -34,8 +34,8 @@ class TopUpCampaignBudgetAction
         );
 
         return [
-            'campaign'     => $campaign,
-            'deposit'      => $deposit,
+            'campaign' => $campaign,
+            'deposit' => $deposit,
             'checkout_url' => $deposit->checkout_url,
         ];
     }

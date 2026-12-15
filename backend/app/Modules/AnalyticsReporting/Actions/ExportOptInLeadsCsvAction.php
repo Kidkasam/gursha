@@ -26,7 +26,7 @@ class ExportOptInLeadsCsvAction
             $handle = fopen('php://output', 'w');
 
             // UTF-8 BOM for Excel / Unicode compatibility
-            fputs($handle, "\xEF\xBB\xBF");
+            fwrite($handle, "\xEF\xBB\xBF");
 
             // CSV Header Row
             fputcsv($handle, [
@@ -74,7 +74,7 @@ class ExportOptInLeadsCsvAction
         $trimmed = ltrim($text);
 
         if ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', "\t"], true)) {
-            return "'".$text;
+            return "'" . $text;
         }
 
         return $text;

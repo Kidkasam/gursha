@@ -24,28 +24,28 @@ class CreateCampaignAction
 
         // 1. Create campaign in DRAFT status with 0 remaining budget until escrow deposit is paid
         $campaign = Campaign::create([
-            'advertiser_id'    => $advertiserId,
-            'title'            => $data['title'],
-            'video_url'        => $data['video_url'],
-            'budget'           => $initialBudget,
+            'advertiser_id' => $advertiserId,
+            'title' => $data['title'],
+            'video_url' => $data['video_url'],
+            'budget' => $initialBudget,
             'remaining_budget' => 0.00,
-            'reward_per_view'  => $data['reward_per_view'],
-            'target_cities'    => $data['target_cities'] ?? null,
-            'target_genders'   => $data['target_genders'] ?? null,
-            'min_age'          => $data['min_age'] ?? null,
-            'max_age'          => $data['max_age'] ?? null,
+            'reward_per_view' => $data['reward_per_view'],
+            'target_cities' => $data['target_cities'] ?? null,
+            'target_genders' => $data['target_genders'] ?? null,
+            'min_age' => $data['min_age'] ?? null,
+            'max_age' => $data['max_age'] ?? null,
             'duration_seconds' => $data['duration_seconds'] ?? 30,
-            'status'           => CampaignStatus::DRAFT,
-            'started_at'       => $data['started_at'] ?? now(),
-            'completed_at'     => $data['completed_at'] ?? null,
+            'status' => CampaignStatus::DRAFT,
+            'started_at' => $data['started_at'] ?? now(),
+            'completed_at' => $data['completed_at'] ?? null,
         ]);
 
         // 2. Persist custom anti-cheat attention verification question if provided
         if (! empty($data['quiz_question']) && ! empty($data['quiz_options']) && ! empty($data['quiz_correct_option'])) {
             Question::create([
-                'campaign_id'    => $campaign->id,
-                'question_text'  => (string) $data['quiz_question'],
-                'options'        => (array) $data['quiz_options'],
+                'campaign_id' => $campaign->id,
+                'question_text' => (string) $data['quiz_question'],
+                'options' => (array) $data['quiz_options'],
                 'correct_option' => (string) $data['quiz_correct_option'],
             ]);
         }
@@ -58,8 +58,8 @@ class CreateCampaignAction
         );
 
         return [
-            'campaign'     => $campaign,
-            'deposit'      => $deposit,
+            'campaign' => $campaign,
+            'deposit' => $deposit,
             'checkout_url' => $deposit->checkout_url,
         ];
     }

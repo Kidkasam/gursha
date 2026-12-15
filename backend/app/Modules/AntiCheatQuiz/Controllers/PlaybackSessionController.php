@@ -10,7 +10,6 @@ use App\Modules\AntiCheatQuiz\Actions\RecordSurveyResponseAction;
 use App\Modules\AntiCheatQuiz\Actions\ValidateAntiScrubTelemetryAction;
 use App\Modules\AntiCheatQuiz\DTOs\TelemetryVerificationDTO;
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
-use App\Modules\AntiCheatQuiz\Requests\PlaybackTelemetryRequest;
 use App\Modules\AntiCheatQuiz\Resources\PlaybackSessionResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,7 +43,7 @@ class PlaybackSessionController extends Controller
 
         return response()->json([
             'message' => trans('Session started successfully.'),
-            'data'    => new PlaybackSessionResource($session),
+            'data' => new PlaybackSessionResource($session),
         ], 201);
     }
 
@@ -53,11 +52,11 @@ class PlaybackSessionController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
-            'session_id'       => ['required', 'integer', 'exists:ad_interactions,id'],
-            'duration'         => ['required', 'numeric', 'min:0'],
+            'session_id' => ['required', 'integer', 'exists:ad_interactions,id'],
+            'duration' => ['required', 'numeric', 'min:0'],
             'watched_duration' => ['required', 'numeric', 'min:0'],
-            'blur_count'       => ['required', 'integer', 'min:0'],
-            'seek_count'       => ['required', 'integer', 'min:0'],
+            'blur_count' => ['required', 'integer', 'min:0'],
+            'seek_count' => ['required', 'integer', 'min:0'],
         ]);
 
         // IDOR protection: Verify session belongs to authenticated user
@@ -77,7 +76,7 @@ class PlaybackSessionController extends Controller
 
         return response()->json([
             'message' => $isValid ? 'Telemetry validated successfully.' : 'Telemetry validation failed.',
-            'data'    => $isValid,
+            'data' => $isValid,
         ]);
     }
 
@@ -86,9 +85,9 @@ class PlaybackSessionController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
-            'session_id'      => ['required', 'integer', 'exists:ad_interactions,id'],
-            'campaign_id'     => ['required', 'integer', 'exists:campaigns,id'],
-            'question'        => ['required', 'string', 'max:500'],
+            'session_id' => ['required', 'integer', 'exists:ad_interactions,id'],
+            'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
+            'question' => ['required', 'string', 'max:500'],
             'selected_answer' => ['required', 'string', 'max:255'],
         ]);
 
@@ -122,7 +121,7 @@ class PlaybackSessionController extends Controller
 
         return response()->json([
             'message' => 'Survey response recorded successfully.',
-            'data'    => $record,
+            'data' => $record,
         ], 201);
     }
 }

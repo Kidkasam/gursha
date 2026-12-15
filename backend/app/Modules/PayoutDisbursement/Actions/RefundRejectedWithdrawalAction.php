@@ -45,7 +45,7 @@ class RefundRejectedWithdrawalAction
                 'processed_at' => now(),
             ]);
 
-            $refundReference = 'REF-'.$withdrawal->reference;
+            $refundReference = 'REF-' . $withdrawal->reference;
             $amount = Money::fromETB((float) $withdrawal->amount);
 
             if ($amount->isPositive()) {

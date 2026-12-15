@@ -32,8 +32,8 @@ class AuthenticateUserAction
         }
 
         $altPhone = str_starts_with($phone, '0')
-            ? '+251'.substr($phone, 1)
-            : (str_starts_with($phone, '+251') ? '0'.substr($phone, 4) : $phone);
+            ? '+251' . substr($phone, 1)
+            : (str_starts_with($phone, '+251') ? '0' . substr($phone, 4) : $phone);
 
         $user = User::where('phone', $phone)->orWhere('phone', $altPhone)->first();
 

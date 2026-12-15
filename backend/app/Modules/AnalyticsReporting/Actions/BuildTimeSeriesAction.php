@@ -53,6 +53,7 @@ class BuildTimeSeriesAction
         $resolveIndex = static function ($createdAt) use ($start, $totalSeconds, $bucketCount): int {
             $ts = Carbon::parse($createdAt)->getTimestamp();
             $ratio = ($ts - $start->getTimestamp()) / $totalSeconds;
+
             return max(0, min($bucketCount - 1, (int) floor($ratio * $bucketCount)));
         };
 

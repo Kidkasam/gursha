@@ -47,11 +47,11 @@ class WalletBalanceService implements WalletBalanceInterface
         } catch (InsufficientFundsException) {
             return false;
         } catch (DuplicateLedgerReferenceException $e) {
-            Log::warning("Duplicate ledger debit suppressed [{$reference}]: ".$e->getMessage());
+            Log::warning("Duplicate ledger debit suppressed [{$reference}]: " . $e->getMessage());
 
             return false;
         } catch (Throwable $e) {
-            Log::error("Wallet debit system error for user #{$userId} [{$reference}]: ".$e->getMessage());
+            Log::error("Wallet debit system error for user #{$userId} [{$reference}]: " . $e->getMessage());
             throw $e;
         }
     }
@@ -67,11 +67,11 @@ class WalletBalanceService implements WalletBalanceInterface
 
             return true;
         } catch (DuplicateLedgerReferenceException $e) {
-            Log::warning("Duplicate ledger {$type->value} suppressed [{$reference}]: ".$e->getMessage());
+            Log::warning("Duplicate ledger {$type->value} suppressed [{$reference}]: " . $e->getMessage());
 
             return false;
         } catch (Throwable $e) {
-            Log::error("Wallet {$type->value} system error for user #{$userId} [{$reference}]: ".$e->getMessage());
+            Log::error("Wallet {$type->value} system error for user #{$userId} [{$reference}]: " . $e->getMessage());
             throw $e;
         }
     }

@@ -85,7 +85,7 @@ class ReconcilePendingPayoutsAction
                     $stats['pending']++;
                 }
             } catch (Throwable $e) {
-                Log::error("Reconciliation error on payout #{$request->id}: ".$e->getMessage());
+                Log::error("Reconciliation error on payout #{$request->id}: " . $e->getMessage());
                 $stats['pending']++;
             }
         }

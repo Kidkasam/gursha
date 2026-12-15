@@ -19,10 +19,10 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
-use Symfony\Component\Mime\MessageConverter;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Sanctum\Sanctum;
+use Symfony\Component\Mime\MessageConverter;
 use Tests\TestCase;
 
 class PasswordRecoveryAndSupportTest extends TestCase

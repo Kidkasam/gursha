@@ -8,7 +8,7 @@ use App\Modules\AntiCheatQuiz\Models\SurveyResponse;
 
 class RecordSurveyResponseAction
 {
-    public function execute(int $userId, int $campaignId,string $question, string $selectedAnswer): SurveyResponse
+    public function execute(int $userId, int $campaignId, string $question, string $selectedAnswer): SurveyResponse
     {
         return SurveyResponse::create([
             'user_id' => $userId,

@@ -15,6 +15,7 @@ use App\Shared\Enums\PayoutMethod;
 use App\Shared\Enums\UserRole;
 use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\Services\CdnTokenSigner;
+use App\Shared\ValueObjects\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -248,7 +249,7 @@ class ChapaTestModeIntegrationTest extends TestCase
             config(['services.cloudflare.stream_private_key' => '']);
 
             try {
-                app(ChapaCheckoutService::class)->initializeDeposit($campaign, $this->advertiser, \App\Shared\ValueObjects\Money::fromETB(100));
+                app(ChapaCheckoutService::class)->initializeDeposit($campaign, $this->advertiser, Money::fromETB(100));
                 $this->fail('Expected RuntimeException for blank Chapa secret in production');
             } catch (\RuntimeException $e) {
                 $this->assertStringContainsString('CHAPA_SECRET_KEY', $e->getMessage());

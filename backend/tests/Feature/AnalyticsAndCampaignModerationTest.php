@@ -19,8 +19,11 @@ class AnalyticsAndCampaignModerationTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $advertiserA;
+
     private User $advertiserB;
+
     private User $viewer;
 
     protected function setUp(): void
@@ -319,9 +322,9 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'company_name' => 'Alpha Roasters PLC',
             'city' => 'Hawassa',
         ])->assertStatus(200)
-          ->assertJsonPath('data.name', 'Alpha Updated')
-          ->assertJsonPath('data.company_name', 'Alpha Roasters PLC')
-          ->assertJsonPath('data.city', 'Hawassa');
+            ->assertJsonPath('data.name', 'Alpha Updated')
+            ->assertJsonPath('data.company_name', 'Alpha Roasters PLC')
+            ->assertJsonPath('data.city', 'Hawassa');
 
         $start = now()->addHour()->toIso8601String();
         $end = now()->addDays(7)->toIso8601String();
@@ -334,7 +337,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'started_at' => $start,
             'completed_at' => $end,
         ])->assertStatus(201)
-          ->assertJsonPath('data.title', 'Scheduled Campaign');
+            ->assertJsonPath('data.title', 'Scheduled Campaign');
 
         $this->assertDatabaseHas('campaigns', [
             'title' => 'Scheduled Campaign',

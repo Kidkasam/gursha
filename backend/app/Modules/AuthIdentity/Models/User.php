@@ -127,7 +127,7 @@ class User extends Authenticatable implements CanResetPasswordContract
     {
         $frontendUrl = rtrim((string) config('services.chapa.frontend_url', config('app.url')), '/');
 
-        return "{$frontendUrl}/reset-password?token=".urlencode($token).'&email='.urlencode((string) $this->email);
+        return "{$frontendUrl}/reset-password?token=" . urlencode($token) . '&email=' . urlencode((string) $this->email);
     }
 
     public function sendPasswordResetNotification($token): void

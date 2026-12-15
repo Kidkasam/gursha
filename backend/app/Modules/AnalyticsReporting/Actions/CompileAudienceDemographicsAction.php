@@ -11,7 +11,9 @@ use App\Modules\CampaignMedia\Models\Campaign;
 class CompileAudienceDemographicsAction
 {
     private const AGE_ORDER = ['18-24', '25-34', '35-44', '45+', 'Unspecified'];
+
     private const GENDER_ORDER = ['Male', 'Female', 'Unspecified'];
+
     private const RECENT_SESSION_LIMIT = 40;
 
     /**
@@ -186,6 +188,7 @@ class CompileAudienceDemographicsAction
                 $views = $row['views'];
                 $row['pass_rate'] = $views > 0 ? round(($row['verified'] / $views) * 100, 1) : 0.0;
                 $row['share'] = $total > 0 ? round(($views / $total) * 100, 1) : 0.0;
+
                 return $row;
             }, array_filter($rows, fn ($r) => $r['views'] > 0)));
         };

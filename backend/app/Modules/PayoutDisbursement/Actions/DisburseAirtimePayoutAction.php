@@ -29,6 +29,7 @@ class DisburseAirtimePayoutAction
             ]);
 
             PayoutDisbursedEvent::dispatch($request);
+
             return true;
         }
 

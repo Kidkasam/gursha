@@ -35,11 +35,11 @@ class VideoPlaybackTokenController extends Controller
 
         return response()->json([
             'message' => 'Playback token generated successfully.',
-            'data'    => [
+            'data' => [
                 'campaign_id' => $campaign->id,
-                'token'       => $token,
-                'video_url'   => $campaign->video_url,
-                'expires_in'  => 3600,
+                'token' => $token,
+                'video_url' => $campaign->video_url,
+                'expires_in' => 3600,
             ],
         ], 200);
     }

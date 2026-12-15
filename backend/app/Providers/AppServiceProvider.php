@@ -36,7 +36,7 @@ class AppServiceProvider extends ServiceProvider
                 ->by($request->user()?->id ?: $request->ip())
                 ->response(function (Request $request, array $headers) {
                     return response()->json([
-                        'message'     => 'Too many playback requests. Please wait a moment before starting or verifying another session.',
+                        'message' => 'Too many playback requests. Please wait a moment before starting or verifying another session.',
                         'retry_after' => $headers['Retry-After'] ?? 60,
                     ], 429, $headers);
                 });
@@ -48,7 +48,7 @@ class AppServiceProvider extends ServiceProvider
                 ->by($request->user()?->id ?: $request->ip())
                 ->response(function (Request $request, array $headers) {
                     return response()->json([
-                        'message'     => 'Cashout request rate limit exceeded. Please wait before requesting another withdrawal.',
+                        'message' => 'Cashout request rate limit exceeded. Please wait before requesting another withdrawal.',
                         'retry_after' => $headers['Retry-After'] ?? 60,
                     ], 429, $headers);
                 });
@@ -60,7 +60,7 @@ class AppServiceProvider extends ServiceProvider
                 ->by($request->user()?->id ?: $request->ip())
                 ->response(function (Request $request, array $headers) {
                     return response()->json([
-                        'message'     => 'Feed request rate limit reached. Please slow down.',
+                        'message' => 'Feed request rate limit reached. Please slow down.',
                         'retry_after' => $headers['Retry-After'] ?? 60,
                     ], 429, $headers);
                 });
@@ -72,7 +72,7 @@ class AppServiceProvider extends ServiceProvider
                 ->by($request->user()?->id ?: $request->ip())
                 ->response(function (Request $request, array $headers) {
                     return response()->json([
-                        'message'     => 'Campaign management rate limit exceeded. Please wait a moment.',
+                        'message' => 'Campaign management rate limit exceeded. Please wait a moment.',
                         'retry_after' => $headers['Retry-After'] ?? 60,
                     ], 429, $headers);
                 });
@@ -120,4 +120,3 @@ class AppServiceProvider extends ServiceProvider
         }
     }
 }
-

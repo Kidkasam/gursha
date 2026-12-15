@@ -116,7 +116,7 @@ class AdminPayoutApprovalController extends Controller
                     'amount' => (float) $withdrawal->amount,
                     'reason' => $reason,
                     'recipient_id' => $withdrawal->user_id,
-                    'refund_reference' => 'REF-'.$withdrawal->reference,
+                    'refund_reference' => 'REF-' . $withdrawal->reference,
                 ],
                 request: $request
             );

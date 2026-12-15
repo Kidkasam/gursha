@@ -11,7 +11,7 @@ class CdnTokenSigner
 {
     public function sign(string $videoId, int $ttlSeconds = 3600): string
     {
-        $keyId      = (string) config('services.cloudflare.stream_key_id');
+        $keyId = (string) config('services.cloudflare.stream_key_id');
         $privateKey = (string) config('services.cloudflare.stream_private_key');
 
         if (empty($privateKey)) {

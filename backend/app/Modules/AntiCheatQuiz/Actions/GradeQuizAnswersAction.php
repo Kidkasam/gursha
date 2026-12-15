@@ -11,9 +11,10 @@ class GradeQuizAnswersAction
     public function execute(int $questionId, string $selectedOption): bool
     {
         $question = Question::findOrFail($questionId);
-        if(strtolower(trim($selectedOption)) === strtolower(trim($question->correct_option))){
+        if (strtolower(trim($selectedOption)) === strtolower(trim($question->correct_option))) {
             return true;
         }
+
         return false;
     }
 }

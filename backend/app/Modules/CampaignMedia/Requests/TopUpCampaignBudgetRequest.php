@@ -40,7 +40,7 @@ class TopUpCampaignBudgetRequest extends FormRequest
     {
         return [
             'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
-            'amount'      => ['required', 'numeric', 'min:1'],
+            'amount' => ['required', 'numeric', 'min:1'],
         ];
     }
 }

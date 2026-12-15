@@ -19,11 +19,11 @@ class UserTargetingService implements UserTargetingInterface
         }
 
         return new UserDemographicDTO(
-            birthDate:  $user->birth_date?->format('Y-m-d'),
-            age:        $user->age,
+            birthDate: $user->birth_date?->format('Y-m-d'),
+            age: $user->age,
             ageBracket: $user->age_bracket,
-            gender:     $user->gender,
-            city:       $user->city,
+            gender: $user->gender,
+            city: $user->city,
         );
     }
 }

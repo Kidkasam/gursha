@@ -16,7 +16,7 @@ use App\Shared\Enums\WithdrawalStatus;
 class CompilePlatformFinancialsAction
 {
     public function __construct(
-        private readonly BuildTimeSeriesAction $timeSeriesAction = new BuildTimeSeriesAction()
+        private readonly BuildTimeSeriesAction $timeSeriesAction = new BuildTimeSeriesAction
     ) {}
 
     /**
@@ -110,6 +110,7 @@ class CompilePlatformFinancialsAction
             ->map(function ($req) {
                 $statusVal = $req->status instanceof \BackedEnum ? $req->status->value : (string) $req->status;
                 $methodVal = $req->method instanceof \BackedEnum ? $req->method->value : (string) $req->method;
+
                 return [
                     'id' => 'payout-' . $req->id,
                     'title' => ucfirst($statusVal) . ' ' . strtoupper($methodVal) . ' payout #' . $req->id,

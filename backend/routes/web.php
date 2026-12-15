@@ -13,4 +13,3 @@ Route::match(['GET', 'HEAD'], '/healthz', fn () => HealthProbe::response())->nam
 Route::get('/up', function () {
     return response()->json(['status' => 'up'], 200);
 });
-

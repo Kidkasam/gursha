@@ -20,7 +20,7 @@ class ChapaCheckoutService
 {
     public function initializeDeposit(Campaign $campaign, User $advertiser, Money $amount): CampaignDeposit
     {
-        $reference = 'CAMP-DEP-'.$campaign->id.'-'.Str::upper(Str::random(8));
+        $reference = 'CAMP-DEP-' . $campaign->id . '-' . Str::upper(Str::random(8));
         $secretKey = (string) config('services.chapa.secret_key', '');
         $baseUrl = rtrim((string) config('services.chapa.base_url', 'https://api.chapa.co/v1'), '/');
 
@@ -41,7 +41,7 @@ class ChapaCheckoutService
                 'reference' => $reference,
                 'amount' => $amount->amount,
                 'gateway' => 'chapa',
-                'gateway_reference' => 'chapa_init_'.Str::random(12),
+                'gateway_reference' => 'chapa_init_' . Str::random(12),
                 'status' => 'pending',
                 'checkout_url' => $mockCheckoutUrl,
             ]);
@@ -94,7 +94,7 @@ class ChapaCheckoutService
 
             throw new \RuntimeException($errorMessage);
         } catch (Throwable $e) {
-            Log::error("Chapa Checkout Exception [{$reference}]: ".$e->getMessage());
+            Log::error("Chapa Checkout Exception [{$reference}]: " . $e->getMessage());
             throw $e;
         }
     }

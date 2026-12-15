@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-use Illuminate\Support\ServiceProvider;
+use App\Modules\AnalyticsReporting\AnalyticsReportingServiceProvider;
+use App\Modules\AntiCheatQuiz\AntiCheatQuizServiceProvider;
 use App\Modules\AuthIdentity\AuthIdentityServiceProvider;
 use App\Modules\CampaignMedia\CampaignMediaServiceProvider;
-use App\Modules\AntiCheatQuiz\AntiCheatQuizServiceProvider;
 use App\Modules\LedgerWallet\LedgerWalletServiceProvider;
 use App\Modules\PayoutDisbursement\PayoutDisbursementServiceProvider;
-use App\Modules\AnalyticsReporting\AnalyticsReportingServiceProvider;
+use Illuminate\Support\ServiceProvider;
 
 class ModuleAutoloadServiceProvider extends ServiceProvider
 {
