@@ -276,6 +276,7 @@ class TelegramVerificationService
 
         Cache::forget("otp_{$contactPhone}");
         Cache::forget("otp_attempts_{$contactPhone}");
+        Cache::forget("otp_total_failures_{$contactPhone}");
         Cache::forget(self::CHAT_CACHE_PREFIX.$chatId);
 
         $session['status'] = 'verified';
