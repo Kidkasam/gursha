@@ -59,7 +59,8 @@ class BuildTimeSeriesAction
         $interactions = AdInteraction::query()
             ->when($campaignId !== null, fn ($q) => $q->where('campaign_id', $campaignId))
             ->where('created_at', '>=', $start)
-            ->get(['completed', 'quiz_passed', 'telemetry_flags', 'created_at']);
+            ->select(['id', 'completed', 'quiz_passed', 'telemetry_flags', 'created_at'])
+            ->lazyById(500);
 
         foreach ($interactions as $item) {
             $idx = $resolveIndex($item->created_at);
@@ -71,7 +72,7 @@ class BuildTimeSeriesAction
                 $buckets[$idx]['quiz_passed']++;
             }
             $flags = $item->telemetry_flags ?? [];
-            if (!empty($flags['seek_violation']) || !empty($flags['excessive_blur']) || !empty($flags)) {
+            if (! empty($flags)) {
                 $buckets[$idx]['blocked_skips']++;
             }
         }
@@ -84,7 +85,8 @@ class BuildTimeSeriesAction
             $ledgerCredits = WalletLedger::query()
                 ->where('type', LedgerEntryType::CREDIT_REWARD)
                 ->where('created_at', '>=', $start)
-                ->get(['amount', 'created_at']);
+                ->select(['id', 'amount', 'created_at'])
+                ->lazyById(500);
 
             foreach ($ledgerCredits as $tx) {
                 $idx = $resolveIndex($tx->created_at);
@@ -94,7 +96,8 @@ class BuildTimeSeriesAction
             $payouts = WithdrawalRequest::query()
                 ->where('status', WithdrawalStatus::COMPLETED)
                 ->where('created_at', '>=', $start)
-                ->get(['amount', 'created_at']);
+                ->select(['id', 'amount', 'created_at'])
+                ->lazyById(500);
 
             foreach ($payouts as $payout) {
                 $idx = $resolveIndex($payout->created_at);

@@ -220,6 +220,41 @@ class AnalyticsAndCampaignModerationTest extends TestCase
         $this->assertCount(4, $res->json('data.demographics.city_breakdown'));
     }
 
+    public function test_campaign_analytics_caps_recent_sessions_while_aggregating_all_views(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Bounded Session Feed Campaign',
+            'video_url' => 'https://example.com/bounded.mp4',
+            'budget' => 5000,
+            'remaining_budget' => 4775,
+            'reward_per_view' => 5.0,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        for ($i = 0; $i < 45; $i++) {
+            AdInteraction::create([
+                'user_id' => $this->viewer->id,
+                'campaign_id' => $campaign->id,
+                'watched_seconds' => 30.0,
+                'completed' => true,
+                'quiz_passed' => true,
+            ]);
+        }
+
+        Sanctum::actingAs($this->advertiserA);
+
+        $res = $this->getJson("/api/analytics/campaign/{$campaign->id}?days=30");
+        $res->assertStatus(200)
+            ->assertJsonPath('data.total_views', 45)
+            ->assertJsonPath('data.completed_views', 45)
+            ->assertJsonPath('data.quiz_passed_count', 45)
+            ->assertJsonPath('data.outcomes.verified_passed', 45);
+
+        $this->assertCount(40, $res->json('data.recent_sessions'));
+    }
+
     public function test_managed_campaigns_scoping_and_moderation_status_toggle(): void
     {
         $campA = Campaign::create([

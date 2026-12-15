@@ -12,6 +12,7 @@ class CompileAudienceDemographicsAction
 {
     private const AGE_ORDER = ['18-24', '25-34', '35-44', '45+', 'Unspecified'];
     private const GENDER_ORDER = ['Male', 'Female', 'Unspecified'];
+    private const RECENT_SESSION_LIMIT = 40;
 
     /**
      * Compile full demographic breakdown (age bracket, gender, city), viewer watch outcomes
@@ -24,20 +25,27 @@ class CompileAudienceDemographicsAction
         $duration = max(1, (int) ($campaign->duration_seconds ?? 30));
         $rewardPerView = (float) ($campaign->reward_per_view ?? 0.0);
 
-        $interactions = AdInteraction::query()
+        $recentInteractions = AdInteraction::query()
             ->with('user:id,name,city,gender,birth_date')
             ->where('campaign_id', $campaign->id)
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(self::RECENT_SESSION_LIMIT)
             ->get();
 
-        $surveysByUser = SurveyResponse::query()
-            ->where('campaign_id', $campaign->id)
-            ->orderByDesc('id')
-            ->get()
-            ->unique('user_id')
-            ->keyBy('user_id');
+        $recentUserIds = $recentInteractions->pluck('user_id')->filter()->unique()->values()->all();
 
-        $totalViews = $interactions->count();
+        $surveysByUser = $recentUserIds === []
+            ? collect()
+            : SurveyResponse::query()
+                ->where('campaign_id', $campaign->id)
+                ->whereIn('user_id', $recentUserIds)
+                ->orderByDesc('id')
+                ->get(['id', 'user_id', 'selected_answer'])
+                ->unique('user_id')
+                ->keyBy('user_id');
+
+        $totalViews = 0;
 
         $outcomes = [
             'verified_passed' => 0,
@@ -67,35 +75,26 @@ class CompileAudienceDemographicsAction
         $cityMap = [];
         $cityCountsLegacy = [];
         $watchedSum = 0.0;
-        $sessions = [];
 
-        foreach ($interactions as $idx => $item) {
+        $stream = AdInteraction::query()
+            ->with('user:id,city,gender,birth_date')
+            ->where('campaign_id', $campaign->id)
+            ->select(['id', 'user_id', 'watched_seconds', 'completed', 'quiz_passed', 'telemetry_flags'])
+            ->lazyById(500);
+
+        foreach ($stream as $item) {
+            $totalViews++;
             $user = $item->user;
             $flags = $item->telemetry_flags ?? [];
-            $isFlagged = ! empty($flags['seek_violation']) || ! empty($flags['excessive_blur']);
             $isCompleted = (bool) $item->completed;
             $isVerified = $isCompleted && (bool) $item->quiz_passed;
 
-            if ($isVerified) {
-                $outcomeKey = 'verified_passed';
-                $outcomes['verified_passed']++;
-            } elseif ($isFlagged) {
-                $outcomeKey = 'flagged_anti_cheat';
-                $outcomes['flagged_anti_cheat']++;
-            } elseif ($isCompleted) {
-                $outcomeKey = 'quiz_failed';
-                $outcomes['quiz_failed']++;
-            } else {
-                $outcomeKey = 'dropped_early';
-                $outcomes['dropped_early']++;
-            }
+            [$outcomeKey] = $this->resolveOutcomeAndFlag($flags, $isCompleted, $isVerified);
+            $outcomes[$outcomeKey]++;
 
             // Watch depth retention bucket
-            $watched = (float) ($item->watched_seconds ?? ($isCompleted ? $duration : 0.0));
+            [$watched, $watchPct] = $this->computeWatchProgress($item->watched_seconds, $isCompleted, $duration);
             $watchedSum += $watched;
-            $watchPct = $isCompleted
-                ? 100
-                : (int) min(99, max(0, round(($watched / $duration) * 100)));
 
             if ($isCompleted || $watchPct >= 100) {
                 $retention['100%']++;
@@ -125,12 +124,7 @@ class CompileAudienceDemographicsAction
             }
 
             // Gender
-            $rawGender = strtolower((string) ($user?->gender ?? ''));
-            $genderLabel = match ($rawGender) {
-                'male' => 'Male',
-                'female' => 'Female',
-                default => 'Unspecified',
-            };
+            $genderLabel = $this->normalizeGender($user?->gender);
             $genderMap[$genderLabel]['views']++;
             if ($isCompleted) {
                 $genderMap[$genderLabel]['completed']++;
@@ -158,30 +152,33 @@ class CompileAudienceDemographicsAction
             if ($user?->city) {
                 $cityCountsLegacy[$user->city] = ($cityCountsLegacy[$user->city] ?? 0) + 1;
             }
+        }
 
-            // Build recent playback session row (top 40)
-            if ($idx < 40) {
-                $firstName = $user?->name ? explode(' ', trim($user->name))[0] : 'Viewer';
-                $survey = $surveysByUser->get($item->user_id);
-                $flagReason = ! empty($flags['seek_violation'])
-                    ? 'Seek attempt blocked'
-                    : (! empty($flags['excessive_blur']) ? 'Excessive tab switch' : null);
+        $sessions = [];
+        foreach ($recentInteractions as $item) {
+            $user = $item->user;
+            $flags = $item->telemetry_flags ?? [];
+            $isCompleted = (bool) $item->completed;
+            $isVerified = $isCompleted && (bool) $item->quiz_passed;
+            [$outcomeKey, $flagReason] = $this->resolveOutcomeAndFlag($flags, $isCompleted, $isVerified);
+            [$watched, $watchPct] = $this->computeWatchProgress($item->watched_seconds, $isCompleted, $duration);
+            $firstName = $user?->name ? explode(' ', trim($user->name))[0] : 'Viewer';
+            $survey = $surveysByUser->get($item->user_id);
 
-                $sessions[] = [
-                    'id' => $item->id,
-                    'viewer_label' => "{$firstName} · #{$item->user_id}",
-                    'city' => $user?->city ?? 'Unspecified',
-                    'gender' => $genderLabel,
-                    'age_group' => $bracket,
-                    'watched_seconds' => round($watched, 1),
-                    'duration_seconds' => $duration,
-                    'watch_pct' => $watchPct,
-                    'outcome' => $outcomeKey,
-                    'flag_reason' => $flagReason,
-                    'survey_answer' => $survey?->selected_answer,
-                    'created_at' => $item->created_at?->toIso8601String(),
-                ];
-            }
+            $sessions[] = [
+                'id' => $item->id,
+                'viewer_label' => "{$firstName} · #{$item->user_id}",
+                'city' => $user?->city ?? 'Unspecified',
+                'gender' => $this->normalizeGender($user?->gender),
+                'age_group' => $user?->age_bracket ?? 'Unspecified',
+                'watched_seconds' => round($watched, 1),
+                'duration_seconds' => $duration,
+                'watch_pct' => $watchPct,
+                'outcome' => $outcomeKey,
+                'flag_reason' => $flagReason,
+                'survey_answer' => $survey?->selected_answer,
+                'created_at' => $item->created_at?->toIso8601String(),
+            ];
         }
 
         $finalizeGroup = static function (array $rows, int $total) {
@@ -231,5 +228,61 @@ class CompileAudienceDemographicsAction
             ],
             'recent_sessions' => $sessions,
         ];
+    }
+
+    /**
+     * Determine viewer outcome key and human-readable telemetry flag reason.
+     *
+     * @param  array<string, mixed>  $flags
+     * @return array{0: string, 1: ?string}
+     */
+    private function resolveOutcomeAndFlag(array $flags, bool $isCompleted, bool $isVerified): array
+    {
+        $isFlagged = ! empty($flags['seek_violation']) || ! empty($flags['excessive_blur']);
+
+        if ($isVerified) {
+            return ['verified_passed', null];
+        }
+
+        if ($isFlagged) {
+            $reason = ! empty($flags['seek_violation'])
+                ? 'Seek attempt blocked'
+                : 'Excessive tab switch';
+
+            return ['flagged_anti_cheat', $reason];
+        }
+
+        if ($isCompleted) {
+            return ['quiz_failed', null];
+        }
+
+        return ['dropped_early', null];
+    }
+
+    /**
+     * Compute clamped watch seconds and watch completion percentage.
+     *
+     * @return array{0: float, 1: int}
+     */
+    private function computeWatchProgress(mixed $watchedSeconds, bool $isCompleted, int $duration): array
+    {
+        $watched = (float) ($watchedSeconds ?? ($isCompleted ? $duration : 0.0));
+        $watchPct = $isCompleted
+            ? 100
+            : (int) min(99, max(0, round(($watched / $duration) * 100)));
+
+        return [$watched, $watchPct];
+    }
+
+    /**
+     * Normalize stored gender string into fixed demographic bucket labels.
+     */
+    private function normalizeGender(?string $rawGender): string
+    {
+        return match (strtolower((string) ($rawGender ?? ''))) {
+            'male' => 'Male',
+            'female' => 'Female',
+            default => 'Unspecified',
+        };
     }
 }

@@ -14,19 +14,19 @@ class CalculateBrandRecallRateAction
      */
     public function execute(int $campaignId): float
     {
-        $completedViews = AdInteraction::query()
+        $stats = AdInteraction::query()
             ->where('campaign_id', $campaignId)
-            ->where('completed', true)
-            ->count();
+            ->selectRaw('COALESCE(SUM(CASE WHEN completed = true THEN 1 ELSE 0 END), 0) as completed_views')
+            ->selectRaw('COALESCE(SUM(CASE WHEN quiz_passed = true THEN 1 ELSE 0 END), 0) as quiz_passed_count')
+            ->first();
+
+        $completedViews = (int) ($stats->completed_views ?? 0);
 
         if ($completedViews === 0) {
             return 0.0;
         }
 
-        $quizPassedCount = AdInteraction::query()
-            ->where('campaign_id', $campaignId)
-            ->where('quiz_passed', true)
-            ->count();
+        $quizPassedCount = (int) ($stats->quiz_passed_count ?? 0);
 
         return round(($quizPassedCount / $completedViews) * 100, 2);
     }
@@ -36,13 +36,16 @@ class CalculateBrandRecallRateAction
      */
     public function getDetailedMetrics(int $campaignId): array
     {
-        $interactions = AdInteraction::query()
+        $stats = AdInteraction::query()
             ->where('campaign_id', $campaignId)
-            ->get();
+            ->selectRaw('COUNT(*) as total_views')
+            ->selectRaw('COALESCE(SUM(CASE WHEN completed = true THEN 1 ELSE 0 END), 0) as completed_views')
+            ->selectRaw('COALESCE(SUM(CASE WHEN quiz_passed = true THEN 1 ELSE 0 END), 0) as quiz_passed_count')
+            ->first();
 
-        $totalViews = $interactions->count();
-        $completedViews = $interactions->where('completed', true)->count();
-        $quizPassedCount = $interactions->where('quiz_passed', true)->count();
+        $totalViews = (int) ($stats->total_views ?? 0);
+        $completedViews = (int) ($stats->completed_views ?? 0);
+        $quizPassedCount = (int) ($stats->quiz_passed_count ?? 0);
 
         $recallRate = $completedViews > 0
             ? round(($quizPassedCount / $completedViews) * 100, 2)
@@ -53,11 +56,18 @@ class CalculateBrandRecallRateAction
             ? round(($completedViews / $totalViews) * 100, 1)
             : 100.0;
 
-        // Count telemetry scrub violations or excessive tab blur events
-        $blockedSkips = $interactions->filter(function ($item) {
-            $flags = $item->telemetry_flags ?? [];
-            return !empty($flags['seek_violation']) || !empty($flags['excessive_blur']);
-        })->count();
+        // Count telemetry scrub violations or excessive tab blur events in bounded batches
+        $blockedSkips = AdInteraction::query()
+            ->where('campaign_id', $campaignId)
+            ->whereNotNull('telemetry_flags')
+            ->select(['id', 'telemetry_flags'])
+            ->lazyById(500)
+            ->filter(function ($item): bool {
+                $flags = $item->telemetry_flags ?? [];
+
+                return ! empty($flags['seek_violation']) || ! empty($flags['excessive_blur']);
+            })
+            ->count();
 
         return [
             'total_views' => $totalViews,
