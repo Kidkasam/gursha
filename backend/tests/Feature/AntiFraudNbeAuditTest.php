@@ -449,4 +449,58 @@ class AntiFraudNbeAuditTest extends TestCase
             ->assertJsonPath('meta.last_page', 2)
             ->assertJsonPath('data.0.reference', 'WD-PAGE-3');
     }
+
+    public function test_server_device_attestation_cookie_blocks_localstorage_spoofing(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->admin->id,
+            'title' => 'Cookie Attestation Ad',
+            'video_url' => 'https://stream.example.com/ad.mp4',
+            'total_budget' => 1000.00,
+            'remaining_budget' => 1000.00,
+            'reward_per_view' => 2.50,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        // First viewer logs in and gets the HMAC-signed HttpOnly device cookie
+        $loginRes = $this->postJson('/api/auth/login', [
+            'phone' => '+251911111111',
+            'password' => 'secret123',
+        ]);
+        $loginRes->assertOk();
+
+        $deviceCookie = $loginRes->getCookie(VerifyDeviceFingerprintAction::DEVICE_ATTESTATION_COOKIE, false);
+        $this->assertNotNull($deviceCookie);
+        $cookieValue = $deviceCookie->getValue();
+
+        // Viewer 1 and Viewer 2 both clear localStorage and send distinct client hashes while carrying the same browser cookie
+        Sanctum::actingAs($this->viewer1);
+        $this->withCredentials()
+            ->withUnencryptedCookie(VerifyDeviceFingerprintAction::DEVICE_ATTESTATION_COOKIE, $cookieValue)
+            ->withHeaders(['X-Device-Fingerprint' => 'fp_cleared_storage_user_1'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $campaign->id])
+            ->assertCreated();
+
+        Sanctum::actingAs($this->viewer2);
+        $this->withCredentials()
+            ->withUnencryptedCookie(VerifyDeviceFingerprintAction::DEVICE_ATTESTATION_COOKIE, $cookieValue)
+            ->withHeaders(['X-Device-Fingerprint' => 'fp_cleared_storage_user_2'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $campaign->id])
+            ->assertCreated();
+
+        // Viewer 3 clears localStorage on the same browser and tries a brand-new client fingerprint -> blocked by HttpOnly cookie attestation!
+        Sanctum::actingAs($this->viewer3);
+        $this->withCredentials()
+            ->withUnencryptedCookie(VerifyDeviceFingerprintAction::DEVICE_ATTESTATION_COOKIE, $cookieValue)
+            ->withHeaders(['X-Device-Fingerprint' => 'fp_cleared_storage_user_3'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $campaign->id])
+            ->assertStatus(403)
+            ->assertJsonPath('message', fn ($msg) => str_contains($msg, 'Device limit reached'));
+
+        // Forging reserved srv_ client hashes directly is rejected
+        $this->withHeaders(['X-Device-Fingerprint' => 'srv_forged_client_hash_1234'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $campaign->id])
+            ->assertStatus(422);
+    }
 }

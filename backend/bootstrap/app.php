@@ -24,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
         )));
         $middleware->trustProxies(at: count($trustedProxies) === 1 && $trustedProxies[0] === '*' ? '*' : $trustedProxies);
         $middleware->append(AttachCorrelationId::class);
+        $middleware->encryptCookies(except: [
+            \App\Modules\AuthIdentity\Actions\VerifyDeviceFingerprintAction::DEVICE_ATTESTATION_COOKIE,
+        ]);
         $middleware->statefulApi();
         $middleware->appendToGroup('api', EnsureSessionMatchesPassword::class);
         $middleware->alias([

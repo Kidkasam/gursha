@@ -7,6 +7,7 @@ namespace App\Modules\AuthIdentity\Controllers;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Modules\AuthIdentity\Actions\RegisterViewerAction;
+use App\Modules\AuthIdentity\Actions\VerifyDeviceFingerprintAction;
 use App\Modules\AuthIdentity\Requests\RegisterRequest;
 use App\Modules\AuthIdentity\Resources\UserResource;
 use Illuminate\Http\JsonResponse;
@@ -44,6 +45,9 @@ class RegisterController extends Controller
             $payload['token'] = $user->createToken('auth_token')->plainTextToken;
         }
 
-        return response()->json($payload, 201);
+        return VerifyDeviceFingerprintAction::attachAttestationCookieIfMissing(
+            $request,
+            response()->json($payload, 201)
+        );
     }
 }
