@@ -24,8 +24,10 @@ class Campaign extends Model
         'advertiser_id',
         'title',
         'video_url',
+        'media_path',
         'budget',
         'remaining_budget',
+        'refunded_amount',
         'reward_per_view',
         'target_cities',
         'target_genders',
@@ -35,6 +37,8 @@ class Campaign extends Model
         'status',
         'started_at',
         'completed_at',
+        'closed_at',
+        'closure_reason',
     ];
 
     protected function casts(): array
@@ -43,6 +47,7 @@ class Campaign extends Model
             'status' => CampaignStatus::class,
             'budget' => 'float',
             'remaining_budget' => 'float',
+            'refunded_amount' => 'float',
             'reward_per_view' => 'float',
             'target_cities' => 'array',
             'target_genders' => 'array',
@@ -51,6 +56,7 @@ class Campaign extends Model
             'duration_seconds' => 'integer',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
+            'closed_at' => 'datetime',
         ];
     }
 

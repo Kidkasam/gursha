@@ -100,6 +100,46 @@ class ChapaCheckoutService
     }
 
     /**
+     * Record a manual bank or Telebirr transfer proof awaiting admin review.
+     */
+    public function initializeManualBankDeposit(
+        Campaign $campaign,
+        User $advertiser,
+        Money $amount,
+        string $bankReference,
+        ?string $proofNote = null
+    ): CampaignDeposit {
+        $normalizedRef = strtoupper(trim($bankReference));
+
+        if ($normalizedRef === '' || preg_match('/^[A-Z0-9_-]{6,64}$/', $normalizedRef) !== 1) {
+            throw new \InvalidArgumentException('A valid 6-64 character bank or Telebirr transaction reference is required.');
+        }
+
+        $duplicateExists = CampaignDeposit::query()
+            ->where('gateway', 'manual_bank')
+            ->where('gateway_reference', $normalizedRef)
+            ->exists();
+
+        if ($duplicateExists) {
+            throw new \InvalidArgumentException('This bank transaction reference has already been submitted.');
+        }
+
+        $reference = 'BANK-DEP-' . $campaign->id . '-' . Str::upper(Str::random(8));
+
+        return CampaignDeposit::create([
+            'campaign_id' => $campaign->id,
+            'advertiser_id' => $advertiser->id,
+            'reference' => $reference,
+            'amount' => $amount->amount,
+            'gateway' => 'manual_bank',
+            'gateway_reference' => $normalizedRef,
+            'status' => 'pending',
+            'checkout_url' => null,
+            'proof_note' => $proofNote !== null && trim($proofNote) !== '' ? trim($proofNote) : null,
+        ]);
+    }
+
+    /**
      * Actively verify a deposit against Chapa's /transaction/verify endpoint so both
      * localhost testing (without inbound webhooks) and return-URL callbacks stay consistent.
      *

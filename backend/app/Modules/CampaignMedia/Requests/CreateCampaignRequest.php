@@ -6,6 +6,7 @@ namespace App\Modules\CampaignMedia\Requests;
 
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Storage;
 
 class CreateCampaignRequest extends FormRequest
 {
@@ -18,12 +19,17 @@ class CreateCampaignRequest extends FormRequest
     {
         return [
             'title' => ['required', 'string', 'max:255'],
+            'media_path' => ['nullable', 'string', 'max:255'],
             'video_url' => [
-                'required',
+                'nullable',
+                'required_without:media_path',
                 'string',
                 'max:2048',
                 'url',
                 function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($value === null || trim((string) $value) === '') {
+                        return;
+                    }
                     $parsed = parse_url((string) $value);
                     $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
                     $host = strtolower((string) ($parsed['host'] ?? ''));
@@ -63,12 +69,29 @@ class CreateCampaignRequest extends FormRequest
             'quiz_correct_option' => ['nullable', 'string', 'max:255'],
             'started_at' => ['nullable', 'date'],
             'completed_at' => ['nullable', 'date', 'after:started_at'],
+            'payment_method' => ['nullable', 'string', 'in:chapa,manual_bank'],
+            'bank_reference' => ['nullable', 'required_if:payment_method,manual_bank', 'string', 'min:6', 'max:64', 'regex:/^[A-Za-z0-9_-]{6,64}$/'],
+            'proof_note' => ['nullable', 'string', 'max:255'],
         ];
     }
 
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
+            $mediaPath = trim((string) $this->input('media_path', ''));
+            if ($mediaPath !== '') {
+                $userId = (int) ($this->user()?->id ?? 0);
+                $expectedPrefix = "campaign-videos/{$userId}/";
+
+                if (
+                    str_contains($mediaPath, '..')
+                    || ! str_starts_with($mediaPath, $expectedPrefix)
+                    || ! Storage::disk('local')->exists($mediaPath)
+                ) {
+                    $validator->errors()->add('media_path', 'Uploaded campaign video could not be verified for your account.');
+                }
+            }
+
             $question = trim((string) $this->input('quiz_question', ''));
             if ($question === '') {
                 return;

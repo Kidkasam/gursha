@@ -41,6 +41,9 @@ class TopUpCampaignBudgetRequest extends FormRequest
         return [
             'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
             'amount' => ['required', 'numeric', 'min:1'],
+            'payment_method' => ['nullable', 'string', 'in:chapa,manual_bank'],
+            'bank_reference' => ['nullable', 'required_if:payment_method,manual_bank', 'string', 'min:6', 'max:64', 'regex:/^[A-Za-z0-9_-]{6,64}$/'],
+            'proof_note' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

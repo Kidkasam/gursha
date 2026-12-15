@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Modules\CampaignMedia\Controllers\AdminDepositApprovalController;
 use App\Modules\CampaignMedia\Controllers\CampaignDepositWebhookController;
 use App\Modules\CampaignMedia\Controllers\CampaignFeedController;
 use App\Modules\CampaignMedia\Controllers\CampaignManagementController;
+use App\Modules\CampaignMedia\Controllers\CampaignMediaUploadController;
+use App\Modules\CampaignMedia\Controllers\VideoPlaybackStreamController;
 use App\Modules\CampaignMedia\Controllers\VideoPlaybackTokenController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,10 +22,18 @@ Route::prefix('api/campaigns')->name('api.campaigns.')->middleware('api')->group
         ->middleware('throttle:campaign-feed')
         ->name('feed');
 
+    // HMAC-signed internal video stream endpoint (supports HTTP Byte-Range scrubbing guard)
+    Route::get('/{id}/stream', [VideoPlaybackStreamController::class, 'stream'])
+        ->whereNumber('id')
+        ->name('stream');
+
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/manage', [CampaignManagementController::class, 'manage'])
             ->middleware('throttle:campaign-feed')
             ->name('manage');
+        Route::post('/media', [CampaignMediaUploadController::class, 'store'])
+            ->middleware('throttle:campaign-mutations')
+            ->name('media.upload');
         Route::post('/', [CampaignManagementController::class, 'store'])
             ->middleware('throttle:campaign-mutations')
             ->name('store');
@@ -33,10 +44,28 @@ Route::prefix('api/campaigns')->name('api.campaigns.')->middleware('api')->group
             ->middleware('throttle:campaign-mutations')
             ->name('deposits.verify');
         Route::patch('/{id}/status', [CampaignManagementController::class, 'updateStatus'])
+            ->whereNumber('id')
             ->middleware('throttle:campaign-mutations')
             ->name('updateStatus');
+        Route::post('/{id}/close', [CampaignManagementController::class, 'close'])
+            ->whereNumber('id')
+            ->middleware('throttle:campaign-mutations')
+            ->name('close');
         Route::post('/{id}/token', [VideoPlaybackTokenController::class, 'generate'])
+            ->whereNumber('id')
             ->middleware('throttle:video-token')
             ->name('token');
+
+        Route::middleware(['admin', 'throttle:analytics'])->prefix('admin/deposits')->name('admin.deposits.')->group(function () {
+            Route::get('/', [AdminDepositApprovalController::class, 'index'])->name('index');
+            Route::post('/{id}/approve', [AdminDepositApprovalController::class, 'approve'])
+                ->whereNumber('id')
+                ->middleware(['idempotent', 'throttle:campaign-mutations'])
+                ->name('approve');
+            Route::post('/{id}/reject', [AdminDepositApprovalController::class, 'reject'])
+                ->whereNumber('id')
+                ->middleware(['idempotent', 'throttle:campaign-mutations'])
+                ->name('reject');
+        });
     });
 });

@@ -145,6 +145,49 @@ class PlatformEventNotification extends Notification implements ShouldBeEncrypte
         );
     }
 
+    public static function campaignClosed(string $campaignTitle, string $refundedEtb, string $reason): self
+    {
+        return new self(
+            subjectLine: "Campaign closed: {$campaignTitle}",
+            badge: 'Campaign Closed',
+            headline: 'Campaign closed and escrow reconciled',
+            intro: "\"{$campaignTitle}\" has been closed and any unspent escrow balance has been reconciled for return.",
+            preheaderText: "{$campaignTitle} closed with {$refundedEtb} ETB unspent escrow reconciled.",
+            details: [
+                'Campaign' => $campaignTitle,
+                'Unspent Escrow Refunded' => "{$refundedEtb} ETB",
+                'Closure Reason' => $reason,
+            ],
+            ctaLabel: 'Review Campaigns',
+            ctaPathOrUrl: '/advertiser',
+            calloutTitle: 'Escrow settlement complete',
+            calloutBody: 'Final campaign analytics and session breakdowns remain available in your Advertiser Portal.',
+            referenceTag: substr(hash('sha256', "campaign-closed:{$campaignTitle}:{$refundedEtb}"), 0, 24)
+        );
+    }
+
+    public static function depositRejected(string $campaignTitle, string $reference, string $amountEtb, string $reason): self
+    {
+        return new self(
+            subjectLine: "Deposit not approved: {$reference}",
+            badge: 'Deposit Rejected',
+            headline: 'Manual bank transfer could not be verified',
+            intro: "Your bank transfer proof for \"{$campaignTitle}\" ({$amountEtb} ETB, Ref {$reference}) could not be confirmed by operations.",
+            preheaderText: "Bank deposit {$reference} for {$campaignTitle} was rejected.",
+            details: [
+                'Campaign' => $campaignTitle,
+                'Deposit Reference' => $reference,
+                'Amount' => "{$amountEtb} ETB",
+                'Reason' => $reason,
+            ],
+            ctaLabel: 'Review Campaign Escrow',
+            ctaPathOrUrl: '/advertiser',
+            calloutTitle: 'Need assistance?',
+            calloutBody: 'Double-check your transfer reference and resubmit payment proof or reach out via Support.',
+            referenceTag: substr(hash('sha256', "deposit-rejected:{$reference}"), 0, 24)
+        );
+    }
+
     /**
      * @return list<string>
      */

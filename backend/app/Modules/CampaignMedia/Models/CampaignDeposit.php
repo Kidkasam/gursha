@@ -22,6 +22,8 @@ class CampaignDeposit extends Model
         'gateway_reference',
         'status',
         'checkout_url',
+        'proof_note',
+        'admin_note',
         'completed_at',
     ];
 
