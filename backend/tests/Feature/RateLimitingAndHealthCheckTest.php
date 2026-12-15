@@ -164,16 +164,18 @@ class RateLimitingAndHealthCheckTest extends TestCase
     public function test_health_endpoint_hides_database_exception_details(): void
     {
         DB::shouldReceive('connection->getPdo')
-            ->once()
+            ->twice()
             ->andThrow(new \RuntimeException('SQLSTATE[08006] secret_internal_dsn'));
 
-        $response = $this->getJson('/api/health');
+        foreach (['/api/health', '/healthz'] as $path) {
+            $response = $this->getJson($path);
 
-        $response->assertStatus(503)
-            ->assertJsonPath('status', 'degraded')
-            ->assertJsonPath('services.database', 'unreachable');
+            $response->assertStatus(503)
+                ->assertJsonPath('status', 'degraded')
+                ->assertJsonPath('services.database', 'unreachable');
 
-        $this->assertStringNotContainsString('secret_internal_dsn', (string) $response->getContent());
+            $this->assertStringNotContainsString('secret_internal_dsn', (string) $response->getContent());
+        }
     }
 
     public function test_trusted_proxy_resolves_forwarded_client_ip_for_rate_limiting(): void
