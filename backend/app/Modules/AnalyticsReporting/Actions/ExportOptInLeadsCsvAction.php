@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\AnalyticsReporting\Actions;
 
 use App\Modules\AntiCheatQuiz\Models\SurveyResponse;
+use App\Shared\Support\CsvSanitizer;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExportOptInLeadsCsvAction
@@ -52,13 +53,13 @@ class ExportOptInLeadsCsvAction
                         fputcsv($handle, [
                             $item->id,
                             $item->user_id ?? 'Anonymous',
-                            $this->sanitizeCsvCell($item->user?->phone ?? 'N/A'),
-                            $this->sanitizeCsvCell($item->user?->city ?? 'N/A'),
-                            $this->sanitizeCsvCell($item->user?->gender ?? 'N/A'),
-                            $this->sanitizeCsvCell($item->user?->age_bracket ?? 'N/A'),
-                            $this->sanitizeCsvCell($item->campaign?->title ?? 'N/A'),
-                            $this->sanitizeCsvCell($item->question),
-                            $this->sanitizeCsvCell($item->selected_answer),
+                            CsvSanitizer::escapeCell($item->user?->phone ?? 'N/A'),
+                            CsvSanitizer::escapeCell($item->user?->city ?? 'N/A'),
+                            CsvSanitizer::escapeCell($item->user?->gender ?? 'N/A'),
+                            CsvSanitizer::escapeCell($item->user?->age_bracket ?? 'N/A'),
+                            CsvSanitizer::escapeCell($item->campaign?->title ?? 'N/A'),
+                            CsvSanitizer::escapeCell($item->question),
+                            CsvSanitizer::escapeCell($item->selected_answer),
                             $item->created_at?->toIso8601String() ?? '',
                         ]);
                     }
@@ -66,17 +67,5 @@ class ExportOptInLeadsCsvAction
 
             fclose($handle);
         }, 200, $headers);
-    }
-
-    private function sanitizeCsvCell(mixed $value): string
-    {
-        $text = str_replace(["\r", "\n"], ' ', (string) $value);
-        $trimmed = ltrim($text);
-
-        if ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', "\t"], true)) {
-            return "'" . $text;
-        }
-
-        return $text;
     }
 }

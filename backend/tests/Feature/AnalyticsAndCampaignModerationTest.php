@@ -399,4 +399,44 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             ->assertJsonPath('meta.current_page', 2)
             ->assertJsonPath('meta.last_page', 2);
     }
+
+    public function test_analytics_snapshot_command_populates_analytics_reports_and_exposes_history(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Snapshot Ad',
+            'video_url' => 'https://example.com/snapshot.mp4',
+            'budget' => 1000,
+            'remaining_budget' => 900,
+            'reward_per_view' => 5.0,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        AdInteraction::create([
+            'user_id' => $this->viewer->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 30.0,
+            'completed' => true,
+            'quiz_passed' => true,
+        ]);
+
+        $this->artisan('analytics:snapshot --days=30')->assertExitCode(0);
+
+        $this->assertDatabaseHas('analytics_reports', [
+            'campaign_id' => null,
+            'total_views' => 1,
+            'quiz_passed_count' => 1,
+        ]);
+        $this->assertDatabaseHas('analytics_reports', [
+            'campaign_id' => $campaign->id,
+            'total_views' => 1,
+            'quiz_passed_count' => 1,
+        ]);
+
+        Sanctum::actingAs($this->admin);
+        $this->getJson('/api/analytics/admin/snapshots?scope=campaigns')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.campaign_id', $campaign->id);
+    }
 }
