@@ -9,7 +9,14 @@ use App\Shared\Enums\LedgerEntryType;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property LedgerEntryType $type
+ * @property float $amount
+ * @property float $balance_after
+ * @property Carbon|null $created_at
+ */
 class WalletLedger extends Model
 {
     use HasFactory;
@@ -33,6 +40,9 @@ class WalletLedger extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

@@ -50,7 +50,7 @@ class AdminAuditLogController extends Controller
             ->values()
             ->all();
 
-        $rows = collect($paginator->items())->map(static function (AuditLog $log): array {
+        $rows = $paginator->getCollection()->map(static function (AuditLog $log): array {
             return [
                 'id' => $log->id,
                 'action' => $log->action,

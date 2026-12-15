@@ -9,6 +9,11 @@ RUN npm ci
 
 # Copy source code and compile Vite production bundle
 COPY . .
+ARG VITE_CLOUDFLARE_TURNSTILE_SITE_KEY=""
+ARG VITE_APP_RELEASE=""
+ENV VITE_CLOUDFLARE_TURNSTILE_SITE_KEY=${VITE_CLOUDFLARE_TURNSTILE_SITE_KEY}
+ENV VITE_APP_RELEASE=${VITE_APP_RELEASE}
+
 RUN npm run build
 
 # ═══ STAGE 2: Ultra-Lightweight Production Nginx Server ═══

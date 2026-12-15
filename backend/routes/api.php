@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminAuditLogController;
 use App\Http\Controllers\AdminSupportTicketController;
+use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\SupportTicketController;
 use App\Shared\Support\HealthProbe;
 use Illuminate\Http\Request;
@@ -14,6 +15,10 @@ Route::get('/user', function (Request $request) {
 Route::post('/support/contact', [SupportTicketController::class, 'store'])
     ->middleware('throttle:support-contact')
     ->name('api.support.contact');
+
+Route::post('/monitoring/client-error', [MonitoringController::class, 'storeClientError'])
+    ->middleware('throttle:20,1')
+    ->name('api.monitoring.clientError');
 
 Route::middleware(['auth:sanctum', 'admin', 'throttle:analytics'])->prefix('admin')->name('api.admin.')->group(function () {
     Route::get('/support-tickets', [AdminSupportTicketController::class, 'index'])->name('tickets.index');

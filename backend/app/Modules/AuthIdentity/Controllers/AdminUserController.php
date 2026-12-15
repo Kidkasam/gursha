@@ -94,7 +94,7 @@ class AdminUserController extends Controller
             ], 422);
         }
 
-        $previousRole = $target->role?->value ?? (string) $target->role;
+        $previousRole = $target->role->value;
         $nextRole = UserRole::from($validated['role']);
         $companyName = array_key_exists('company_name', $validated) && trim((string) $validated['company_name']) !== ''
             ? trim((string) $validated['company_name'])

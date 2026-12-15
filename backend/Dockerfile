@@ -18,6 +18,13 @@ RUN { \
     echo 'opcache.fast_shutdown=1'; \
 } > /usr/local/etc/php/conf.d/opcache-recommended.ini
 
+# Support 50MB+ campaign video uploads in FrankenPHP / PHP
+RUN { \
+    echo 'upload_max_filesize=64M'; \
+    echo 'post_max_size=64M'; \
+    echo 'max_execution_time=120'; \
+} > /usr/local/etc/php/conf.d/php-uploads.ini
+
 # Install Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 

@@ -50,11 +50,11 @@ class SantimPayAdapter implements PayoutGatewayInterface
             $errorMessage = $response->json('message') ?? "SantimPay API error (HTTP {$response->status()})";
             Log::error("SantimPay Payout Failed [{$reference}]: {$errorMessage}");
 
-            return GatewayPayoutResponseDTO::failure($errorMessage);
+            return GatewayPayoutResponseDTO::failed((string) $errorMessage);
         } catch (Throwable $e) {
             Log::error("SantimPay Payout Exception [{$reference}]: " . $e->getMessage());
 
-            return GatewayPayoutResponseDTO::failure('SantimPay gateway connection error: ' . $e->getMessage());
+            return GatewayPayoutResponseDTO::failed('SantimPay gateway connection error: ' . $e->getMessage());
         }
     }
 }

@@ -55,6 +55,21 @@ x-backend-env: &backend-env
   MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
   MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Gursha}
   RESEND_API_KEY: ${RESEND_API_KEY:-}
+  DEVICE_FINGERPRINT_SALT: ${DEVICE_FINGERPRINT_SALT:-}
+  CDN_SIGNING_SECRET: ${CDN_SIGNING_SECRET:-}
+  MEDIA_DISK: ${MEDIA_DISK:-local}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+  R2_REGION: ${R2_REGION:-auto}
+  R2_BUCKET: ${R2_BUCKET:-}
+  R2_ENDPOINT: ${R2_ENDPOINT:-}
+  R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+  VERIFY_ET_ENABLED: ${VERIFY_ET_ENABLED:-false}
+  VERIFY_ET_API_KEY: ${VERIFY_ET_API_KEY:-}
+  VERIFY_ET_BASE_URL: ${VERIFY_ET_BASE_URL:-https://verify.et/api/v1}
+  VERIFY_ET_EXPECTED_ACCOUNT: ${VERIFY_ET_EXPECTED_ACCOUNT:-}
+  ERROR_WEBHOOK_URL: ${ERROR_WEBHOOK_URL:-}
+  SENTRY_LARAVEL_DSN: ${SENTRY_LARAVEL_DSN:-}
 
 services:
   # 1. PostgreSQL Database (internal network only)
@@ -197,6 +212,9 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_CLOUDFLARE_TURNSTILE_SITE_KEY: ${VITE_CLOUDFLARE_TURNSTILE_SITE_KEY:-1x00000000000000000000AA}
+        VITE_APP_RELEASE: ${VITE_APP_RELEASE:-production}
     container_name: gursha_frontend
     restart: unless-stopped
     ports:

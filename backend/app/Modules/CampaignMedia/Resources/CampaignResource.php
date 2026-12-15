@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia\Resources;
 
+use App\Modules\CampaignMedia\Models\Campaign;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/**
+ * @mixin Campaign
+ */
 class CampaignResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -27,11 +31,11 @@ class CampaignResource extends JsonResource
             'status' => $this->status instanceof \BackedEnum ? $this->status->value : $this->status,
             'advertiser_name' => $this->whenLoaded('advertiser', fn () => $this->advertiser?->name),
             'views_count' => $this->whenCounted('adInteractions'),
-            'started_at' => $this->started_at instanceof \DateTimeInterface ? $this->started_at->toIso8601String() : $this->started_at,
-            'completed_at' => $this->completed_at instanceof \DateTimeInterface ? $this->completed_at->toIso8601String() : $this->completed_at,
-            'closed_at' => $this->closed_at instanceof \DateTimeInterface ? $this->closed_at->toIso8601String() : $this->closed_at,
+            'started_at' => $this->started_at?->toIso8601String(),
+            'completed_at' => $this->completed_at?->toIso8601String(),
+            'closed_at' => $this->closed_at?->toIso8601String(),
             'closure_reason' => $this->closure_reason,
-            'created_at' => $this->created_at instanceof \DateTimeInterface ? $this->created_at->toIso8601String() : $this->created_at,
+            'created_at' => $this->created_at?->toIso8601String(),
         ];
     }
 }

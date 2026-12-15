@@ -15,7 +15,24 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property CampaignStatus $status
+ * @property float $budget
+ * @property float $remaining_budget
+ * @property float $refunded_amount
+ * @property float $reward_per_view
+ * @property array<int, string>|null $target_cities
+ * @property array<int, string>|null $target_genders
+ * @property int|null $min_age
+ * @property int|null $max_age
+ * @property int $duration_seconds
+ * @property Carbon|null $started_at
+ * @property Carbon|null $completed_at
+ * @property Carbon|null $closed_at
+ * @property Carbon|null $created_at
+ */
 class Campaign extends Model
 {
     use HasFactory;
@@ -60,6 +77,9 @@ class Campaign extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function advertiser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'advertiser_id');

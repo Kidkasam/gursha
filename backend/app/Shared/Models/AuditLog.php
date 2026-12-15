@@ -7,9 +7,12 @@ namespace App\Shared\Models;
 use App\Modules\AuthIdentity\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
  * Immutable financial and administrative audit trail.
+ *
+ * @property Carbon|null $created_at
  */
 class AuditLog extends Model
 {
@@ -31,6 +34,9 @@ class AuditLog extends Model
         'created_at' => 'datetime',
     ];
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

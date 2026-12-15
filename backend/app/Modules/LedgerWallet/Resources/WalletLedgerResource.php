@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\LedgerWallet\Resources;
 
+use App\Modules\LedgerWallet\Models\WalletLedger;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/**
+ * @mixin WalletLedger
+ */
 class WalletLedgerResource extends JsonResource
 {
     public function toArray(Request $request): array

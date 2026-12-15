@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace App\Modules\AntiCheatQuiz\Resources;
 
+use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Models\Question;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/**
+ * @mixin AdInteraction
+ */
 class PlaybackSessionResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $question = ($this->relationLoaded('question') && $this->question)
-            ? $this->question
+        $question = $this->relationLoaded('question')
+            ? $this->getRelation('question')
             : ($this->campaign_id ? Question::where('campaign_id', $this->campaign_id)->inRandomOrder()->first() : null);
 
         // If no question exists yet for this campaign, generate a default attention-check question

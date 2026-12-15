@@ -146,7 +146,7 @@ class ChapaCheckoutService
      * Actively verify a deposit against Chapa's /transaction/verify endpoint so both
      * localhost testing (without inbound webhooks) and return-URL callbacks stay consistent.
      *
-     * @return array{verified: bool, already_completed: bool, status: string, message: string, campaign?: Campaign}
+     * @return array{verified: bool, already_completed: bool, status: string, message: string, campaign?: ?Campaign}
      */
     public function verifyDeposit(CampaignDeposit $deposit, FinalizeCampaignDepositAction $finalizer): array
     {
@@ -156,7 +156,7 @@ class ChapaCheckoutService
                 'already_completed' => true,
                 'status' => 'completed',
                 'message' => 'Deposit already finalized.',
-                'campaign' => $deposit->campaign()->first(),
+                'campaign' => $deposit->campaign,
             ];
         }
 
@@ -175,7 +175,7 @@ class ChapaCheckoutService
                 'already_completed' => false,
                 'status' => 'completed',
                 'message' => 'Simulated deposit verified and campaign activated.',
-                'campaign' => $deposit->campaign()->first(),
+                'campaign' => $deposit->campaign,
             ];
         }
 

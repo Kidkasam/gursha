@@ -35,7 +35,7 @@ class AdminDepositApprovalController extends Controller
             ->latest('id')
             ->paginate($perPage);
 
-        $items = collect($paginator->items())->map(fn (CampaignDeposit $deposit) => [
+        $items = $paginator->getCollection()->map(static fn (CampaignDeposit $deposit): array => [
             'id' => $deposit->id,
             'campaign_id' => $deposit->campaign_id,
             'campaign_title' => $deposit->campaign?->title,

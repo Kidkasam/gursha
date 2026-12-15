@@ -64,6 +64,9 @@ jobs:
       - name: Verify PHP code style
         run: composer lint
 
+      - name: Run Larastan static analysis
+        run: composer analyse
+
       - name: Run database migrations and PHPUnit suite
         env:
           APP_ENV: testing

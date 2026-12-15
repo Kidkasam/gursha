@@ -17,8 +17,18 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 
+/**
+ * @property UserRole $role
+ * @property Carbon|null $email_verified_at
+ * @property Carbon|null $phone_verified_at
+ * @property Carbon|null $suspended_at
+ * @property Carbon|null $birth_date
+ * @property-read int|null $age
+ * @property-read string|null $age_bracket
+ */
 class User extends Authenticatable implements CanResetPasswordContract
 {
     use CanResetPasswordTrait, HasApiTokens, HasFactory, Notifiable;

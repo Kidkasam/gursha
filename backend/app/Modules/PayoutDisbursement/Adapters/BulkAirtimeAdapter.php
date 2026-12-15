@@ -60,11 +60,11 @@ class BulkAirtimeAdapter implements PayoutGatewayInterface
             $errorMessage = $response->json('message') ?? "Airtime gateway error (HTTP {$response->status()})";
             Log::error("Airtime Disbursement Failed [{$reference}] to [{$intPhone}]: {$errorMessage}");
 
-            return GatewayPayoutResponseDTO::failure($errorMessage);
+            return GatewayPayoutResponseDTO::failed((string) $errorMessage);
         } catch (Throwable $e) {
             Log::error("Airtime Disbursement Exception [{$reference}]: " . $e->getMessage());
 
-            return GatewayPayoutResponseDTO::failure('Airtime gateway timeout or connection error: ' . $e->getMessage());
+            return GatewayPayoutResponseDTO::failed('Airtime gateway timeout or connection error: ' . $e->getMessage());
         }
     }
 

@@ -68,7 +68,7 @@ class AdminPayoutApprovalController extends Controller
                 targetId: $record->id,
                 payload: [
                     'amount' => (float) $record->amount,
-                    'method' => $record->method?->value ?? (string) $record->method,
+                    'method' => $record->method->value,
                     'account_number' => $record->account_number,
                     'recipient_id' => $record->user_id,
                 ],
@@ -127,7 +127,7 @@ class AdminPayoutApprovalController extends Controller
                 targetId: $record->id,
                 payload: [
                     'amount' => (float) $record->amount,
-                    'method' => $record->method?->value ?? (string) $record->method,
+                    'method' => $record->method->value,
                     'account_number' => $record->account_number,
                     'gateway_reference' => $gatewayRef,
                     'note' => $note,

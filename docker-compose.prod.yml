@@ -1,0 +1,57 @@
+# Production HTTPS / domain override for Gursha
+# Usage:
+#   1. Copy root .env.example -> .env and fill real domain, DB, Redis, payment, email & storage keys.
+#   2. Validate: docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
+#   3. Deploy:   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+services:
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  backend:
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+
+  queue:
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+
+  scheduler:
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+
+  frontend:
+    ports: !reset []
+    expose:
+      - "80"
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env for production HTTPS}
+      ACME_EMAIL: ${ACME_EMAIL:-ops@gursha.et}
+    volumes:
+      - ./deploy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - gursha_network
+
+volumes:
+  caddy_data:
+  caddy_config:

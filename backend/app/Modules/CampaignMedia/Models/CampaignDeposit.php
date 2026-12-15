@@ -8,7 +8,12 @@ use App\Modules\AuthIdentity\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property Carbon|null $completed_at
+ * @property Carbon|null $created_at
+ */
 class CampaignDeposit extends Model
 {
     use HasFactory;
@@ -36,11 +41,17 @@ class CampaignDeposit extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Campaign, $this>
+     */
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function advertiser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'advertiser_id');
