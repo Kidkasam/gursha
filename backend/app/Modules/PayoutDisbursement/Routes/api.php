@@ -22,10 +22,22 @@ Route::prefix('api/payouts')->name('api.payouts.')->middleware(['api', 'auth:san
     // Admin-only payout queue & approval controls
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/queue', [AdminPayoutApprovalController::class, 'index'])->name('queue');
+        Route::post('/batch/export', [AdminPayoutApprovalController::class, 'exportBatch'])
+            ->middleware(['idempotent', 'throttle:analytics'])
+            ->name('batch.export');
+        Route::post('/batch/confirm', [AdminPayoutApprovalController::class, 'confirmBatch'])
+            ->middleware(['idempotent', 'throttle:analytics'])
+            ->name('batch.confirm');
         Route::post('/{id}/approve', [AdminPayoutApprovalController::class, 'approve'])
+            ->whereNumber('id')
             ->middleware(['idempotent', 'throttle:payouts'])
             ->name('approve');
+        Route::post('/{id}/complete-manual', [AdminPayoutApprovalController::class, 'completeManual'])
+            ->whereNumber('id')
+            ->middleware(['idempotent', 'throttle:analytics'])
+            ->name('completeManual');
         Route::post('/{id}/reject', [AdminPayoutApprovalController::class, 'reject'])
+            ->whereNumber('id')
             ->middleware(['idempotent', 'throttle:payouts'])
             ->name('reject');
     });

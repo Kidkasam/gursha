@@ -23,7 +23,9 @@ class WithdrawalRequest extends Model
         'account_number',
         'status',
         'gateway_reference',
+        'batch_reference',
         'failure_reason',
+        'settlement_note',
         'processed_at',
     ];
 
