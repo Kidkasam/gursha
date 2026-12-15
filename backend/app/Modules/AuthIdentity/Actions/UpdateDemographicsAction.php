@@ -6,9 +6,15 @@ namespace App\Modules\AuthIdentity\Actions;
 
 use App\Modules\AuthIdentity\DTOs\UserDemographicDTO;
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\AuthIdentity\Services\EmailVerificationService;
+use Illuminate\Support\Facades\Cache;
 
 class UpdateDemographicsAction
 {
+    public function __construct(
+        private readonly ?EmailVerificationService $emailVerificationService = null
+    ) {}
+
     public function execute(User $user, UserDemographicDTO $dto): bool
     {
         $payload = array_filter([
@@ -20,8 +26,19 @@ class UpdateDemographicsAction
             'city' => $dto->city,
         ], fn ($val) => $val !== null);
 
+        $emailChanged = isset($payload['email']) && $payload['email'] !== strtolower((string) ($user->email ?? ''));
+        if ($emailChanged) {
+            $payload['email_verified_at'] = null;
+        }
+
         if (! empty($payload)) {
             $user->update($payload);
+        }
+
+        if ($emailChanged) {
+            Cache::forget("email_verify_cooldown:{$user->id}");
+            ($this->emailVerificationService ?? app(EmailVerificationService::class))
+                ->sendVerification($user->fresh(), respectCooldown: false);
         }
 
         return true;

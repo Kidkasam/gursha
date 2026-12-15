@@ -27,10 +27,13 @@ class User extends Authenticatable implements CanResetPasswordContract
         'name',
         'phone',
         'email',
+        'email_verified_at',
         'password',
         'phone_verified_at',
         'telegram_user_id',
         'role',
+        'suspended_at',
+        'suspension_reason',
         'company_name',
         'gender',
         'birth_date',
@@ -47,7 +50,9 @@ class User extends Authenticatable implements CanResetPasswordContract
         return [
             'role' => UserRole::class,
             'password' => 'hashed',
+            'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
+            'suspended_at' => 'datetime',
             'telegram_user_id' => 'integer',
             'birth_date' => 'date',
         ];
@@ -96,6 +101,16 @@ class User extends Authenticatable implements CanResetPasswordContract
     public function isPhoneVerified(): bool
     {
         return $this->phone_verified_at !== null;
+    }
+
+    public function hasVerifiedEmail(): bool
+    {
+        return $this->email !== null && $this->email !== '' && $this->email_verified_at !== null;
+    }
+
+    public function isSuspended(): bool
+    {
+        return $this->suspended_at !== null;
     }
 
     public function campaigns(): HasMany

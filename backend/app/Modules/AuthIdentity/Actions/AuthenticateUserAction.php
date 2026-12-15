@@ -45,6 +45,12 @@ class AuthenticateUserAction
             ]);
         }
 
+        if ($user->isSuspended()) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'This account has been suspended. Please contact Gursha support.',
+            ], 403));
+        }
+
         RateLimiter::clear($throttleKey);
 
         return $user;

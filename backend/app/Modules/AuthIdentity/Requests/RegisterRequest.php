@@ -34,19 +34,41 @@ class RegisterRequest extends FormRequest
             $trimmedEmail = strtolower(trim((string) $this->input('email')));
             $this->merge(['email' => $trimmedEmail === '' ? null : $trimmedEmail]);
         }
+        if ($this->has('role')) {
+            $this->merge(['role' => strtolower(trim((string) $this->input('role')))]);
+        }
     }
 
     public function rules(): array
     {
+        $role = $this->input('role') ?: 'viewer';
+
         return [
-            'name' => ['required', 'string'],
+            'name' => ['required', 'string', 'max:120'],
             'phone' => ['required', 'string', 'unique:users,phone', 'regex:/^0[79]\d{8}$/'],
             'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'max:128', PasswordPolicy::rule()],
-            'company_name' => ['nullable', 'string'],
-            'city' => ['nullable', 'string'],
-            'birth_date' => ['required', 'date', 'before:-18 years'],
-            'gender' => ['required', 'string', 'in:male,female'],
+            'role' => ['nullable', 'string', 'in:viewer,advertiser'],
+            'company_name' => [
+                Rule::requiredIf(fn (): bool => $role === 'advertiser'),
+                'nullable',
+                'string',
+                'min:2',
+                'max:120',
+            ],
+            'city' => ['nullable', 'string', 'max:100'],
+            'birth_date' => [
+                Rule::requiredIf(fn (): bool => $role === 'viewer'),
+                'nullable',
+                'date',
+                'before:-18 years',
+            ],
+            'gender' => [
+                Rule::requiredIf(fn (): bool => $role === 'viewer'),
+                'nullable',
+                'string',
+                'in:male,female',
+            ],
             'turnstile_token' => [
                 Rule::requiredIf(fn () => config('services.cloudflare.turnstile_enabled', true) && ! app()->runningUnitTests()),
                 new TurnstileRule,
@@ -58,6 +80,7 @@ class RegisterRequest extends FormRequest
     {
         return [
             'birth_date.before' => 'You must be at least 18 years old to register.',
+            'company_name.required' => 'Company or brand name is required for advertiser accounts.',
             'turnstile_token.required' => 'Please complete the Cloudflare security verification.',
         ];
     }
