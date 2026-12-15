@@ -290,7 +290,17 @@ class AnalyticsAndCampaignModerationTest extends TestCase
         Sanctum::actingAs($this->admin);
         $this->getJson('/api/campaigns/manage')
             ->assertStatus(200)
-            ->assertJsonCount(2, 'data');
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.current_page', 1);
+
+        $this->getJson('/api/campaigns/manage?per_page=1&page=2')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.per_page', 1)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('data.0.id', $campA->id);
 
         $this->patchJson("/api/campaigns/{$campA->id}/status", ['status' => 'paused'])
             ->assertStatus(200)
@@ -360,5 +370,30 @@ class AnalyticsAndCampaignModerationTest extends TestCase
         $this->assertStringContainsString("'=SUM(1+1) Campaign", $csv);
         $this->assertStringContainsString("'@HYPERLINK(\"\"https://evil.test\"\")", $csv);
         $this->assertStringContainsString("'=cmd|/C calc!A0", $csv);
+    }
+
+    public function test_campaign_feed_returns_bounded_pagination_metadata(): void
+    {
+        for ($i = 1; $i <= 3; $i++) {
+            Campaign::create([
+                'advertiser_id' => $this->advertiserA->id,
+                'title' => "Feed Campaign {$i}",
+                'video_url' => "https://example.com/feed{$i}.mp4",
+                'budget' => 500,
+                'remaining_budget' => 500,
+                'reward_per_view' => 2.0 + $i,
+                'status' => CampaignStatus::ACTIVE,
+            ]);
+        }
+
+        Sanctum::actingAs($this->viewer);
+
+        $this->getJson('/api/campaigns/feed?per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 2);
     }
 }

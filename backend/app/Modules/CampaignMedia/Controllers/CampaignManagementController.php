@@ -15,6 +15,7 @@ use App\Modules\CampaignMedia\Requests\TopUpCampaignBudgetRequest;
 use App\Modules\CampaignMedia\Resources\CampaignResource;
 use App\Modules\CampaignMedia\Services\ChapaCheckoutService;
 use App\Shared\Enums\CampaignStatus;
+use App\Shared\Support\ApiPagination;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,12 +38,14 @@ class CampaignManagementController extends Controller
             $query->where('advertiser_id', $user->id);
         }
 
-        $campaigns = $query->get();
+        $perPage = ApiPagination::resolvePerPage($request);
+        $paginator = $query->paginate($perPage);
 
         return response()->json([
             'message' => 'Managed campaigns retrieved successfully.',
-            'count' => $campaigns->count(),
-            'data' => CampaignResource::collection($campaigns),
+            'count' => $paginator->count(),
+            'data' => CampaignResource::collection($paginator->items()),
+            'meta' => ApiPagination::meta($paginator),
         ], 200);
     }
 

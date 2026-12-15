@@ -7,24 +7,27 @@ import {
 
 export function useCampaignFeed() {
   const [campaigns, setCampaigns] = useState([]);
+  const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const fetchFeed = useCallback(async () => {
+  const fetchFeed = useCallback(async (params = {}) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetchCampaignFeedApi();
+      const response = await fetchCampaignFeedApi(params);
       const list = Array.isArray(response)
         ? response
         : Array.isArray(response?.data)
         ? response.data
         : [];
       setCampaigns(list);
+      setMeta(response?.meta ?? null);
     } catch (err) {
       console.error('Failed to fetch campaign feed:', err);
       setError(err?.response?.data?.message || 'Unable to load active campaigns');
       setCampaigns([]);
+      setMeta(null);
     } finally {
       setLoading(false);
     }
@@ -34,30 +37,33 @@ export function useCampaignFeed() {
     fetchFeed();
   }, [fetchFeed]);
 
-  return { campaigns, loading, error, refetch: fetchFeed };
+  return { campaigns, meta, loading, error, refetch: fetchFeed };
 }
 
 export function useManagedCampaigns() {
   const [campaigns, setCampaigns] = useState([]);
+  const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
 
-  const fetchManaged = useCallback(async () => {
+  const fetchManaged = useCallback(async (params = {}) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetchManagedCampaignsApi();
+      const response = await fetchManagedCampaignsApi(params);
       const list = Array.isArray(response)
         ? response
         : Array.isArray(response?.data)
         ? response.data
         : [];
       setCampaigns(list);
+      setMeta(response?.meta ?? null);
     } catch (err) {
       console.error('Failed to load managed campaigns:', err);
       setError(err?.response?.data?.message || 'Unable to load managed campaigns');
       setCampaigns([]);
+      setMeta(null);
     } finally {
       setLoading(false);
     }
@@ -83,5 +89,5 @@ export function useManagedCampaigns() {
     fetchManaged();
   }, [fetchManaged]);
 
-  return { campaigns, loading, error, updatingId, refetch: fetchManaged, toggleStatus };
+  return { campaigns, meta, loading, error, updatingId, refetch: fetchManaged, toggleStatus };
 }

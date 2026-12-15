@@ -7,6 +7,7 @@ namespace App\Modules\CampaignMedia\Actions;
 use App\Modules\AuthIdentity\Contracts\UserTargetingInterface;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\CampaignStatus;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 
 class FetchEligibleCampaignsAction
@@ -15,7 +16,7 @@ class FetchEligibleCampaignsAction
         private readonly ?UserTargetingInterface $userTargeting = null
     ) {}
 
-    public function execute(?int $userId = null): Collection
+    public function execute(?int $userId = null, ?int $perPage = null): Collection|LengthAwarePaginator
     {
         $viewerDemographics = ($userId !== null && $this->userTargeting !== null)
             ? $this->userTargeting->getViewerDemographics($userId)
@@ -74,6 +75,10 @@ class FetchEligibleCampaignsAction
             }
         }
 
-        return $query->orderByDesc('reward_per_view')->get();
+        $ordered = $query->orderByDesc('reward_per_view')->orderByDesc('id');
+
+        return $perPage !== null
+            ? $ordered->paginate($perPage)
+            : $ordered->get();
     }
 }
