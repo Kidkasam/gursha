@@ -21,7 +21,7 @@ import { LanguageToggle, useTranslation } from '@/shared/i18n';
 
 export default function AuthenticatedLayout({ user, onLogout, children }) {
   const navigate = useNavigate();
-  const { t, lang } = useTranslation();
+  const { t } = useTranslation();
   const role = normalizeRole(user);
   const homeRoute = getHomeRouteForRole(role);
   const roleLabel = t(`common.roles.${role}`, getRoleDisplayTitle(role));
@@ -69,7 +69,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
       { label: t('nav.profileAndDemo'), path: '/settings', hint: t('profile.title') },
       { label: t('nav.publicLandingPage'), path: '/', hint: 'Gursha' },
     ];
-  }, [isAdmin, isAdvertiser, t, lang]);
+  }, [isAdmin, isAdvertiser, t]);
 
   const filteredJumps = useMemo(() => {
     const q = jumpQuery.trim().toLowerCase();

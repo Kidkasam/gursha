@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+register('./helpers/jsx-loader.mjs', import.meta.url);
+
+const React = (await import('react')).default;
+const { renderToStaticMarkup } = await import('react-dom/server');
+const { LanguageProvider, translations } = await import('@/shared/i18n');
+const ErrorBoundary = (await import('@/shared/ui/ErrorBoundary.jsx')).default;
+const ContactUsSection = (await import('@/shared/ui/ContactUsSection.jsx')).default;
+const CampaignCard = (await import('@/modules/campaign-media/components/CampaignCard.jsx')).default;
+const AttentionQuizCard = (await import('@/modules/anti-cheat-quiz/components/AttentionQuizCard.jsx')).default;
+const AntiScrubPlayer = (await import('@/modules/anti-cheat-quiz/components/AntiScrubPlayer.jsx')).default;
+const PayoutStatusBadge = (await import('@/modules/payout-disbursement/components/PayoutStatusBadge.jsx')).default;
+
+function renderWithLang(element) {
+  return renderToStaticMarkup(
+    React.createElement(LanguageProvider, null, element)
+  );
+}
+
+function collectLeafEntries(obj, prefix = '') {
+  return Object.entries(obj).flatMap(([key, val]) => {
+    const next = prefix ? `${prefix}.${key}` : key;
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      return collectLeafEntries(val, next);
+    }
+    return [[next, val]];
+  });
+}
+
+test('translations maintain English and Amharic key parity', () => {
+  const enEntries = new Map(collectLeafEntries(translations.en));
+  const amEntries = new Map(collectLeafEntries(translations.am));
+
+  for (const [key] of enEntries) {
+    assert.equal(amEntries.has(key), true, `Missing Amharic translation key: ${key}`);
+  }
+});
+
+test('ErrorBoundary renders children normally and exposes recovery UI state on errors', () => {
+  const okHtml = renderToStaticMarkup(
+    React.createElement(ErrorBoundary, null, React.createElement('span', null, 'Loaded Workspace'))
+  );
+  assert.equal(okHtml.includes('Loaded Workspace'), true);
+
+  const nextState = ErrorBoundary.getDerivedStateFromError(new Error('Chunk load failure'));
+  assert.equal(nextState.hasError, true);
+  assert.equal(nextState.error?.message, 'Chunk load failure');
+
+  const boundaryInstance = new ErrorBoundary({});
+  boundaryInstance.state = nextState;
+  const fallbackHtml = renderToStaticMarkup(boundaryInstance.render());
+  assert.equal(fallbackHtml.includes('Something went wrong'), true);
+  assert.equal(fallbackHtml.includes('Chunk load failure'), true);
+});
+
+test('CampaignCard renders ETB reward, stream duration, pool progress, and ignores empty input', () => {
+  assert.equal(renderWithLang(React.createElement(CampaignCard, { campaign: null })), '');
+
+  const html = renderWithLang(
+    React.createElement(CampaignCard, {
+      campaign: {
+        id: 42,
+        title: 'Ethio Telecom 5G Showcase',
+        reward_per_view: 5,
+        duration_seconds: 30,
+        budget: 1000,
+        remaining_budget: 500,
+      },
+    })
+  );
+
+  assert.equal(html.includes('Ethio Telecom 5G Showcase'), true);
+  assert.equal(html.includes('+5.00 ETB'), true);
+  assert.equal(html.includes('30s'), true);
+  assert.equal(html.includes('width:50%'), true);
+});
+
+test('AttentionQuizCard renders options, countdown state, and disables submit until selected', () => {
+  const html = renderWithLang(
+    React.createElement(AttentionQuizCard, {
+      isActive: true,
+      question: {
+        id: 9,
+        question_text: 'Which mobile wallet was featured?',
+        options: ['Telebirr', 'CBE Birr', 'Amole', 'M-Pesa'],
+      },
+      onSubmit: () => {},
+    })
+  );
+
+  assert.equal(html.includes('Which mobile wallet was featured?'), true);
+  assert.equal(html.includes('15s'), true);
+  for (const option of ['Telebirr', 'CBE Birr', 'Amole', 'M-Pesa']) {
+    assert.equal(html.includes(option), true);
+  }
+  assert.equal(html.includes('disabled=""'), true);
+});
+
+test('AntiScrubPlayer hardens video playback against manual seeking and supports simulation fallback', () => {
+  const videoHtml = renderWithLang(
+    React.createElement(AntiScrubPlayer, {
+      videoUrl: 'https://cdn.example.com/ad.mp4',
+      duration: 30,
+      sessionId: 'sess-001',
+    })
+  );
+
+  assert.equal(videoHtml.includes('<video'), true);
+  assert.equal(videoHtml.includes('https://cdn.example.com/ad.mp4'), true);
+  assert.equal(videoHtml.includes('playsInline=""') || videoHtml.includes('playsinline=""'), true);
+  assert.equal(/\scontrols(?:=|\s|>)/.test(videoHtml), false);
+
+  const fallbackHtml = renderWithLang(
+    React.createElement(AntiScrubPlayer, {
+      videoUrl: '',
+      duration: 15,
+      sessionId: 'sess-002',
+    })
+  );
+  assert.equal(fallbackHtml.includes('0s / 15s'), true);
+  assert.equal(fallbackHtml.includes('LIVE'), true);
+  assert.equal(fallbackHtml.includes('Blurs: 0/2'), true);
+});
+
+test('PayoutStatusBadge and ContactUsSection render status tones and support form sections', () => {
+  const badgeHtml = renderWithLang(React.createElement(PayoutStatusBadge, { status: 'completed' }));
+  assert.equal(badgeHtml.includes('Disbursed') || badgeHtml.includes('completed'), true);
+
+  const contactHtml = renderWithLang(React.createElement(ContactUsSection, null));
+  assert.equal(contactHtml.includes('<form'), true);
+  assert.equal(contactHtml.includes('id="contact"'), true);
+  assert.equal(contactHtml.includes(translations.en.landing.contactSection.tabPayout), true);
+  assert.equal(contactHtml.includes(translations.en.landing.contactSection.tabViewer), true);
+});

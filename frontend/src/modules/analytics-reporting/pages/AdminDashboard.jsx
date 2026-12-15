@@ -47,7 +47,10 @@ export default function AdminDashboard() {
 
   const financials = overview?.financials;
   const telemetry = overview?.telemetry;
-  const rawSeries = Array.isArray(overview?.time_series) ? overview.time_series : [];
+  const rawSeries = useMemo(
+    () => (Array.isArray(overview?.time_series) ? overview.time_series : []),
+    [overview?.time_series]
+  );
   const rawRecentEvents = Array.isArray(overview?.recent_events) ? overview.recent_events : [];
 
   const totalCommitted = Number(financials?.total_committed_budget ?? 0);

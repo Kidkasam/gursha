@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, IconSparkles, SpinningCounter, ConfettiBurst, SuccessCheck } from '@/shared/ui';
+import { Button, SpinningCounter, ConfettiBurst, SuccessCheck } from '@/shared/ui';
 import { useTranslation } from '@/shared/i18n';
 
 export default function RewardCelebration({

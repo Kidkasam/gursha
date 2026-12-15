@@ -57,7 +57,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   const [devOtp, setDevOtp] = useState('');
 
   const normalizePhone = (raw) => {
-    let clean = String(raw || '').trim().replace(/[\s\-\(\)]+/g, '');
+    let clean = String(raw || '').trim().replace(/[\s()-]+/g, '');
     if (clean.startsWith('+251')) {
       clean = '0' + clean.slice(4);
     } else if (clean.startsWith('251')) {
@@ -169,7 +169,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         setDevOtp(res.dev_otp);
       }
       showToast(t('auth.otpResentToast'), 'info');
-    } catch (err) {
+    } catch {
       setGeneralError(t('auth.otpResendFailedErr'));
       showToast(t('auth.otpResendFailedToast'), 'error');
     }

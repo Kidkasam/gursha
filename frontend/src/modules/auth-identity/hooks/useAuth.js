@@ -168,7 +168,9 @@ export function useAuth() {
     try {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('gursha_user') : null;
       if (saved) user = JSON.parse(saved);
-    } catch {}
+    } catch {
+      // ignore invalid JSON in localStorage
+    }
     return {
       user,
       token: null,

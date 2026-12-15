@@ -8,7 +8,6 @@ import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import {
   Button,
-  SpotlightCard,
   KpiSparklineCard,
   SpinningCounter,
   TiltCard,

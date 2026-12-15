@@ -1,5 +1,5 @@
 import React from 'react';
-import { IconShield, IconShieldCheck } from '@/shared/ui';
+import { IconShield } from '@/shared/ui';
 
 export default function AntifraudStatsCard({ blockedSkips = 0, attentionScore = 100 }) {
   const score = Math.min(100, Math.max(0, Math.round(Number(attentionScore) || 100)));

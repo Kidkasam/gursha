@@ -129,7 +129,10 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
   const sentiment = metrics?.sentiment ?? {};
   const attentionScore = Math.round(Number(metrics?.attention_score ?? 100));
   const blockedSkips = Number(metrics?.blocked_skips ?? 0);
-  const rawSeries = Array.isArray(metrics?.time_series) ? metrics.time_series : [];
+  const rawSeries = useMemo(
+    () => (Array.isArray(metrics?.time_series) ? metrics.time_series : []),
+    [metrics?.time_series]
+  );
 
   const ageGroups = Array.isArray(metrics?.demographics?.age_groups)
     ? metrics.demographics.age_groups
@@ -137,9 +140,10 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
   const genders = Array.isArray(metrics?.demographics?.genders)
     ? metrics.demographics.genders
     : [];
-  const cityBreakdown = Array.isArray(metrics?.demographics?.city_breakdown)
-    ? metrics.demographics.city_breakdown
-    : [];
+  const cityBreakdown = useMemo(
+    () => (Array.isArray(metrics?.demographics?.city_breakdown) ? metrics.demographics.city_breakdown : []),
+    [metrics?.demographics?.city_breakdown]
+  );
 
   const outcomes = metrics?.outcomes ?? {};
   const watchRetention = Array.isArray(metrics?.watch_retention) ? metrics.watch_retention : [];

@@ -73,7 +73,6 @@ export default function CampaignCreateModal({
   // Created campaign and deposit data
   const [createdData, setCreatedData] = useState(null);
   const [creating, setCreating] = useState(false);
-  const [activating, setActivating] = useState(false);
   const [formError, setFormError] = useState('');
 
   const resetForm = () => {
