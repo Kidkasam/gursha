@@ -374,6 +374,18 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/admin/deposits"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <AdminOperationsPage section="deposits" />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
         path="/admin/audit-logs"
         element={
           <RequireAuth>

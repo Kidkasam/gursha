@@ -5,6 +5,7 @@ import {
   GurshaLogo,
   TextSwap,
   IconWallet,
+  IconCoins,
   IconUser,
   IconLogOut,
   IconChevronDown,
@@ -48,6 +49,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
       return [
         { label: t('nav.controlRoom'), path: '/admin', hint: t('common.etb') },
         { label: t('nav.disbursementQueue'), path: '/admin/payouts', hint: 'Telebirr / CBE' },
+        { label: t('nav.bankDeposits'), path: '/admin/deposits', hint: 'FT Proof' },
         { label: t('nav.campaignModeration'), path: '/admin/campaigns', hint: t('common.campaigns', 'Ads') },
         { label: t('nav.userDirectory'), path: '/admin/users', hint: 'RBAC' },
         { label: t('nav.supportTickets'), path: '/admin/tickets', hint: 'GRS' },
@@ -342,6 +344,14 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                           <span>{t('nav.disbursementQueue')}</span>
                         </Link>
                         <Link
+                          to="/admin/deposits"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconCoins className="w-4 h-4 text-zinc-400" />
+                          <span>{t('nav.bankDeposits')}</span>
+                        </Link>
+                        <Link
                           to="/admin/campaigns"
                           onClick={closeMenu}
                           className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
@@ -482,6 +492,12 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                     <div className="flex items-center gap-2.5">
                       <IconZap className="w-4 h-4 shrink-0" />
                       <span>{t('nav.disbursementQueue')}</span>
+                    </div>
+                  </NavLink>
+                  <NavLink to="/admin/deposits" className={desktopLinkClass('emerald')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconCoins className="w-4 h-4 shrink-0" />
+                      <span>{t('nav.bankDeposits')}</span>
                     </div>
                   </NavLink>
                   <NavLink to="/admin/campaigns" className={desktopLinkClass('emerald')}>

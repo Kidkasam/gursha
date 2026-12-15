@@ -28,6 +28,9 @@ export default function CampaignTopUpModal({
   const [phase, setPhase] = useState('amount'); // 'amount' | 'funding' | 'success'
   const [amount, setAmount] = useState('500');
   const [customAmount, setCustomAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('chapa');
+  const [bankReference, setBankReference] = useState('');
+  const [proofNote, setProofNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [depositData, setDepositData] = useState(null);
   const [error, setError] = useState('');
@@ -40,6 +43,9 @@ export default function CampaignTopUpModal({
     setPhase('amount');
     setAmount('500');
     setCustomAmount('');
+    setPaymentMethod('chapa');
+    setBankReference('');
+    setProofNote('');
     setLoading(false);
     setDepositData(null);
     setError('');
@@ -64,16 +70,41 @@ export default function CampaignTopUpModal({
       return;
     }
 
+    if (paymentMethod === 'manual_bank' && bankReference.trim().length < 6) {
+      setError(
+        lang === 'am'
+          ? 'ቢያንስ 6 ፊደላት/ቁጥሮች ያለው የባንክ ወይም የቴሌብር ማጣቀሻ ያስገቡ።'
+          : 'Please enter a valid 6+ character bank or Telebirr transaction reference.'
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await topUpCampaignApi({
         campaign_id: campaign?.id,
         amount: activeAmount,
+        payment_method: paymentMethod,
+        ...(paymentMethod === 'manual_bank'
+          ? {
+              bank_reference: bankReference.trim(),
+              proof_note: proofNote.trim() || undefined,
+            }
+          : {}),
       });
       setDepositData(res);
       setPhase('funding');
+      if (res?.requires_manual_approval) {
+        onSuccess?.();
+      }
       showToast(
-        lang === 'am' ? 'የበጀት መጨመሪያ ትዕዛዝ ተፈጥሯል! ክፍያውን ያረጋግጡ።' : 'Top-up checkout created! Complete payment to activate.',
+        res?.requires_manual_approval
+          ? lang === 'am'
+            ? 'የባንክ ደረሰኝ ማረጋገጫ ተልኳል!'
+            : 'Bank transfer proof recorded for admin approval!'
+          : lang === 'am'
+          ? 'የበጀት መጨመሪያ ትዕዛዝ ተፈጥሯል! ክፍያውን ያረጋግጡ።'
+          : 'Top-up checkout created! Complete payment to activate.',
         'info'
       );
     } catch (err) {
@@ -180,6 +211,55 @@ export default function CampaignTopUpModal({
             <span className="font-mono font-black text-emerald-400">
               {lang === 'am' ? `+${estimatedViews} እይታዎች` : `+${estimatedViews} verified views`}
             </span>
+          </div>
+
+          {/* Funding Method Selector */}
+          <div className="space-y-2.5 p-3 rounded-xl bg-[#09090b] border border-white/[0.08]">
+            <label className="block text-[11px] font-bold text-zinc-300 uppercase tracking-wider">
+              {t('advertiser.paymentMethodLabel')}
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('chapa')}
+                className={`py-2 px-3 rounded-lg text-xs font-semibold border transition ${
+                  paymentMethod === 'chapa'
+                    ? 'border-emerald-500 bg-emerald-950/70 text-emerald-300'
+                    : 'border-white/[0.08] bg-black/40 text-zinc-400 hover:text-white'
+                }`}
+              >
+                {t('advertiser.paymentMethodChapa')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('manual_bank')}
+                className={`py-2 px-3 rounded-lg text-xs font-semibold border transition ${
+                  paymentMethod === 'manual_bank'
+                    ? 'border-emerald-500 bg-emerald-950/70 text-emerald-300'
+                    : 'border-white/[0.08] bg-black/40 text-zinc-400 hover:text-white'
+                }`}
+              >
+                {t('advertiser.paymentMethodManualBank')}
+              </button>
+            </div>
+
+            {paymentMethod === 'manual_bank' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <TextInput
+                  label={t('advertiser.bankRefLabel')}
+                  placeholder="e.g. FT261215CBE01"
+                  value={bankReference}
+                  onChange={(e) => setBankReference(e.target.value)}
+                  required
+                />
+                <TextInput
+                  label={t('advertiser.proofNoteLabel')}
+                  placeholder={t('advertiser.proofNotePlaceholder')}
+                  value={proofNote}
+                  onChange={(e) => setProofNote(e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">

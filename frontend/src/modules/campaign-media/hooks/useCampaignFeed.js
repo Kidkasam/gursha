@@ -3,6 +3,7 @@ import {
   fetchCampaignFeedApi,
   fetchManagedCampaignsApi,
   updateCampaignStatusApi,
+  closeCampaignApi,
 } from '../api/campaignApi';
 
 export function useCampaignFeed() {
@@ -85,9 +86,25 @@ export function useManagedCampaigns() {
     }
   }, [fetchManaged]);
 
+  const closeCampaign = useCallback(async (campaignId, reason) => {
+    setUpdatingId(campaignId);
+    try {
+      const response = await closeCampaignApi(campaignId, reason);
+      const updated = response?.data || response;
+      if (updated?.id) {
+        setCampaigns((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      } else {
+        await fetchManaged();
+      }
+      return response;
+    } finally {
+      setUpdatingId(null);
+    }
+  }, [fetchManaged]);
+
   useEffect(() => {
     fetchManaged();
   }, [fetchManaged]);
 
-  return { campaigns, meta, loading, error, updatingId, refetch: fetchManaged, toggleStatus };
+  return { campaigns, meta, loading, error, updatingId, refetch: fetchManaged, toggleStatus, closeCampaign };
 }

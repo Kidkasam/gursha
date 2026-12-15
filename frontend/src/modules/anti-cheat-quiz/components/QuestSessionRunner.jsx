@@ -330,11 +330,12 @@ export default function QuestSessionRunner({
       {!isQuizActive && !verified && !verificationFailed && (
         <div className="space-y-4">
           <AntiScrubPlayer
-            videoUrl={session?.video_url}
+            videoUrl={session?.stream_url || session?.video_url}
             duration={session?.duration_seconds || campaignPreview?.duration_seconds || 30}
             sessionId={session?.id || session?.session_id}
             onCompleted={handleVideoCompleted}
             onTelemetryUpdate={handleTelemetryUpdate}
+            onRetry={handleRetry}
           />
 
           <div className="p-4 bg-[#111113] rounded-xl border border-white/[0.08] flex items-start gap-3 text-xs text-zinc-300">

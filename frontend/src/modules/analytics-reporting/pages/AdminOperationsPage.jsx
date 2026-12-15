@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  approveAdminDepositApi,
+  fetchAdminDepositsApi,
   fetchAuditLogsApi,
   fetchSupportTicketsApi,
+  rejectAdminDepositApi,
   updateSupportTicketApi,
 } from '@/shared/api/adminOperationsApi';
-import { formatDate } from '@/shared/utils';
+import { formatDate, formatETB } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
 import {
@@ -24,6 +27,8 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
   const { showToast } = useToast();
   const { t } = useTranslation();
   const isTickets = section === 'tickets';
+  const isDeposits = section === 'deposits';
+  const isAudit = !isTickets && !isDeposits;
 
   // Support tickets state
   const [tickets, setTickets] = useState([]);
@@ -55,6 +60,16 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
   const [logPage, setLogPage] = useState(1);
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [expandedLogId, setExpandedLogId] = useState(null);
+
+  // Manual bank / escrow deposits state
+  const [deposits, setDeposits] = useState([]);
+  const [depositMeta, setDepositMeta] = useState(null);
+  const [depositStatus, setDepositStatus] = useState('pending');
+  const [depositPage, setDepositPage] = useState(1);
+  const [loadingDeposits, setLoadingDeposits] = useState(false);
+  const [busyDepositId, setBusyDepositId] = useState(null);
+  const [rejectDepositModal, setRejectDepositModal] = useState(null);
+  const [rejectDepositReason, setRejectDepositReason] = useState('');
 
   const loadTickets = useCallback(
     async (page = ticketPage) => {
@@ -103,13 +118,65 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
     [logPage, logActionFilter, logSearch, showToast, t]
   );
 
+  const loadDeposits = useCallback(
+    async (page = depositPage) => {
+      setLoadingDeposits(true);
+      try {
+        const res = await fetchAdminDepositsApi({
+          status: depositStatus,
+          page,
+          per_page: 25,
+        });
+        setDeposits(Array.isArray(res?.data) ? res.data : []);
+        setDepositMeta(res?.meta ?? null);
+      } catch (err) {
+        showToast(err?.response?.data?.message || t('adminOps.loadDepositsErr'), 'error');
+      } finally {
+        setLoadingDeposits(false);
+      }
+    },
+    [depositPage, depositStatus, showToast, t]
+  );
+
   useEffect(() => {
     if (isTickets) {
       loadTickets(ticketPage);
+    } else if (isDeposits) {
+      loadDeposits(depositPage);
     } else {
       loadLogs(logPage);
     }
-  }, [isTickets, loadTickets, loadLogs, ticketPage, logPage]);
+  }, [isTickets, isDeposits, loadTickets, loadDeposits, loadLogs, ticketPage, depositPage, logPage]);
+
+  const handleApproveDeposit = async (dep) => {
+    setBusyDepositId(dep.id);
+    try {
+      await approveAdminDepositApi(dep.id, 'Verified against bank statement');
+      showToast(t('adminOps.depositApprovedToast', { ref: dep.gateway_reference || dep.reference }), 'success');
+      await loadDeposits(depositPage);
+    } catch (err) {
+      showToast(err?.response?.data?.message || t('adminOps.depositActionErr'), 'error');
+    } finally {
+      setBusyDepositId(null);
+    }
+  };
+
+  const handleRejectDepositSubmit = async (e) => {
+    e.preventDefault();
+    if (!rejectDepositModal || rejectDepositReason.trim().length < 4) return;
+    setBusyDepositId(rejectDepositModal.id);
+    try {
+      await rejectAdminDepositApi(rejectDepositModal.id, rejectDepositReason.trim());
+      showToast(t('adminOps.depositRejectedToast', { ref: rejectDepositModal.gateway_reference || rejectDepositModal.reference }), 'info');
+      setRejectDepositModal(null);
+      setRejectDepositReason('');
+      await loadDeposits(depositPage);
+    } catch (err) {
+      showToast(err?.response?.data?.message || t('adminOps.depositActionErr'), 'error');
+    } finally {
+      setBusyDepositId(null);
+    }
+  };
 
   const handleOpenTicket = (ticket) => {
     setSelectedTicket(ticket);
@@ -143,7 +210,7 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
     return 'amber';
   };
 
-  const busy = isTickets ? loadingTickets : loadingLogs;
+  const busy = isTickets ? loadingTickets : isDeposits ? loadingDeposits : loadingLogs;
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -151,18 +218,38 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-white/[0.08]">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400 mb-1">
-            {isTickets ? t('adminOps.ticketsEyebrow') : t('adminOps.auditEyebrow')}
+            {isTickets
+              ? t('adminOps.ticketsEyebrow')
+              : isDeposits
+              ? t('adminOps.depositsEyebrow')
+              : t('adminOps.auditEyebrow')}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            {isTickets ? t('adminOps.ticketsTitle') : t('adminOps.auditTitle')}
+            {isTickets
+              ? t('adminOps.ticketsTitle')
+              : isDeposits
+              ? t('adminOps.depositsTitle')
+              : t('adminOps.auditTitle')}
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            {isTickets ? t('adminOps.ticketsSub') : t('adminOps.auditSub')}
+            {isTickets
+              ? t('adminOps.ticketsSub')
+              : isDeposits
+              ? t('adminOps.depositsSub')
+              : t('adminOps.auditSub')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#111113] p-0.5 text-xs">
+            <Link
+              to="/admin/deposits"
+              className={`px-3 py-1.5 rounded-md transition-colors ${
+                isDeposits ? 'bg-emerald-500 text-slate-950 font-bold' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {t('nav.bankDeposits')}
+            </Link>
             <Link
               to="/admin/tickets"
               className={`px-3 py-1.5 rounded-md transition-colors ${
@@ -174,7 +261,7 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
             <Link
               to="/admin/audit-logs"
               className={`px-3 py-1.5 rounded-md transition-colors ${
-                !isTickets ? 'bg-emerald-500 text-slate-950 font-bold' : 'text-zinc-400 hover:text-white'
+                isAudit ? 'bg-emerald-500 text-slate-950 font-bold' : 'text-zinc-400 hover:text-white'
               }`}
             >
               {t('nav.auditLogs')}
@@ -186,7 +273,13 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
             size="sm"
             loading={busy}
             disabled={busy}
-            onClick={() => (isTickets ? loadTickets(ticketPage) : loadLogs(logPage))}
+            onClick={() =>
+              isTickets
+                ? loadTickets(ticketPage)
+                : isDeposits
+                ? loadDeposits(depositPage)
+                : loadLogs(logPage)
+            }
             className="bg-[#111113] border-white/[0.08] text-zinc-200 hover:text-white rounded-lg"
           >
             <IconRefresh className="w-3.5 h-3.5" />
@@ -382,8 +475,168 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
         </>
       )}
 
-      {/* SECTION 2: AUDIT LOGS */}
-      {!isTickets && (
+      {/* SECTION 2: MANUAL BANK & ESCROW DEPOSITS */}
+      {isDeposits && (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <SlidingTabs
+              tabs={[
+                { id: 'pending', label: t('adminOps.depositPending') },
+                { id: 'completed', label: t('adminOps.depositCompleted') },
+                { id: 'failed', label: t('adminOps.depositFailed') },
+                { id: 'all', label: t('common.all') },
+              ]}
+              activeId={depositStatus}
+              onChange={(val) => {
+                setDepositStatus(val);
+                setDepositPage(1);
+              }}
+            />
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-white/[0.06] text-xs">
+                <thead className="bg-[#09090b] text-left text-[10px] font-mono text-zinc-400 uppercase tracking-[0.14em]">
+                  <tr>
+                    <th className="px-4 py-3">{t('adminOps.colDepositRef')}</th>
+                    <th className="px-4 py-3">{t('adminOps.colAdvertiser')}</th>
+                    <th className="px-4 py-3">{t('advertiser.colCampaignSchedule')}</th>
+                    <th className="px-4 py-3 text-right">{t('admin.colAmount')}</th>
+                    <th className="px-4 py-3">{t('admin.colStatus')}</th>
+                    <th className="px-4 py-3 text-right">{t('admin.colActions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05] text-zinc-300">
+                  {loadingDeposits && deposits.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="px-5 py-10 text-center text-zinc-500 font-mono">
+                        {t('common.loading')}
+                      </td>
+                    </tr>
+                  ) : deposits.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="px-5 py-10 text-center text-zinc-500">
+                        {t('adminOps.noDepositsFound')}
+                      </td>
+                    </tr>
+                  ) : (
+                    deposits.map((dep) => {
+                      const isPending = dep.status === 'pending';
+                      const tone =
+                        dep.status === 'completed'
+                          ? 'emerald'
+                          : dep.status === 'failed'
+                          ? 'rose'
+                          : 'amber';
+
+                      return (
+                        <tr key={dep.id} className="hover:bg-white/[0.02] transition-colors">
+                          <td className="px-4 py-3 font-mono">
+                            <div className="font-bold text-white">{dep.gateway_reference || dep.reference}</div>
+                            <div className="text-[10px] text-zinc-500">
+                              {dep.gateway} · {dep.reference}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-white">{dep.advertiser_name || `#${dep.advertiser_id}`}</div>
+                            <div className="text-[11px] font-mono text-zinc-400">{dep.advertiser_phone || '—'}</div>
+                          </td>
+                          <td className="px-4 py-3 max-w-xs">
+                            <div className="font-semibold text-white truncate">
+                              #{dep.campaign_id} · {dep.campaign_title}
+                            </div>
+                            {dep.proof_note && (
+                              <div className="text-[11px] text-amber-300/90 truncate">{dep.proof_note}</div>
+                            )}
+                            {dep.admin_note && (
+                              <div className="text-[10px] font-mono text-zinc-400 truncate">{dep.admin_note}</div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">
+                            {formatETB(dep.amount)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusPill status={dep.status} tone={tone} />
+                            {dep.created_at && (
+                              <p className="text-[10px] text-zinc-500 font-mono mt-1">{formatDate(dep.created_at)}</p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            {isPending ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  loading={busyDepositId === dep.id}
+                                  disabled={busyDepositId !== null}
+                                  onClick={() => handleApproveDeposit(dep)}
+                                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+                                >
+                                  {t('common.approve')}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={busyDepositId !== null}
+                                  onClick={() => {
+                                    setRejectDepositModal(dep);
+                                    setRejectDepositReason('');
+                                  }}
+                                  className="text-xs"
+                                >
+                                  {t('common.reject')}
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] font-mono text-zinc-500 uppercase">{dep.status}</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {depositMeta && depositMeta.last_page > 1 && (
+              <div className="px-4 py-3 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-400 font-mono">
+                <span>
+                  {t('common.showingRange', {
+                    from: (depositMeta.current_page - 1) * depositMeta.per_page + 1,
+                    to: Math.min(depositMeta.total, depositMeta.current_page * depositMeta.per_page),
+                    total: depositMeta.total,
+                    page: depositMeta.current_page,
+                    lastPage: depositMeta.last_page,
+                  })}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={depositMeta.current_page <= 1}
+                    onClick={() => setDepositPage((p) => Math.max(1, p - 1))}
+                  >
+                    {t('common.prev')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={depositMeta.current_page >= depositMeta.last_page}
+                    onClick={() => setDepositPage((p) => p + 1)}
+                  >
+                    {t('common.next')}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* SECTION 3: AUDIT LOGS */}
+      {isAudit && (
         <>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="w-full sm:w-64">
@@ -586,6 +839,49 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
                 className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold"
               >
                 {t('common.saveChanges')}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Reject Manual Bank Deposit Modal */}
+      <Modal
+        isOpen={Boolean(rejectDepositModal)}
+        onClose={() => setRejectDepositModal(null)}
+        title={t('adminOps.rejectDepositTitle')}
+      >
+        {rejectDepositModal && (
+          <form onSubmit={handleRejectDepositSubmit} className="space-y-4">
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              {t('adminOps.rejectDepositBody', {
+                ref: rejectDepositModal.gateway_reference || rejectDepositModal.reference,
+                amount: formatETB(rejectDepositModal.amount),
+              })}
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                {t('admin.rejectReasonLabel')}
+              </label>
+              <textarea
+                rows={3}
+                value={rejectDepositReason}
+                onChange={(e) => setRejectDepositReason(e.target.value)}
+                placeholder={t('adminOps.rejectDepositPlaceholder')}
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090b] p-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500/50"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setRejectDepositModal(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                variant="danger"
+                loading={busyDepositId === rejectDepositModal.id}
+                disabled={rejectDepositReason.trim().length < 4}
+              >
+                {t('admin.rejectConfirmBtn')}
               </Button>
             </div>
           </form>

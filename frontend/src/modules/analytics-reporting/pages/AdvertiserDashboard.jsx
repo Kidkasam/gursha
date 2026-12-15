@@ -12,9 +12,11 @@ import {
 } from '@/modules/campaign-media';
 import { useTranslation } from '@/shared/i18n';
 import { formatETB, formatDate } from '@/shared/utils';
-import { useToast } from '@/shared/hooks';
+import { useToast, useVisibilityPolling } from '@/shared/hooks';
 import {
   Button,
+  Modal,
+  TextInput,
   KpiSparklineCard,
   SmoothAreaTrendChart,
   DonutSplitChart,
@@ -46,6 +48,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
     updatingId,
     refetch: refetchCampaigns,
     toggleStatus,
+    closeCampaign,
   } = useManagedCampaigns();
   const { showToast } = useToast();
   const { t, lang } = useTranslation();
@@ -67,6 +70,12 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
   const [days, setDays] = useState(30);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isTopUpModalOpen, setIsTopUpModalOpen] = useState(false);
+  const [closeModalCampaign, setCloseModalCampaign] = useState(null);
+  const [closeReason, setCloseReason] = useState('');
+
+  useVisibilityPolling(() => {
+    refetchCampaigns();
+  }, 30000);
 
   const selectCampaign = (id) => {
     setSelectedCampaignId(id);
@@ -182,6 +191,26 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
           (lang === 'am' ? 'የማስታወቂያውን ሁኔታ መቀየር አልተቻለም።' : 'Unable to update campaign status.'),
         'error'
       );
+    }
+  };
+
+  const handleCloseCampaignSubmit = async (e) => {
+    e.preventDefault();
+    if (!closeModalCampaign) return;
+    try {
+      const res = await closeCampaign(closeModalCampaign.id, closeReason.trim() || undefined);
+      const refunded = Number(res?.refunded_amount ?? 0);
+      showToast(
+        t('advertiser.closedToast', {
+          title: closeModalCampaign.title,
+          amount: formatETB(refunded),
+        }),
+        'success'
+      );
+      setCloseModalCampaign(null);
+      setCloseReason('');
+    } catch (err) {
+      showToast(err?.response?.data?.message || t('advertiser.closeCampaignErr'), 'error');
     }
   };
 
@@ -619,16 +648,36 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
                                     {st === 'active' ? t('common.pause') : t('common.resume')}
                                   </button>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    selectCampaign(camp.id);
-                                    setIsTopUpModalOpen(true);
-                                  }}
-                                  className="text-[11px] font-mono font-semibold text-amber-300 hover:text-amber-200 px-2 py-1 rounded-md bg-[#09090b] border border-white/[0.08] hover:border-amber-500/40 transition-colors"
-                                >
-                                  {t('common.topUp')}
-                                </button>
+                                {st !== 'completed' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        selectCampaign(camp.id);
+                                        setIsTopUpModalOpen(true);
+                                      }}
+                                      className="text-[11px] font-mono font-semibold text-amber-300 hover:text-amber-200 px-2 py-1 rounded-md bg-[#09090b] border border-white/[0.08] hover:border-amber-500/40 transition-colors"
+                                    >
+                                      {t('common.topUp')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={updatingId === camp.id}
+                                      onClick={() => {
+                                        setCloseModalCampaign(camp);
+                                        setCloseReason('');
+                                      }}
+                                      className="text-[11px] font-mono text-rose-300 hover:text-rose-200 px-2 py-1 rounded-md bg-[#09090b] border border-white/[0.08] hover:border-rose-500/40 transition-colors"
+                                    >
+                                      {t('advertiser.closeBtn')}
+                                    </button>
+                                  </>
+                                )}
+                                {st === 'completed' && Number(camp.refunded_amount || 0) > 0 && (
+                                  <span className="text-[10px] font-mono text-emerald-400">
+                                    {t('advertiser.refundedTag', { amount: formatETB(camp.refunded_amount) })}
+                                  </span>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -917,6 +966,42 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
           }}
         />
       )}
+
+      {/* Campaign Closure & Unspent Escrow Refund Modal */}
+      <Modal
+        isOpen={Boolean(closeModalCampaign)}
+        onClose={() => setCloseModalCampaign(null)}
+        title={t('advertiser.closeCampaignTitle')}
+      >
+        {closeModalCampaign && (
+          <form onSubmit={handleCloseCampaignSubmit} className="space-y-4">
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              {t('advertiser.closeCampaignBody', {
+                title: closeModalCampaign.title,
+                amount: formatETB(closeModalCampaign.remaining_budget ?? 0),
+              })}
+            </p>
+            <TextInput
+              label={t('advertiser.closeReasonLabel')}
+              placeholder={t('advertiser.closeReasonPlaceholder')}
+              value={closeReason}
+              onChange={(e) => setCloseReason(e.target.value)}
+            />
+            <div className="flex justify-end gap-2 pt-3 border-t border-white/[0.08]">
+              <Button type="button" variant="secondary" onClick={() => setCloseModalCampaign(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                variant="danger"
+                loading={updatingId === closeModalCampaign.id}
+              >
+                {t('advertiser.confirmCloseBtn')}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

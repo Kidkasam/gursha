@@ -1,5 +1,12 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { fetchPayoutQueueApi, approvePayoutApi, rejectPayoutApi } from '../api/payoutApi';
+import {
+  fetchPayoutQueueApi,
+  approvePayoutApi,
+  rejectPayoutApi,
+  completeManualPayoutApi,
+  exportPayoutBatchApi,
+  confirmPayoutBatchApi,
+} from '../api/payoutApi';
 import { WithdrawalStatus } from '../types';
 
 export function usePayoutQueue(initialStatus = WithdrawalStatus.PENDING) {
@@ -68,6 +75,54 @@ export function usePayoutQueue(initialStatus = WithdrawalStatus.PENDING) {
     }
   };
 
+  const completeManualRequest = async (id, payload) => {
+    setActionInProgressId(id);
+    setError(null);
+    try {
+      const response = await completeManualPayoutApi(id, payload);
+      await fetchQueue(statusFilter);
+      return response;
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || 'Manual payout settlement failed.';
+      setError(msg);
+      throw new Error(msg);
+    } finally {
+      setActionInProgressId(null);
+    }
+  };
+
+  const exportBatch = async (payload = {}) => {
+    setActionInProgressId('batch-export');
+    setError(null);
+    try {
+      const response = await exportPayoutBatchApi(payload);
+      await fetchQueue(statusFilter);
+      return response;
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || 'Batch CSV export failed.';
+      setError(msg);
+      throw new Error(msg);
+    } finally {
+      setActionInProgressId(null);
+    }
+  };
+
+  const confirmBatch = async (payload) => {
+    setActionInProgressId('batch-confirm');
+    setError(null);
+    try {
+      const response = await confirmPayoutBatchApi(payload);
+      await fetchQueue(statusFilter);
+      return response;
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || 'Batch confirmation failed.';
+      setError(msg);
+      throw new Error(msg);
+    } finally {
+      setActionInProgressId(null);
+    }
+  };
+
   const metrics = useMemo(() => {
     const qList = Array.isArray(queue) ? queue : [];
     const pendingItems = qList.filter((item) => item.status === WithdrawalStatus.PENDING);
@@ -96,6 +151,9 @@ export function usePayoutQueue(initialStatus = WithdrawalStatus.PENDING) {
     fetchQueue,
     approveRequest,
     rejectRequest,
+    completeManualRequest,
+    exportBatch,
+    confirmBatch,
     metrics,
   };
 }

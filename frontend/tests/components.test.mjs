@@ -107,7 +107,7 @@ test('AttentionQuizCard renders options, countdown state, and disables submit un
   assert.equal(html.includes('disabled=""'), true);
 });
 
-test('AntiScrubPlayer hardens video playback against manual seeking and supports simulation fallback', () => {
+test('AntiScrubPlayer hardens video playback against manual seeking and fails closed without playable media', () => {
   const videoHtml = renderWithLang(
     React.createElement(AntiScrubPlayer, {
       videoUrl: 'https://cdn.example.com/ad.mp4',
@@ -121,16 +121,17 @@ test('AntiScrubPlayer hardens video playback against manual seeking and supports
   assert.equal(videoHtml.includes('playsInline=""') || videoHtml.includes('playsinline=""'), true);
   assert.equal(/\scontrols(?:=|\s|>)/.test(videoHtml), false);
 
-  const fallbackHtml = renderWithLang(
+  const errorHtml = renderWithLang(
     React.createElement(AntiScrubPlayer, {
       videoUrl: '',
       duration: 15,
       sessionId: 'sess-002',
     })
   );
-  assert.equal(fallbackHtml.includes('0s / 15s'), true);
-  assert.equal(fallbackHtml.includes('LIVE'), true);
-  assert.equal(fallbackHtml.includes('Blurs: 0/2'), true);
+  assert.equal(errorHtml.includes('0s / 15s'), true);
+  assert.equal(errorHtml.includes(translations.en.quest.videoErrorTitle), true);
+  assert.equal(errorHtml.includes(translations.en.quest.retryStream), true);
+  assert.equal(errorHtml.includes('<video'), false);
 });
 
 test('PayoutStatusBadge and ContactUsSection render status tones and support form sections', () => {
@@ -154,6 +155,9 @@ test('RegisterForm offers viewer and advertiser roles and Admin pages render hea
 
   const ticketsHtml = renderWithLang(React.createElement(AdminOperationsPage, { section: 'tickets' }));
   assert.equal(ticketsHtml.includes(translations.en.adminOps.ticketsTitle), true);
+
+  const depositsHtml = renderWithLang(React.createElement(AdminOperationsPage, { section: 'deposits' }));
+  assert.equal(depositsHtml.includes(translations.en.adminOps.depositsTitle), true);
 
   const auditHtml = renderWithLang(React.createElement(AdminOperationsPage, { section: 'audit' }));
   assert.equal(auditHtml.includes(translations.en.adminOps.auditTitle), true);

@@ -12,7 +12,7 @@ import {
   IconSparkles,
   IconWallet,
 } from '@/shared/ui';
-import { createCampaignApi } from '../api/campaignApi';
+import { createCampaignApi, uploadCampaignMediaApi } from '../api/campaignApi';
 import CampaignCheckoutActions from './CampaignCheckoutActions';
 import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
@@ -48,10 +48,17 @@ export default function CampaignCreateModal({
 
   // Form fields
   const [title, setTitle] = useState('');
+  const [videoSourceMode, setVideoSourceMode] = useState('url'); // 'url' | 'upload'
   const [videoUrl, setVideoUrl] = useState('');
+  const [uploadedMedia, setUploadedMedia] = useState(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [durationSeconds, setDurationSeconds] = useState(30);
   const [budget, setBudget] = useState('500');
   const [rewardPerView, setRewardPerView] = useState('2.50');
+  const [paymentMethod, setPaymentMethod] = useState('chapa');
+  const [bankReference, setBankReference] = useState('');
+  const [proofNote, setProofNote] = useState('');
   const [startedAt, setStartedAt] = useState('');
   const [completedAt, setCompletedAt] = useState('');
 
@@ -79,10 +86,17 @@ export default function CampaignCreateModal({
     setModalPhase('form');
     setActiveTab('general');
     setTitle('');
+    setVideoSourceMode('url');
     setVideoUrl('');
+    setUploadedMedia(null);
+    setUploadingMedia(false);
+    setUploadProgress(0);
     setDurationSeconds(30);
     setBudget('500');
     setRewardPerView('2.50');
+    setPaymentMethod('chapa');
+    setBankReference('');
+    setProofNote('');
     setStartedAt('');
     setCompletedAt('');
     setTargetCities([]);
@@ -114,15 +128,59 @@ export default function CampaignCreateModal({
     );
   };
 
+  const handleVideoFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFormError('');
+    setUploadingMedia(true);
+    setUploadProgress(0);
+    try {
+      const res = await uploadCampaignMediaApi(file, (evt) => {
+        if (evt.total) {
+          setUploadProgress(Math.min(100, Math.round((evt.loaded / evt.total) * 100)));
+        }
+      });
+      const data = res?.data || res;
+      if (data?.media_path) {
+        setUploadedMedia({
+          media_path: data.media_path,
+          filename: file.name,
+          size_bytes: data.size_bytes || file.size,
+        });
+        showToast(t('advertiser.videoUploadSuccess'), 'success');
+      }
+    } catch (err) {
+      setUploadedMedia(null);
+      setFormError(err?.response?.data?.message || t('advertiser.videoUploadErr'));
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
   // Submit initial campaign draft
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
 
-    if (!title.trim() || !videoUrl.trim() || !budget || !rewardPerView) {
+    const hasMedia =
+      videoSourceMode === 'upload'
+        ? Boolean(uploadedMedia?.media_path)
+        : Boolean(videoUrl.trim());
+
+    if (!title.trim() || !hasMedia || !budget || !rewardPerView) {
       setActiveTab('general');
       setFormError(
         lang === 'am' ? 'እባክዎ ሁሉንም አስፈላጊ የማስታወቂያ ሳጥኖች ይሙሉ።' : 'Please fill in all required campaign fields.'
+      );
+      return;
+    }
+
+    if (paymentMethod === 'manual_bank' && bankReference.trim().length < 6) {
+      setActiveTab('general');
+      setFormError(
+        lang === 'am'
+          ? 'ቢያንስ 6 ፊደላት/ቁጥሮች ያለው የባንክ ወይም የቴሌብር ማጣቀሻ ያስገቡ።'
+          : 'Please enter a valid 6+ character bank or Telebirr transaction reference.'
       );
       return;
     }
@@ -179,10 +237,19 @@ export default function CampaignCreateModal({
 
     let payload = {
       title: title.trim(),
-      video_url: videoUrl.trim(),
+      ...(videoSourceMode === 'upload'
+        ? { media_path: uploadedMedia?.media_path }
+        : { video_url: videoUrl.trim() }),
       duration_seconds: Number(durationSeconds),
       budget: parsedBudget,
       reward_per_view: parsedReward,
+      payment_method: paymentMethod,
+      ...(paymentMethod === 'manual_bank'
+        ? {
+            bank_reference: bankReference.trim(),
+            proof_note: proofNote.trim() || undefined,
+          }
+        : {}),
       target_cities: targetCities.length > 0 ? targetCities : null,
       target_genders: targetGender === 'all' ? null : [targetGender],
       min_age: parsedMinAge,
@@ -244,8 +311,15 @@ export default function CampaignCreateModal({
       const res = await createCampaignApi(payload);
       setCreatedData(res);
       setModalPhase('funding');
+      if (res?.requires_manual_approval) {
+        onSuccess?.(res?.data);
+      }
       showToast(
-        lang === 'am'
+        res?.requires_manual_approval
+          ? lang === 'am'
+            ? 'ማስታወቂያ ተፈጥሯል! የባንክ ማስረጃው በአስተዳዳሪ እየተረጋገጠ ነው።'
+            : 'Campaign drafted! Bank transfer proof is awaiting admin review.'
+          : lang === 'am'
           ? 'ማስታወቂያው በረቂቅ ተመዝግቧል! ለማንቃት የዋስትና በጀቱን ይሙሉ።'
           : 'Campaign drafted! Fund the escrow pool to activate.',
         'info'
@@ -355,53 +429,115 @@ export default function CampaignCreateModal({
                 required
               />
 
-              <div>
-                <TextInput
-                  label={lang === 'am' ? 'የቪዲዮ አድራሻ (HLS / Cloudflare / MP4 URL)' : 'Video Stream URL (HLS / Cloudflare Stream / MP4)'}
-                  placeholder="https://commondatastorage.googleapis.com/.../sample.mp4"
-                  value={videoUrl}
-                  onChange={(e) => setVideoUrl(e.target.value)}
-                  type="url"
-                  required
-                />
-                <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                  <span className="text-[10px] text-slate-400 font-medium">
-                    {lang === 'am' ? 'ፈጣን የሙከራ ቪዲዮዎች፡' : 'Quick Sample Videos:'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setVideoUrl(
-                        'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'
-                      )
-                    }
-                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
-                  >
-                    {lang === 'am' ? 'ቴሌብር (30 ሰ)' : 'Telebirr Ad (30s)'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setVideoUrl(
-                        'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
-                      )
-                    }
-                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
-                  >
-                    {lang === 'am' ? 'አየር መንገድ (60 ሰ)' : 'Airlines Ad (60s)'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setVideoUrl(
-                        'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4'
-                      )
-                    }
-                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
-                  >
-                    {lang === 'am' ? 'ታክሲ (30 ሰ)' : 'Ride Hailing (30s)'}
-                  </button>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                    {t('advertiser.videoSourceLabel')}
+                  </label>
+                  <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#09090b] p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setVideoSourceMode('url')}
+                      className={`px-2.5 py-1 rounded-md transition ${
+                        videoSourceMode === 'url'
+                          ? 'bg-emerald-500 text-slate-950 font-bold'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {t('advertiser.videoSourceUrl')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVideoSourceMode('upload')}
+                      className={`px-2.5 py-1 rounded-md transition ${
+                        videoSourceMode === 'upload'
+                          ? 'bg-emerald-500 text-slate-950 font-bold'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {t('advertiser.videoSourceUpload')}
+                    </button>
+                  </div>
                 </div>
+
+                {videoSourceMode === 'url' ? (
+                  <>
+                    <TextInput
+                      label={lang === 'am' ? 'የቪዲዮ አድራሻ (HLS / Cloudflare / MP4 URL)' : 'Video Stream URL (HLS / Cloudflare Stream / MP4)'}
+                      placeholder="https://commondatastorage.googleapis.com/.../sample.mp4"
+                      value={videoUrl}
+                      onChange={(e) => setVideoUrl(e.target.value)}
+                      type="url"
+                      required
+                    />
+                    <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                      <span className="text-[10px] text-slate-400 font-medium">
+                        {lang === 'am' ? 'ፈጣን የሙከራ ቪዲዮዎች፡' : 'Quick Sample Videos:'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVideoUrl(
+                            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'
+                          )
+                        }
+                        className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+                      >
+                        {lang === 'am' ? 'ቴሌብር (30 ሰ)' : 'Telebirr Ad (30s)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVideoUrl(
+                            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
+                          )
+                        }
+                        className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+                      >
+                        {lang === 'am' ? 'አየር መንገድ (60 ሰ)' : 'Airlines Ad (60s)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVideoUrl(
+                            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4'
+                          )
+                        }
+                        className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+                      >
+                        {lang === 'am' ? 'ታክሲ (30 ሰ)' : 'Ride Hailing (30s)'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-3.5 rounded-xl bg-[#09090b] border border-dashed border-white/[0.15] space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-white">{t('advertiser.uploadFilePrompt')}</p>
+                        <p className="text-[11px] text-zinc-500">{t('advertiser.uploadFileHint')}</p>
+                      </div>
+                      <label className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-semibold text-white cursor-pointer transition shrink-0">
+                        {uploadingMedia ? `${uploadProgress}%` : t('advertiser.chooseVideoBtn')}
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm,.mp4,.webm"
+                          onChange={handleVideoFileChange}
+                          disabled={uploadingMedia}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+
+                    {uploadedMedia?.media_path && (
+                      <div className="flex items-center justify-between text-[11px] font-mono bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-1.5 text-emerald-300">
+                        <span className="truncate">{uploadedMedia.filename}</span>
+                        <span className="shrink-0 ml-2">
+                          {Math.max(1, Math.round((uploadedMedia.size_bytes || 0) / 1024))} KB
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -447,6 +583,55 @@ export default function CampaignCreateModal({
                   step="0.05"
                   required
                 />
+              </div>
+
+              {/* Payment Method Selector */}
+              <div className="p-3.5 rounded-xl bg-[#09090b] border border-white/[0.08] space-y-2.5">
+                <label className="block text-[11px] font-bold text-zinc-300 uppercase tracking-wider">
+                  {t('advertiser.paymentMethodLabel')}
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('chapa')}
+                    className={`py-2 px-3 rounded-lg text-xs font-semibold border transition ${
+                      paymentMethod === 'chapa'
+                        ? 'border-emerald-500 bg-emerald-950/70 text-emerald-300'
+                        : 'border-white/[0.08] bg-black/40 text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {t('advertiser.paymentMethodChapa')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('manual_bank')}
+                    className={`py-2 px-3 rounded-lg text-xs font-semibold border transition ${
+                      paymentMethod === 'manual_bank'
+                        ? 'border-emerald-500 bg-emerald-950/70 text-emerald-300'
+                        : 'border-white/[0.08] bg-black/40 text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {t('advertiser.paymentMethodManualBank')}
+                  </button>
+                </div>
+
+                {paymentMethod === 'manual_bank' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <TextInput
+                      label={t('advertiser.bankRefLabel')}
+                      placeholder="e.g. FT261215CBE01"
+                      value={bankReference}
+                      onChange={(e) => setBankReference(e.target.value)}
+                      required
+                    />
+                    <TextInput
+                      label={t('advertiser.proofNoteLabel')}
+                      placeholder={t('advertiser.proofNotePlaceholder')}
+                      value={proofNote}
+                      onChange={(e) => setProofNote(e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Optional Campaign Schedule Dates */}
@@ -793,6 +978,19 @@ export default function CampaignCreateModal({
                 : `Fund ${formatETB(parsedBudget)} & Activate Campaign`
             }
             onActivated={handleCampaignActivated}
+            secondaryButton={
+              createdData?.requires_manual_approval ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  onClick={handleClose}
+                  className="w-full font-bold text-xs"
+                >
+                  {t('common.done')}
+                </Button>
+              ) : null
+            }
           />
         </div>
       )}

@@ -47,3 +47,20 @@ export async function verifyCampaignDepositApi(reference) {
   const response = await apiClient.post(`/campaigns/deposits/${encodeURIComponent(reference)}/verify`);
   return response.data;
 }
+
+export async function uploadCampaignMediaApi(file, onUploadProgress) {
+  const formData = new FormData();
+  formData.append('video', file);
+  const response = await apiClient.post('/campaigns/media', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress,
+  });
+  return response.data;
+}
+
+export async function closeCampaignApi(campaignId, reason) {
+  const response = await apiClient.post(`/campaigns/${campaignId}/close`, {
+    ...(reason ? { reason } : {}),
+  });
+  return response.data;
+}

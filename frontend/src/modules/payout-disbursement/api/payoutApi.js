@@ -71,3 +71,43 @@ export async function rejectPayoutApi(id, reason) {
   );
   return response.data;
 }
+
+/**
+ * Admin marks a payout completed manually with a bank/Telebirr receipt reference
+ */
+export async function completeManualPayoutApi(id, payload) {
+  const response = await apiClient.post(
+    `/payouts/admin/${id}/complete-manual`,
+    payload,
+    {
+      headers: {
+        'Idempotency-Key': createIdempotencyKey(),
+      },
+    }
+  );
+  return response.data;
+}
+
+/**
+ * Atomically lock pending withdrawals into a named CSV batch for offline bank settlement
+ */
+export async function exportPayoutBatchApi(payload = {}) {
+  const response = await apiClient.post('/payouts/admin/batch/export', payload, {
+    headers: {
+      'Idempotency-Key': createIdempotencyKey(),
+    },
+  });
+  return response.data;
+}
+
+/**
+ * Mark every processing withdrawal belonging to a locked CSV batch as completed
+ */
+export async function confirmPayoutBatchApi(payload) {
+  const response = await apiClient.post('/payouts/admin/batch/confirm', payload, {
+    headers: {
+      'Idempotency-Key': createIdempotencyKey(),
+    },
+  });
+  return response.data;
+}

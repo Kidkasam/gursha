@@ -39,7 +39,28 @@ export default function CampaignCheckoutActions({
 
   const reference = extractDepositReference(depositData);
   const checkoutUrl = String(depositData.checkout_url || '');
-  const isMock = Boolean(depositData.is_mock) || checkoutUrl.includes('mock_checkout=1');
+  const isManualBank =
+    Boolean(depositData.requires_manual_approval) || depositData.payment_method === 'manual_bank';
+  const isMock = !isManualBank && (Boolean(depositData.is_mock) || checkoutUrl.includes('mock_checkout=1'));
+
+  if (isManualBank) {
+    return (
+      <div className="space-y-3 pt-2">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-1">
+          <p className="font-bold text-amber-300">
+            {lang === 'am' ? 'የባንክ ማስረጃ በማረጋገጥ ላይ ነው' : 'Transfer Proof Queued for Verification'}
+          </p>
+          <p className="text-[11px] text-zinc-300 leading-relaxed">
+            {lang === 'am'
+              ? `ማጣቀሻ ${reference || ''} ተመዝግቧል። አስተዳዳሪው የባንክ ደረሰኙን ሲያረጋግጥ ማስታወቂያው በራሱ ይነቃል።`
+              : `Reference ${reference || ''} has been logged. An admin will verify your transfer receipt shortly and activate this escrow pool.`}
+          </p>
+        </div>
+
+        {secondaryButton}
+      </div>
+    );
+  }
 
   const handleOpenCheckout = () => {
     if (checkoutUrl) {

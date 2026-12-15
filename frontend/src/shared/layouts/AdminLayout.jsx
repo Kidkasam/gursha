@@ -24,6 +24,9 @@ export default function AdminLayout({ children }) {
           <NavLink to="/admin/payouts" className={navLinkClass}>
             Disbursement Queue
           </NavLink>
+          <NavLink to="/admin/deposits" className={navLinkClass}>
+            Bank Deposits
+          </NavLink>
           <NavLink to="/admin/campaigns" className={navLinkClass}>
             Campaign Moderation
           </NavLink>

@@ -8,6 +8,8 @@ import {
   IconVolumeX,
   IconShield,
   IconShieldCheck,
+  IconAlertCircle,
+  IconRefresh,
 } from '@/shared/ui';
 
 export default function AntiScrubPlayer({
@@ -16,69 +18,68 @@ export default function AntiScrubPlayer({
   sessionId,
   onCompleted,
   onTelemetryUpdate,
+  onRetry,
 }) {
   const { t, lang } = useTranslation();
   const videoRef = useRef(null);
   const { isTabVisible, blurCount } = useVisibilityDetector();
 
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(Boolean(videoUrl));
   const [isMuted, setIsMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [seekCount, setSeekCount] = useState(0);
-  const [videoError, setVideoError] = useState(false);
-  const [isSimulated, setIsSimulated] = useState(!videoUrl);
+  const [videoError, setVideoError] = useState(!videoUrl);
 
   const lastTimeRef = useRef(0);
   const isCompletedRef = useRef(false);
 
-  // Reset state whenever a new session starts or retries
+  // Reset player state when switching campaigns or retrying a broken stream
   useEffect(() => {
     setCurrentTime(0);
     setSeekCount(0);
     lastTimeRef.current = 0;
     isCompletedRef.current = false;
-    setIsPlaying(true);
-    setVideoError(false);
-    if (!videoUrl) {
-      setIsSimulated(true);
-    } else {
-      setIsSimulated(false);
-    }
+    setVideoError(!videoUrl);
+    setIsPlaying(Boolean(videoUrl));
+
     if (videoRef.current) {
       videoRef.current.currentTime = 0;
     }
   }, [sessionId, videoUrl]);
 
-  // Tab visibility enforcement: Auto-pause on blur, auto-resume on focus
+  // Enforce focus: pause automatically whenever viewer switches tabs or loses window focus
   useEffect(() => {
+    if (!videoUrl || videoError) {
+      setIsPlaying(false);
+      return;
+    }
+
     if (!isTabVisible) {
       setIsPlaying(false);
       if (videoRef.current) {
         videoRef.current.pause();
       }
     } else {
-      // Resume when user comes back
       setIsPlaying(true);
     }
-  }, [isTabVisible]);
+  }, [isTabVisible, videoUrl, videoError]);
 
-  // Handle video element play/pause state
+  // Drive HTML5 <video> element playback state strictly (never simulate unverified completion)
   useEffect(() => {
-    if (videoRef.current && !videoError && !isSimulated) {
+    if (videoRef.current && videoUrl && !videoError) {
       if (isPlaying && isTabVisible) {
         videoRef.current.play().catch(() => {
-          // Autoplay policy fallback (user must interact first)
           setIsPlaying(false);
         });
       } else {
         videoRef.current.pause();
       }
     }
-  }, [isPlaying, isTabVisible, videoError, isSimulated]);
+  }, [isPlaying, isTabVisible, videoError, videoUrl]);
 
   const flushFinalTelemetry = useCallback(
     (finalSeconds) => {
-      if (!sessionId || !onTelemetryUpdate) return;
+      if (!sessionId || !onTelemetryUpdate || videoError || !videoUrl) return;
       onTelemetryUpdate({
         session_id: sessionId,
         duration,
@@ -87,41 +88,18 @@ export default function AntiScrubPlayer({
         seek_count: seekCount,
       });
     },
-    [sessionId, duration, blurCount, seekCount, onTelemetryUpdate]
+    [sessionId, duration, blurCount, seekCount, onTelemetryUpdate, videoError, videoUrl]
   );
 
-  // Simulated player fallback timer (runs when videoUrl is mock/invalid)
+  // Send periodic attention telemetry while real video playback advances
   useEffect(() => {
-    if (!isSimulated || !isPlaying || !isTabVisible) return;
-
-    const interval = setInterval(() => {
-      setCurrentTime((prev) => {
-        const next = prev + 1;
-        if (next >= duration) {
-          clearInterval(interval);
-          if (!isCompletedRef.current) {
-            isCompletedRef.current = true;
-            flushFinalTelemetry(duration);
-            onCompleted?.();
-          }
-          return duration;
-        }
-        return next;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [isSimulated, isPlaying, isTabVisible, duration, flushFinalTelemetry, onCompleted]);
-
-  // Send periodic telemetry to backend
-  useEffect(() => {
-    if (!sessionId || !onTelemetryUpdate) return;
+    if (!sessionId || !onTelemetryUpdate || videoError || !videoUrl) return;
 
     const telemetryInterval = setInterval(() => {
       if (currentTime > 0) {
         onTelemetryUpdate({
           session_id: sessionId,
-          duration: duration,
+          duration,
           watched_duration: currentTime,
           blur_count: blurCount,
           seek_count: seekCount,
@@ -130,24 +108,22 @@ export default function AntiScrubPlayer({
     }, 4000);
 
     return () => clearInterval(telemetryInterval);
-  }, [sessionId, duration, currentTime, blurCount, seekCount, onTelemetryUpdate]);
+  }, [sessionId, duration, currentTime, blurCount, seekCount, onTelemetryUpdate, videoError, videoUrl]);
 
-  // HTML5 Video event handlers
   const handleTimeUpdate = (e) => {
+    if (videoError || !videoUrl) return;
     const mediaTime = e.target.currentTime;
     const timeDelta = mediaTime - lastTimeRef.current;
 
-    // Detect illegal forward seek (> 1.5s jump forward)
     if (timeDelta > 1.5) {
       setSeekCount((prev) => prev + 1);
-      e.target.currentTime = lastTimeRef.current; // Force rewind
+      e.target.currentTime = lastTimeRef.current;
       return;
     }
 
     lastTimeRef.current = mediaTime;
     setCurrentTime(mediaTime);
 
-    // Check completion
     const targetDuration = e.target.duration || duration;
     if (mediaTime >= targetDuration - 0.5 && !isCompletedRef.current) {
       isCompletedRef.current = true;
@@ -157,6 +133,7 @@ export default function AntiScrubPlayer({
   };
 
   const handleVideoEnded = () => {
+    if (videoError || !videoUrl) return;
     if (!isCompletedRef.current) {
       isCompletedRef.current = true;
       flushFinalTelemetry(duration);
@@ -165,14 +142,27 @@ export default function AntiScrubPlayer({
   };
 
   const handleVideoError = () => {
-    console.warn('Real video failed to load, switching to simulated attention player.');
+    // Fail closed: broken or unreachable streams cannot earn rewards via a fallback timer
     setVideoError(true);
-    setIsSimulated(true);
-    setIsPlaying(true);
+    setIsPlaying(false);
+  };
+
+  const handleRetryStream = () => {
+    if (onRetry) {
+      onRetry();
+      return;
+    }
+    if (videoUrl) {
+      setVideoError(false);
+      setIsPlaying(true);
+      if (videoRef.current) {
+        videoRef.current.load();
+      }
+    }
   };
 
   const togglePlay = () => {
-    if (!isTabVisible) return;
+    if (!isTabVisible || videoError || !videoUrl) return;
     setIsPlaying((prev) => !prev);
   };
 
@@ -185,11 +175,12 @@ export default function AntiScrubPlayer({
 
   const progressPercent = Math.min(100, Math.max(0, (currentTime / (duration || 30)) * 100));
   const remainingSeconds = Math.max(0, Math.ceil((duration || 30) - currentTime));
+  const hasPlayableMedia = Boolean(videoUrl) && !videoError;
 
   return (
     <div className="relative rounded-xl overflow-hidden bg-[#09090b] shadow-2xl border border-white/[0.08] select-none">
       {/* Tab Blur Warning Overlay */}
-      {!isTabVisible && (
+      {!isTabVisible && hasPlayableMedia && (
         <div className="absolute inset-0 z-40 bg-[#080a0f]/90 backdrop-blur-xl flex flex-col items-center justify-center text-center p-6 text-white animate-fade-in">
           <div className="w-12 h-12 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center mb-3 border border-rose-500/30 animate-pulse">
             <IconShield className="w-6 h-6" />
@@ -208,7 +199,7 @@ export default function AntiScrubPlayer({
 
       {/* Main Video Stream Container */}
       <div className="relative aspect-video w-full flex items-center justify-center bg-gradient-to-br from-[#0e121b] via-[#080a0f] to-black">
-        {!isSimulated && !videoError ? (
+        {hasPlayableMedia ? (
           <video
             ref={videoRef}
             src={videoUrl}
@@ -222,50 +213,30 @@ export default function AntiScrubPlayer({
             className="w-full h-full object-cover"
           />
         ) : (
-          /* Simulated Streaming Visualizer */
-          <div className="relative w-full h-full flex flex-col items-center justify-center text-center p-8 bg-gradient-to-tr from-[#09090b] via-emerald-950/20 to-[#09090b]">
-            <div className="mb-3 flex flex-col items-center gap-2">
-              <div className="w-16 h-16 rounded-xl bg-emerald-500/10 border border-emerald-500/35 flex items-center justify-center text-emerald-400">
-                {isPlaying ? (
-                  <IconPlay className="w-7 h-7 fill-current animate-pulse" />
-                ) : (
-                  <IconPause className="w-7 h-7" />
-                )}
-              </div>
-              {isPlaying && (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-[#111113] border border-emerald-500/35 rounded-md text-[10px] font-mono font-bold text-emerald-400 uppercase tracking-wider">
-                  <span className="w-1.5 h-1.5 rotate-45 bg-emerald-400 animate-pulse" />
-                  {lang === 'am' ? 'ቀጥታ' : 'LIVE'}
-                </div>
-              )}
+          /* Fail-Closed Stream Error State */
+          <div className="relative w-full h-full flex flex-col items-center justify-center text-center p-8 bg-gradient-to-tr from-[#09090b] via-rose-950/20 to-[#09090b]">
+            <div className="w-14 h-14 rounded-xl bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-400 mb-3">
+              <IconAlertCircle className="w-7 h-7" />
             </div>
-
             <h4 className="text-base font-black text-white tracking-tight">
-              {t('quest.liveStreamTitle')}
+              {t('quest.videoErrorTitle')}
             </h4>
-            <p className="text-xs text-slate-400 max-w-sm mt-1">
-              {t('quest.liveStreamSub')}
+            <p className="text-xs text-zinc-400 max-w-sm mt-1.5 leading-relaxed">
+              {t('quest.videoErrorBody')}
             </p>
-
-            {/* Simulated Audio/Engagement Waveform */}
-            <div className="flex items-center gap-1.5 mt-5 h-7">
-              {[40, 70, 90, 50, 100, 65, 80, 45, 95, 60, 85, 30].map((h, i) => (
-                <div
-                  key={i}
-                  className={`w-1 rounded-full transition-all duration-300 ${
-                    isPlaying ? 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-white/15'
-                  }`}
-                  style={{
-                    height: isPlaying ? `${Math.max(15, (h * (i % 2 === 0 ? 0.9 : 1.2)) % 100)}%` : '15%',
-                  }}
-                />
-              ))}
-            </div>
+            <button
+              type="button"
+              onClick={handleRetryStream}
+              className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-semibold text-white transition"
+            >
+              <IconRefresh className="w-3.5 h-3.5" />
+              <span>{t('quest.retryStream')}</span>
+            </button>
           </div>
         )}
 
-        {/* Start Playback Click Overlay (For browser autoplay policy) */}
-        {!isPlaying && currentTime === 0 && isTabVisible && (
+        {/* Start Playback Click Overlay */}
+        {hasPlayableMedia && !isPlaying && currentTime === 0 && isTabVisible && (
           <div
             onClick={togglePlay}
             className="absolute inset-0 z-30 bg-[#080a0f]/70 backdrop-blur-sm flex flex-col items-center justify-center cursor-pointer group transition"
@@ -279,7 +250,7 @@ export default function AntiScrubPlayer({
           </div>
         )}
 
-        {/* Security Watermark & Timer Overlay (minimal HUD telemetry, no rounded pills) */}
+        {/* Security Watermark & Timer Overlay */}
         <div className="absolute top-3.5 left-3.5 z-20 flex items-center gap-2 px-2.5 py-1 rounded bg-[#09090b]/85 border-l-2 border-l-emerald-400 border border-white/[0.08] text-xs text-white">
           <IconShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
           <span className="font-mono text-[11px] tracking-wide">{t('quest.antiScrubActive')}</span>
@@ -292,7 +263,6 @@ export default function AntiScrubPlayer({
 
       {/* Non-Scrubbable Progress & Controls Bar */}
       <div className="p-4 bg-[#0e121b] border-t border-white/[0.06] space-y-3">
-        {/* Anti-Scrub View-Only Progress Bar */}
         <div className="relative w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden cursor-not-allowed">
           <div
             className="h-full bg-emerald-500 transition-all duration-200 ease-linear rounded-full"
@@ -305,7 +275,7 @@ export default function AntiScrubPlayer({
             <button
               type="button"
               onClick={togglePlay}
-              disabled={!isTabVisible}
+              disabled={!isTabVisible || !hasPlayableMedia}
               className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-white font-semibold flex items-center gap-1.5 transition border border-white/[0.08] disabled:opacity-50 text-xs"
             >
               {isPlaying ? (
@@ -322,7 +292,8 @@ export default function AntiScrubPlayer({
             <button
               type="button"
               onClick={toggleMute}
-              className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-white transition border border-white/[0.08]"
+              disabled={!hasPlayableMedia}
+              className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-white transition border border-white/[0.08] disabled:opacity-50"
               title={isMuted ? t('quest.unmuteBtn') : t('quest.muteBtn')}
             >
               {isMuted ? <IconVolumeX className="w-3.5 h-3.5" /> : <IconVolume className="w-3.5 h-3.5" />}

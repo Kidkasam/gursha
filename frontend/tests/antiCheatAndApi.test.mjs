@@ -13,8 +13,14 @@ const {
 const {
   fetchCampaignFeedApi,
   fetchManagedCampaignsApi,
+  closeCampaignApi,
 } = await import('@/modules/campaign-media/api/campaignApi.js');
-const { fetchPayoutQueueApi } = await import('@/modules/payout-disbursement/api/payoutApi.js');
+const {
+  fetchPayoutQueueApi,
+  completeManualPayoutApi,
+  exportPayoutBatchApi,
+  confirmPayoutBatchApi,
+} = await import('@/modules/payout-disbursement/api/payoutApi.js');
 const {
   sendEmailVerificationApi,
   verifyEmailTokenApi,
@@ -26,6 +32,9 @@ const {
   fetchSupportTicketsApi,
   updateSupportTicketApi,
   fetchAuditLogsApi,
+  fetchAdminDepositsApi,
+  approveAdminDepositApi,
+  rejectAdminDepositApi,
 } = await import('@/shared/api/adminOperationsApi.js');
 
 test('createIdempotencyKey returns unique non-empty request identifiers', () => {
@@ -124,6 +133,13 @@ test('email verification and admin user/operations API wrappers target expected 
     await fetchSupportTicketsApi({ status: 'open', page: 1 });
     await updateSupportTicketApi(9, { status: 'resolved', admin_notes: 'Handled' });
     await fetchAuditLogsApi({ action: 'USER_SUSPENDED', page: 1 });
+    await fetchAdminDepositsApi({ status: 'pending', page: 1 });
+    await approveAdminDepositApi(12, 'Confirmed on CBE');
+    await rejectAdminDepositApi(13, 'FT reference invalid');
+    await completeManualPayoutApi(21, { gateway_reference: 'TB-991' });
+    await exportPayoutBatchApi({ ids: [21, 22] });
+    await confirmPayoutBatchApi({ batch_reference: 'BATCH-1', gateway_reference: 'BULK-1' });
+    await closeCampaignApi(44, 'Ended early');
 
     assert.deepEqual(
       calls.map((c) => `${c.method} ${c.url}`),
@@ -136,6 +152,13 @@ test('email verification and admin user/operations API wrappers target expected 
         'get /admin/support-tickets',
         'patch /admin/support-tickets/9',
         'get /admin/audit-logs',
+        'get /campaigns/admin/deposits',
+        'post /campaigns/admin/deposits/12/approve',
+        'post /campaigns/admin/deposits/13/reject',
+        'post /payouts/admin/21/complete-manual',
+        'post /payouts/admin/batch/export',
+        'post /payouts/admin/batch/confirm',
+        'post /campaigns/44/close',
       ]
     );
   } finally {
