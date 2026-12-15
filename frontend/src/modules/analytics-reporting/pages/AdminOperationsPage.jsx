@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   approveAdminDepositApi,
+  autoVerifyAdminDepositApi,
   fetchAdminDepositsApi,
   fetchAuditLogsApi,
   fetchSupportTicketsApi,
@@ -156,6 +157,20 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
       await loadDeposits(depositPage);
     } catch (err) {
       showToast(err?.response?.data?.message || t('adminOps.depositActionErr'), 'error');
+    } finally {
+      setBusyDepositId(null);
+    }
+  };
+
+  const handleAutoVerifyDeposit = async (dep) => {
+    setBusyDepositId(dep.id);
+    try {
+      await autoVerifyAdminDepositApi(dep.id);
+      showToast(t('adminOps.depositAutoVerifiedToast', { ref: dep.gateway_reference || dep.reference }), 'success');
+      await loadDeposits(depositPage);
+    } catch (err) {
+      showToast(err?.response?.data?.message || t('adminOps.depositActionErr'), 'error');
+      await loadDeposits(depositPage);
     } finally {
       setBusyDepositId(null);
     }
@@ -535,7 +550,8 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
                           <td className="px-4 py-3 font-mono">
                             <div className="font-bold text-white">{dep.gateway_reference || dep.reference}</div>
                             <div className="text-[10px] text-zinc-500">
-                              {dep.gateway} · {dep.reference}
+                              {dep.gateway}
+                              {dep.bank_provider ? ` (${String(dep.bank_provider).toUpperCase()})` : ''} · {dep.reference}
                             </div>
                           </td>
                           <td className="px-4 py-3">
@@ -565,6 +581,18 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
                           <td className="px-4 py-3 text-right whitespace-nowrap">
                             {isPending ? (
                               <div className="inline-flex items-center gap-1.5">
+                                {dep.gateway === 'manual_bank' && (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    loading={busyDepositId === dep.id}
+                                    disabled={busyDepositId !== null}
+                                    onClick={() => handleAutoVerifyDeposit(dep)}
+                                    className="text-xs border-emerald-500/35 text-emerald-300"
+                                  >
+                                    {t('adminOps.autoVerifyBtn')}
+                                  </Button>
+                                )}
                                 <Button
                                   size="sm"
                                   variant="primary"

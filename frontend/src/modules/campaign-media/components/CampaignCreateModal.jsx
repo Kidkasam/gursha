@@ -14,6 +14,7 @@ import {
 } from '@/shared/ui';
 import { createCampaignApi, uploadCampaignMediaApi } from '../api/campaignApi';
 import CampaignCheckoutActions from './CampaignCheckoutActions';
+import { ManualBankProofFields } from './ManualBankProofFields';
 import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
@@ -57,6 +58,7 @@ export default function CampaignCreateModal({
   const [budget, setBudget] = useState('500');
   const [rewardPerView, setRewardPerView] = useState('2.50');
   const [paymentMethod, setPaymentMethod] = useState('chapa');
+  const [bankProvider, setBankProvider] = useState('cbe');
   const [bankReference, setBankReference] = useState('');
   const [proofNote, setProofNote] = useState('');
   const [startedAt, setStartedAt] = useState('');
@@ -95,6 +97,7 @@ export default function CampaignCreateModal({
     setBudget('500');
     setRewardPerView('2.50');
     setPaymentMethod('chapa');
+    setBankProvider('cbe');
     setBankReference('');
     setProofNote('');
     setStartedAt('');
@@ -246,6 +249,7 @@ export default function CampaignCreateModal({
       payment_method: paymentMethod,
       ...(paymentMethod === 'manual_bank'
         ? {
+            bank_provider: bankProvider,
             bank_reference: bankReference.trim(),
             proof_note: proofNote.trim() || undefined,
           }
@@ -310,20 +314,26 @@ export default function CampaignCreateModal({
     try {
       const res = await createCampaignApi(payload);
       setCreatedData(res);
-      setModalPhase('funding');
-      if (res?.requires_manual_approval) {
+      if (res?.verified_via_api) {
+        setModalPhase('live');
         onSuccess?.(res?.data);
+        showToast(t('advertiser.bankAutoVerifiedToast'), 'success');
+      } else {
+        setModalPhase('funding');
+        if (res?.requires_manual_approval) {
+          onSuccess?.(res?.data);
+        }
+        showToast(
+          res?.requires_manual_approval
+            ? lang === 'am'
+              ? 'ማስታወቂያ ተፈጥሯል! የባንክ ማስረጃው በአስተዳዳሪ እየተረጋገጠ ነው።'
+              : 'Campaign drafted! Bank transfer proof is awaiting admin review.'
+            : lang === 'am'
+            ? 'ማስታወቂያው በረቂቅ ተመዝግቧል! ለማንቃት የዋስትና በጀቱን ይሙሉ።'
+            : 'Campaign drafted! Fund the escrow pool to activate.',
+          'info'
+        );
       }
-      showToast(
-        res?.requires_manual_approval
-          ? lang === 'am'
-            ? 'ማስታወቂያ ተፈጥሯል! የባንክ ማስረጃው በአስተዳዳሪ እየተረጋገጠ ነው።'
-            : 'Campaign drafted! Bank transfer proof is awaiting admin review.'
-          : lang === 'am'
-          ? 'ማስታወቂያው በረቂቅ ተመዝግቧል! ለማንቃት የዋስትና በጀቱን ይሙሉ።'
-          : 'Campaign drafted! Fund the escrow pool to activate.',
-        'info'
-      );
     } catch (err) {
       console.error('Failed to create campaign:', err);
       setFormError(
@@ -616,21 +626,15 @@ export default function CampaignCreateModal({
                 </div>
 
                 {paymentMethod === 'manual_bank' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                    <TextInput
-                      label={t('advertiser.bankRefLabel')}
-                      placeholder="e.g. FT261215CBE01"
-                      value={bankReference}
-                      onChange={(e) => setBankReference(e.target.value)}
-                      required
-                    />
-                    <TextInput
-                      label={t('advertiser.proofNoteLabel')}
-                      placeholder={t('advertiser.proofNotePlaceholder')}
-                      value={proofNote}
-                      onChange={(e) => setProofNote(e.target.value)}
-                    />
-                  </div>
+                  <ManualBankProofFields
+                    t={t}
+                    bankProvider={bankProvider}
+                    setBankProvider={setBankProvider}
+                    bankReference={bankReference}
+                    setBankReference={setBankReference}
+                    proofNote={proofNote}
+                    setProofNote={setProofNote}
+                  />
                 )}
               </div>
 

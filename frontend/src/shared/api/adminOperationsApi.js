@@ -33,3 +33,10 @@ export async function rejectAdminDepositApi(depositId, reason) {
   });
   return response.data;
 }
+
+export async function autoVerifyAdminDepositApi(depositId, adminNote) {
+  const response = await apiClient.post(`/campaigns/admin/deposits/${depositId}/auto-verify`, {
+    ...(adminNote ? { admin_note: adminNote } : {}),
+  });
+  return response.data;
+}

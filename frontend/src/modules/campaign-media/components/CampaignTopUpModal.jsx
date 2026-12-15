@@ -10,6 +10,7 @@ import {
 } from '@/shared/ui';
 import { topUpCampaignApi } from '../api/campaignApi';
 import CampaignCheckoutActions from './CampaignCheckoutActions';
+import { ManualBankProofFields } from './ManualBankProofFields';
 import { useTranslation } from '@/shared/i18n';
 import { formatETB } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
@@ -29,6 +30,7 @@ export default function CampaignTopUpModal({
   const [amount, setAmount] = useState('500');
   const [customAmount, setCustomAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('chapa');
+  const [bankProvider, setBankProvider] = useState('cbe');
   const [bankReference, setBankReference] = useState('');
   const [proofNote, setProofNote] = useState('');
   const [loading, setLoading] = useState(false);
@@ -44,6 +46,7 @@ export default function CampaignTopUpModal({
     setAmount('500');
     setCustomAmount('');
     setPaymentMethod('chapa');
+    setBankProvider('cbe');
     setBankReference('');
     setProofNote('');
     setLoading(false);
@@ -87,26 +90,33 @@ export default function CampaignTopUpModal({
         payment_method: paymentMethod,
         ...(paymentMethod === 'manual_bank'
           ? {
+              bank_provider: bankProvider,
               bank_reference: bankReference.trim(),
               proof_note: proofNote.trim() || undefined,
             }
           : {}),
       });
       setDepositData(res);
-      setPhase('funding');
-      if (res?.requires_manual_approval) {
+      if (res?.verified_via_api) {
+        setPhase('success');
         onSuccess?.();
+        showToast(t('advertiser.bankAutoVerifiedToast'), 'success');
+      } else {
+        setPhase('funding');
+        if (res?.requires_manual_approval) {
+          onSuccess?.();
+        }
+        showToast(
+          res?.requires_manual_approval
+            ? lang === 'am'
+              ? 'የባንክ ደረሰኝ ማረጋገጫ ተልኳል!'
+              : 'Bank transfer proof recorded for admin approval!'
+            : lang === 'am'
+            ? 'የበጀት መጨመሪያ ትዕዛዝ ተፈጥሯል! ክፍያውን ያረጋግጡ።'
+            : 'Top-up checkout created! Complete payment to activate.',
+          'info'
+        );
       }
-      showToast(
-        res?.requires_manual_approval
-          ? lang === 'am'
-            ? 'የባንክ ደረሰኝ ማረጋገጫ ተልኳል!'
-            : 'Bank transfer proof recorded for admin approval!'
-          : lang === 'am'
-          ? 'የበጀት መጨመሪያ ትዕዛዝ ተፈጥሯል! ክፍያውን ያረጋግጡ።'
-          : 'Top-up checkout created! Complete payment to activate.',
-        'info'
-      );
     } catch (err) {
       console.error('Failed to create top-up checkout:', err);
       setError(err?.response?.data?.message || (lang === 'am' ? 'በጀት መጨመር አልተቻለም።' : 'Failed to initiate top-up.'));
@@ -244,21 +254,15 @@ export default function CampaignTopUpModal({
             </div>
 
             {paymentMethod === 'manual_bank' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                <TextInput
-                  label={t('advertiser.bankRefLabel')}
-                  placeholder="e.g. FT261215CBE01"
-                  value={bankReference}
-                  onChange={(e) => setBankReference(e.target.value)}
-                  required
-                />
-                <TextInput
-                  label={t('advertiser.proofNoteLabel')}
-                  placeholder={t('advertiser.proofNotePlaceholder')}
-                  value={proofNote}
-                  onChange={(e) => setProofNote(e.target.value)}
-                />
-              </div>
+              <ManualBankProofFields
+                t={t}
+                bankProvider={bankProvider}
+                setBankProvider={setBankProvider}
+                bankReference={bankReference}
+                setBankReference={setBankReference}
+                proofNote={proofNote}
+                setProofNote={setProofNote}
+              />
             )}
           </div>
 

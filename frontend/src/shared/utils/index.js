@@ -13,3 +13,4 @@ export {
   getRoleDisplayTitle,
   isPathAllowedForRole,
 } from './roleRouting';
+export { reportClientError } from './errorReporter';
