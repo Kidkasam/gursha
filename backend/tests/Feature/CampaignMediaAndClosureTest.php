@@ -12,6 +12,7 @@ use App\Shared\Enums\UserRole;
 use App\Shared\Notifications\PlatformEventNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -290,5 +291,138 @@ class CampaignMediaAndClosureTest extends TestCase
         $this->assertNotNull($expiredCampaign->closed_at);
 
         Notification::assertSentTo($this->advertiser, PlatformEventNotification::class);
+    }
+
+    public function test_verify_et_auto_verifies_manual_bank_deposit_and_admin_can_recheck(): void
+    {
+        Notification::fake();
+
+        config([
+            'services.verify_et.enabled' => true,
+            'services.verify_et.api_key' => 'verify-et-test-key',
+            'services.verify_et.base_url' => 'https://verify.et/api/v1',
+            'services.verify_et.expected_account' => '1000123456789',
+        ]);
+
+        Http::fake([
+            'https://verify.et/api/v1/verify' => Http::sequence()
+                ->push([
+                    'status' => 'completed',
+                    'data' => [
+                        'status' => 'completed',
+                        'amount' => 1000.00,
+                        'receiver_account' => '1000123456789',
+                    ],
+                ], 200)
+                ->push([
+                    'status' => 'completed',
+                    'data' => [
+                        'status' => 'completed',
+                        'amount' => 200.00,
+                        'receiver_account' => '1000123456789',
+                    ],
+                ], 200)
+                ->push([
+                    'status' => 'completed',
+                    'data' => [
+                        'status' => 'completed',
+                        'amount' => 500.00,
+                        'receiver_account' => '1000123456789',
+                    ],
+                ], 200),
+        ]);
+
+        // 1. Auto-verified immediately on creation
+        Sanctum::actingAs($this->advertiser);
+        $autoRes = $this->postJson('/api/campaigns', [
+            'title' => 'Verify.et Auto Campaign',
+            'video_url' => 'https://cdn.example.com/auto.mp4',
+            'budget' => 1000,
+            'reward_per_view' => 5,
+            'payment_method' => 'manual_bank',
+            'bank_provider' => 'cbe',
+            'bank_reference' => 'FT261215AUTO01',
+        ]);
+
+        $autoRes->assertCreated()
+            ->assertJsonPath('verified_via_api', true)
+            ->assertJsonPath('requires_manual_approval', false)
+            ->assertJsonPath('bank_provider', 'cbe')
+            ->assertJsonPath('data.status', CampaignStatus::ACTIVE->value);
+
+        $campaignId = (int) $autoRes->json('data.id');
+        $autoDepositId = (int) $autoRes->json('deposit_id');
+        $this->assertSame('completed', CampaignDeposit::findOrFail($autoDepositId)->status);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'DEPOSIT_AUTO_VERIFIED',
+            'target_id' => $autoDepositId,
+        ]);
+
+        // 2. Underpaid receipt stays pending and does not credit escrow
+        $underpaidRes = $this->withHeaders(['Idempotency-Key' => 'verify-et-topup-01'])
+            ->postJson('/api/campaigns/top-up', [
+                'campaign_id' => $campaignId,
+                'amount' => 500,
+                'payment_method' => 'manual_bank',
+                'bank_provider' => 'telebirr',
+                'bank_reference' => 'TB261215RETRY02',
+            ])->assertOk()
+            ->assertJsonPath('verified_via_api', false)
+            ->assertJsonPath('verification_status', 'amount_mismatch')
+            ->assertJsonPath('requires_manual_approval', true);
+
+        $pendingDepositId = (int) $underpaidRes->json('deposit_id');
+
+        // 3. Admin triggers re-check once corrected -> credits escrow cleanly
+        Sanctum::actingAs($this->admin);
+        $this->postJson("/api/campaigns/admin/deposits/{$pendingDepositId}/auto-verify", [
+            'admin_note' => 'Verified on retry',
+        ])->assertOk()
+            ->assertJsonPath('verified', true)
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.remaining_budget', 1500);
+    }
+
+    public function test_media_upload_and_stream_respect_pluggable_cloud_media_disk(): void
+    {
+        Storage::fake('r2');
+        Storage::disk('r2')->buildTemporaryUrlsUsing(
+            fn (string $path, $expiration): string => 'https://r2.example.com/signed/' . ltrim($path, '/') . '?exp=' . $expiration->timestamp
+        );
+        config(['filesystems.media_disk' => 'r2']);
+
+        $payload = str_repeat('abcdef0123456789', 64);
+        $mp4Header = (string) hex2bin('000000146674797069736f6d0000020069736f6d') . pack('N', 8 + strlen($payload)) . 'mdat';
+        $uploadedFile = UploadedFile::fake()->createWithContent('cloud.mp4', $mp4Header . $payload);
+
+        Sanctum::actingAs($this->advertiser);
+        $uploadRes = $this->post('/api/campaigns/media', ['video' => $uploadedFile], ['Accept' => 'application/json']);
+        $uploadRes->assertCreated()
+            ->assertJsonPath('data.disk', 'r2');
+
+        $mediaPath = (string) $uploadRes->json('data.media_path');
+        Storage::disk('r2')->assertExists($mediaPath);
+
+        $createRes = $this->postJson('/api/campaigns', [
+            'title' => 'Cloud R2 Campaign',
+            'media_path' => $mediaPath,
+            'budget' => 400,
+            'reward_per_view' => 4,
+            'payment_method' => 'manual_bank',
+            'bank_reference' => 'FT261215R2DISK01',
+        ])->assertCreated();
+
+        $campaignId = (int) $createRes->json('data.id');
+        Campaign::where('id', $campaignId)->update([
+            'status' => CampaignStatus::ACTIVE,
+            'remaining_budget' => 400,
+        ]);
+
+        Sanctum::actingAs($this->viewer);
+        $tokenRes = $this->postJson("/api/campaigns/{$campaignId}/token")->assertOk();
+        $streamUrl = (string) $tokenRes->json('data.stream_url');
+
+        $streamRes = $this->get($streamUrl);
+        $streamRes->assertRedirectContains('https://r2.example.com/signed/' . $mediaPath);
     }
 }

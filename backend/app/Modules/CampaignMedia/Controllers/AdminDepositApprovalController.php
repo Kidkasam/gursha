@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\CampaignMedia\Actions\AutoVerifyBankDepositAction;
 use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use App\Shared\Notifications\PlatformEventNotification;
@@ -45,6 +46,7 @@ class AdminDepositApprovalController extends Controller
             'reference' => $deposit->reference,
             'amount' => (float) $deposit->amount,
             'gateway' => $deposit->gateway,
+            'bank_provider' => $deposit->bank_provider,
             'gateway_reference' => $deposit->gateway_reference,
             'status' => $deposit->status,
             'proof_note' => $deposit->proof_note,
@@ -185,6 +187,51 @@ class AdminDepositApprovalController extends Controller
                 'id' => $rejected->id,
                 'status' => $rejected->status,
                 'admin_note' => $rejected->admin_note,
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/campaigns/admin/deposits/{id}/auto-verify
+     * Re-check a pending manual bank deposit using verify.et API and credit escrow if settled.
+     */
+    public function autoVerify(
+        int $id,
+        Request $request,
+        AutoVerifyBankDepositAction $autoVerify
+    ): JsonResponse {
+        $validated = $request->validate([
+            'admin_note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $deposit = CampaignDeposit::findOrFail($id);
+        $result = $autoVerify->execute(
+            $deposit,
+            isset($validated['admin_note']) ? (string) $validated['admin_note'] : null,
+            $request
+        );
+
+        if (! $result['verified']) {
+            return response()->json([
+                'message' => $result['message'],
+                'verified' => false,
+                'status' => $result['status'],
+            ], 422);
+        }
+
+        $fresh = $deposit->fresh(['campaign']);
+
+        return response()->json([
+            'message' => $result['message'],
+            'verified' => true,
+            'status' => $result['status'],
+            'data' => [
+                'id' => $fresh->id,
+                'status' => $fresh->status,
+                'campaign_id' => $fresh->campaign_id,
+                'campaign_status' => $fresh->campaign?->status?->value ?? $fresh->campaign?->status,
+                'remaining_budget' => (float) ($fresh->campaign?->remaining_budget ?? 0),
+                'admin_note' => $fresh->admin_note,
             ],
         ]);
     }

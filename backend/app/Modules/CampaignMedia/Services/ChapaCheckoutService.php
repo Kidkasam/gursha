@@ -107,7 +107,8 @@ class ChapaCheckoutService
         User $advertiser,
         Money $amount,
         string $bankReference,
-        ?string $proofNote = null
+        ?string $proofNote = null,
+        ?string $bankProvider = null
     ): CampaignDeposit {
         $normalizedRef = strtoupper(trim($bankReference));
 
@@ -125,6 +126,7 @@ class ChapaCheckoutService
         }
 
         $reference = 'BANK-DEP-' . $campaign->id . '-' . Str::upper(Str::random(8));
+        $cleanProvider = $bankProvider !== null && trim($bankProvider) !== '' ? strtolower(trim($bankProvider)) : null;
 
         return CampaignDeposit::create([
             'campaign_id' => $campaign->id,
@@ -132,6 +134,7 @@ class ChapaCheckoutService
             'reference' => $reference,
             'amount' => $amount->amount,
             'gateway' => 'manual_bank',
+            'bank_provider' => $cleanProvider,
             'gateway_reference' => $normalizedRef,
             'status' => 'pending',
             'checkout_url' => null,

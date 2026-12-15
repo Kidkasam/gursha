@@ -29,15 +29,21 @@ class VideoPlaybackStreamController extends Controller
 
         $campaign = Campaign::findOrFail($id);
         $mediaPath = (string) ($campaign->media_path ?? '');
+        $disk = (string) config('filesystems.media_disk', 'local');
+        $storage = Storage::disk($disk);
 
-        if ($mediaPath === '' || str_contains($mediaPath, '..') || ! Storage::disk('local')->exists($mediaPath)) {
+        if ($mediaPath === '' || str_contains($mediaPath, '..') || ! $storage->exists($mediaPath)) {
             return response()->json([
                 'message' => 'Campaign media stream not found.',
             ], 404);
         }
 
-        $fullPath = Storage::disk('local')->path($mediaPath);
-        $size = (int) Storage::disk('local')->size($mediaPath);
+        if ($disk !== 'local' && $storage->providesTemporaryUrls()) {
+            return redirect()->away($storage->temporaryUrl($mediaPath, now()->addMinutes(15)));
+        }
+
+        $fullPath = $storage->path($mediaPath);
+        $size = (int) $storage->size($mediaPath);
         $mime = str_ends_with(strtolower($mediaPath), '.webm') ? 'video/webm' : 'video/mp4';
 
         $start = 0;

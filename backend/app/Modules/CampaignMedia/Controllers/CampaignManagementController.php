@@ -60,17 +60,26 @@ class CampaignManagementController extends Controller
         }
 
         $deposit = $result['deposit'];
+        $verifiedViaApi = (bool) ($result['verified_via_api'] ?? false);
         $isManualBank = $deposit->gateway === 'manual_bank';
 
-        return response()->json([
-            'message' => $isManualBank
+        $message = $verifiedViaApi
+            ? 'Campaign created and bank receipt verified automatically. Campaign is now active.'
+            : ($isManualBank
                 ? 'Campaign created in Draft status. Transfer proof queued for admin verification.'
-                : 'Campaign created in Draft status. Complete payment to activate.',
+                : 'Campaign created in Draft status. Complete payment to activate.');
+
+        return response()->json([
+            'message' => $message,
             'data' => new CampaignResource($result['campaign']),
             'checkout_url' => $result['checkout_url'],
             'is_mock' => str_contains((string) $result['checkout_url'], 'mock_checkout=1'),
             'payment_method' => $deposit->gateway,
-            'requires_manual_approval' => $isManualBank,
+            'bank_provider' => $deposit->bank_provider,
+            'verified_via_api' => $verifiedViaApi,
+            'verification_status' => $result['verification_status'] ?? null,
+            'verification_message' => $result['verification_message'] ?? null,
+            'requires_manual_approval' => $isManualBank && ! $deposit->isCompleted(),
             'deposit_id' => $deposit->id,
             'deposit_reference' => $deposit->reference,
         ], 201);
@@ -89,24 +98,34 @@ class CampaignManagementController extends Controller
                 advertiserId: $advertiserId,
                 paymentMethod: (string) ($validated['payment_method'] ?? 'chapa'),
                 bankReference: $validated['bank_reference'] ?? null,
-                proofNote: $validated['proof_note'] ?? null
+                proofNote: $validated['proof_note'] ?? null,
+                bankProvider: $validated['bank_provider'] ?? null
             );
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
         $deposit = $result['deposit'];
+        $verifiedViaApi = (bool) ($result['verified_via_api'] ?? false);
         $isManualBank = $deposit->gateway === 'manual_bank';
 
-        return response()->json([
-            'message' => $isManualBank
+        $message = $verifiedViaApi
+            ? 'Top-up transfer verified automatically and campaign budget credited.'
+            : ($isManualBank
                 ? 'Top-up transfer proof recorded cleanly and awaiting admin verification.'
-                : 'Top-up checkout session created. Complete payment to credit budget.',
+                : 'Top-up checkout session created. Complete payment to credit budget.');
+
+        return response()->json([
+            'message' => $message,
             'data' => new CampaignResource($result['campaign']),
             'checkout_url' => $result['checkout_url'],
             'is_mock' => str_contains((string) $result['checkout_url'], 'mock_checkout=1'),
             'payment_method' => $deposit->gateway,
-            'requires_manual_approval' => $isManualBank,
+            'bank_provider' => $deposit->bank_provider,
+            'verified_via_api' => $verifiedViaApi,
+            'verification_status' => $result['verification_status'] ?? null,
+            'verification_message' => $result['verification_message'] ?? null,
+            'requires_manual_approval' => $isManualBank && ! $deposit->isCompleted(),
             'deposit_id' => $deposit->id,
             'deposit_reference' => $deposit->reference,
         ], 200);

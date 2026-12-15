@@ -20,6 +20,7 @@ class CampaignDeposit extends Model
         'amount',
         'gateway',
         'gateway_reference',
+        'bank_provider',
         'status',
         'checkout_url',
         'proof_note',

@@ -15,12 +15,13 @@ use Illuminate\Support\Facades\DB;
 class CreateCampaignAction
 {
     public function __construct(
-        protected ChapaCheckoutService $checkoutService
+        protected ChapaCheckoutService $checkoutService,
+        protected AutoVerifyBankDepositAction $autoVerifyBankDeposit
     ) {}
 
     public function execute(array $data, int $advertiserId): array
     {
-        return DB::transaction(function () use ($data, $advertiserId): array {
+        $created = DB::transaction(function () use ($data, $advertiserId): array {
             $advertiser = User::findOrFail($advertiserId);
             $initialBudget = (float) $data['budget'];
             $mediaPath = ! empty($data['media_path']) ? trim((string) $data['media_path']) : null;
@@ -71,7 +72,8 @@ class CreateCampaignAction
                     $advertiser,
                     $money,
                     (string) ($data['bank_reference'] ?? ''),
-                    isset($data['proof_note']) ? (string) $data['proof_note'] : null
+                    isset($data['proof_note']) ? (string) $data['proof_note'] : null,
+                    isset($data['bank_provider']) ? (string) $data['bank_provider'] : null
                 )
                 : $this->checkoutService->initializeDeposit($campaign, $advertiser, $money);
 
@@ -81,5 +83,28 @@ class CreateCampaignAction
                 'checkout_url' => $deposit->checkout_url,
             ];
         });
+
+        $verifiedViaApi = false;
+        $verificationStatus = null;
+        $verificationMessage = null;
+
+        if ($created['deposit']->gateway === 'manual_bank') {
+            $verification = $this->autoVerifyBankDeposit->execute($created['deposit']);
+            $verifiedViaApi = (bool) $verification['verified'];
+            $verificationStatus = $verification['status'];
+            $verificationMessage = $verification['message'];
+
+            if ($verifiedViaApi) {
+                $created['campaign'] = $created['campaign']->fresh();
+                $created['deposit'] = $created['deposit']->fresh();
+            }
+        }
+
+        return [
+            ...$created,
+            'verified_via_api' => $verifiedViaApi,
+            'verification_status' => $verificationStatus,
+            'verification_message' => $verificationMessage,
+        ];
     }
 }

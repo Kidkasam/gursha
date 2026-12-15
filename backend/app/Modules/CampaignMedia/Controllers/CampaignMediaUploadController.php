@@ -58,12 +58,20 @@ class CampaignMediaUploadController extends Controller
 
         $directory = 'campaign-videos/' . (int) $user->id;
         $filename = Str::uuid()->toString() . '.' . $extension;
-        $mediaPath = Storage::disk('local')->putFileAs($directory, $file, $filename);
+        $disk = (string) config('filesystems.media_disk', 'local');
+        $mediaPath = Storage::disk($disk)->putFileAs($directory, $file, $filename);
+
+        if (! is_string($mediaPath) || $mediaPath === '') {
+            return response()->json([
+                'message' => 'Failed to persist uploaded campaign video.',
+            ], 500);
+        }
 
         return response()->json([
             'message' => 'Campaign video uploaded cleanly.',
             'data' => [
                 'media_path' => $mediaPath,
+                'disk' => $disk,
                 'mime_type' => $file->getMimeType() ?: ($extension === 'webm' ? 'video/webm' : 'video/mp4'),
                 'size_bytes' => (int) $file->getSize(),
             ],

@@ -70,6 +70,7 @@ class CreateCampaignRequest extends FormRequest
             'started_at' => ['nullable', 'date'],
             'completed_at' => ['nullable', 'date', 'after:started_at'],
             'payment_method' => ['nullable', 'string', 'in:chapa,manual_bank'],
+            'bank_provider' => ['nullable', 'string', 'in:cbe,telebirr,dashen,awash,abyssinia,other'],
             'bank_reference' => ['nullable', 'required_if:payment_method,manual_bank', 'string', 'min:6', 'max:64', 'regex:/^[A-Za-z0-9_-]{6,64}$/'],
             'proof_note' => ['nullable', 'string', 'max:255'],
         ];
@@ -82,11 +83,12 @@ class CreateCampaignRequest extends FormRequest
             if ($mediaPath !== '') {
                 $userId = (int) ($this->user()?->id ?? 0);
                 $expectedPrefix = "campaign-videos/{$userId}/";
+                $mediaDisk = (string) config('filesystems.media_disk', 'local');
 
                 if (
                     str_contains($mediaPath, '..')
                     || ! str_starts_with($mediaPath, $expectedPrefix)
-                    || ! Storage::disk('local')->exists($mediaPath)
+                    || ! Storage::disk($mediaDisk)->exists($mediaPath)
                 ) {
                     $validator->errors()->add('media_path', 'Uploaded campaign video could not be verified for your account.');
                 }

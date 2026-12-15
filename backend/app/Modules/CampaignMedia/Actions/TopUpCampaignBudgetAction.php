@@ -14,7 +14,8 @@ use InvalidArgumentException;
 class TopUpCampaignBudgetAction
 {
     public function __construct(
-        protected ChapaCheckoutService $checkoutService
+        protected ChapaCheckoutService $checkoutService,
+        protected AutoVerifyBankDepositAction $autoVerifyBankDeposit
     ) {}
 
     public function execute(
@@ -23,7 +24,8 @@ class TopUpCampaignBudgetAction
         ?int $advertiserId = null,
         string $paymentMethod = 'chapa',
         ?string $bankReference = null,
-        ?string $proofNote = null
+        ?string $proofNote = null,
+        ?string $bankProvider = null
     ): array {
         $query = Campaign::query()->where('id', $campaignId);
 
@@ -45,14 +47,34 @@ class TopUpCampaignBudgetAction
                 $advertiser,
                 $amount,
                 (string) ($bankReference ?? ''),
-                $proofNote
+                $proofNote,
+                $bankProvider
             )
             : $this->checkoutService->initializeDeposit($campaign, $advertiser, $amount);
+
+        $verifiedViaApi = false;
+        $verificationStatus = null;
+        $verificationMessage = null;
+
+        if ($deposit->gateway === 'manual_bank') {
+            $verification = $this->autoVerifyBankDeposit->execute($deposit);
+            $verifiedViaApi = (bool) $verification['verified'];
+            $verificationStatus = $verification['status'];
+            $verificationMessage = $verification['message'];
+
+            if ($verifiedViaApi) {
+                $campaign = $campaign->fresh();
+                $deposit = $deposit->fresh();
+            }
+        }
 
         return [
             'campaign' => $campaign,
             'deposit' => $deposit,
             'checkout_url' => $deposit->checkout_url,
+            'verified_via_api' => $verifiedViaApi,
+            'verification_status' => $verificationStatus,
+            'verification_message' => $verificationMessage,
         ];
     }
 }

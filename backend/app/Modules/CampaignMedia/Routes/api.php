@@ -58,6 +58,10 @@ Route::prefix('api/campaigns')->name('api.campaigns.')->middleware('api')->group
 
         Route::middleware(['admin', 'throttle:analytics'])->prefix('admin/deposits')->name('admin.deposits.')->group(function () {
             Route::get('/', [AdminDepositApprovalController::class, 'index'])->name('index');
+            Route::post('/{id}/auto-verify', [AdminDepositApprovalController::class, 'autoVerify'])
+                ->whereNumber('id')
+                ->middleware(['idempotent', 'throttle:campaign-mutations'])
+                ->name('autoVerify');
             Route::post('/{id}/approve', [AdminDepositApprovalController::class, 'approve'])
                 ->whereNumber('id')
                 ->middleware(['idempotent', 'throttle:campaign-mutations'])
