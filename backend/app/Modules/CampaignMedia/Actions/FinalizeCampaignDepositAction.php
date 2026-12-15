@@ -7,6 +7,8 @@ namespace App\Modules\CampaignMedia\Actions;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use App\Shared\Enums\CampaignStatus;
+use App\Shared\Notifications\PlatformEventNotification;
+use App\Shared\Support\LifecycleNotifier;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
 
@@ -39,11 +41,27 @@ class FinalizeCampaignDepositAction
             $campaign->budget = Money::fromETB((float) $campaign->budget)->add($depositMoney)->toDecimal();
             $campaign->remaining_budget = Money::fromETB((float) $campaign->remaining_budget)->add($depositMoney)->toDecimal();
 
+            $wasActivated = false;
             if ($campaign->status === CampaignStatus::DRAFT || $campaign->status === CampaignStatus::DEPLETED) {
                 $campaign->status = CampaignStatus::ACTIVE;
+                $wasActivated = true;
             }
 
             $campaign->save();
+
+            if ($wasActivated) {
+                $campaignTitle = (string) $campaign->title;
+                $budgetEtb = number_format((float) $campaign->budget, 2);
+                $rewardEtb = number_format((float) $campaign->reward_per_view, 2);
+                $advertiser = $campaign->advertiser;
+
+                DB::afterCommit(static function () use ($advertiser, $campaignTitle, $budgetEtb, $rewardEtb): void {
+                    LifecycleNotifier::notifyIfEmailVerified(
+                        $advertiser,
+                        PlatformEventNotification::campaignActivated($campaignTitle, $budgetEtb, $rewardEtb)
+                    );
+                });
+            }
 
             return true;
         });
