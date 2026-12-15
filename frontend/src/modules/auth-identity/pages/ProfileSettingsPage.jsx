@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { changePasswordApi, updateDemographicsApi } from '../api/authApi';
+import {
+  changePasswordApi,
+  sendEmailVerificationApi,
+  updateDemographicsApi,
+} from '../api/authApi';
 import PhoneVerificationPanel from '../components/PhoneVerificationPanel';
 import { fetchWalletOverviewApi } from '@/modules/ledger-wallet/api/walletApi';
 import { fetchManagedCampaignsApi } from '@/modules/campaign-media/api/campaignApi';
@@ -83,6 +87,8 @@ export default function ProfileSettingsPage() {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [passwordErrors, setPasswordErrors] = useState({});
   const [savingPassword, setSavingPassword] = useState(false);
+  const [sendingEmailVerify, setSendingEmailVerify] = useState(false);
+  const [devVerifyUrl, setDevVerifyUrl] = useState('');
 
   // Sync form inputs when fresh user object arrives from /auth/me
   useEffect(() => {
@@ -150,6 +156,7 @@ export default function ProfileSettingsPage() {
   }, [user?.created_at, lang, t]);
 
   const phoneVerified = Boolean(user?.phone_verified);
+  const emailVerified = Boolean(user?.email_verified || user?.email_verified_at);
   const currentCity = user?.demographics?.city || user?.city || 'Addis Ababa';
   const translatedCity = t(`common.cities.${currentCity}`, currentCity);
   const currentAgeBracket = user?.age_bracket || (user?.age ? String(user.age) : null);
@@ -162,6 +169,24 @@ export default function ProfileSettingsPage() {
     setCopiedId(true);
     setTimeout(() => setCopiedId(false), 1800);
     showToast(t('profile.copiedIdToast', { id: idText }), 'info');
+  };
+
+  const handleSendEmailVerification = async () => {
+    setSendingEmailVerify(true);
+    try {
+      const res = await sendEmailVerificationApi();
+      if (res?.dev_verify_url) {
+        setDevVerifyUrl(res.dev_verify_url);
+      }
+      if (res?.email_verified) {
+        await refreshUser?.();
+      }
+      showToast(res?.message || t('profile.emailVerifySentToast'), 'success');
+    } catch (err) {
+      showToast(err?.response?.data?.message || t('profile.emailVerifyErrToast'), 'error');
+    } finally {
+      setSendingEmailVerify(false);
+    }
   };
 
   const handleSaveProfile = async (e) => {
@@ -751,6 +776,15 @@ export default function ProfileSettingsPage() {
                 <div className="divide-y divide-white/[0.06]">
                   {[
                     {
+                      label: t('profile.emailVerifyLabel'),
+                      ok: Boolean(user?.email && emailVerified),
+                      detail: !user?.email
+                        ? t('profile.notSet')
+                        : emailVerified
+                        ? t('common.verified')
+                        : t('common.unverified'),
+                    },
+                    {
                       label: t('profile.otpCheckLabel'),
                       ok: phoneVerified,
                       detail: phoneVerified
@@ -932,6 +966,74 @@ export default function ProfileSettingsPage() {
               <StatusPill status={t('common.verified')} tone="emerald" />
             </div>
           )}
+
+          {/* Email Ownership Verification Card */}
+          <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-display text-sm font-bold text-white">
+                    {t('profile.emailVerifyHeading')}
+                  </h3>
+                  <StatusPill
+                    status={
+                      !user?.email
+                        ? t('profile.notSet')
+                        : emailVerified
+                        ? t('common.verified')
+                        : t('common.unverified')
+                    }
+                    tone={!user?.email ? 'neutral' : emailVerified ? 'emerald' : 'amber'}
+                  />
+                </div>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  {user?.email
+                    ? emailVerified
+                      ? t('profile.emailVerifiedBody', { email: user.email })
+                      : t('profile.emailUnverifiedBody', { email: user.email })
+                    : t('profile.emailMissingBody')}
+                </p>
+              </div>
+
+              {user?.email && !emailVerified && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  loading={sendingEmailVerify}
+                  disabled={sendingEmailVerify}
+                  onClick={handleSendEmailVerification}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg shrink-0"
+                >
+                  {sendingEmailVerify ? t('common.saving') : t('profile.sendVerifyEmailBtn')}
+                </Button>
+              )}
+
+              {!user?.email && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setActiveTab('edit')}
+                  className="bg-[#09090b] border-white/[0.08] text-zinc-200 rounded-lg shrink-0"
+                >
+                  {t('profile.addEmailBtn')}
+                </Button>
+              )}
+            </div>
+
+            {devVerifyUrl && (
+              <div className="p-3 rounded-lg bg-[#09090b] border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-mono text-zinc-400">{t('auth.devResetNotice')}</span>
+                <a
+                  href={devVerifyUrl}
+                  className="font-bold text-emerald-400 hover:underline font-mono"
+                >
+                  {t('profile.openVerifyShortcutBtn')}
+                </a>
+              </div>
+            )}
+          </div>
 
           {/* Interface Language Preference Selector */}
           <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

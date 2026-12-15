@@ -111,12 +111,13 @@ export function AuthProvider({ children }) {
     try {
       const data = await verifyOtpApi({ phone, code });
       const refreshed = await refreshUser();
-      if (!refreshed && user) {
-        const updated = { ...user, phone_verified: true };
-        saveSession(null, updated);
+      const verifiedUser = refreshed || (user ? { ...user, phone_verified: true } : null);
+      if (!refreshed && verifiedUser) {
+        saveSession(null, verifiedUser);
       }
-      onSuccess?.(data);
-      return data;
+      const enriched = { ...data, data: verifiedUser };
+      onSuccess?.(enriched);
+      return enriched;
     } catch (err) {
       const message = err.response?.data?.message || 'Invalid or expired OTP';
       setError(message);

@@ -27,6 +27,15 @@ export default function AdminLayout({ children }) {
           <NavLink to="/admin/campaigns" className={navLinkClass}>
             Campaign Moderation
           </NavLink>
+          <NavLink to="/admin/users" className={navLinkClass}>
+            Users &amp; Roles
+          </NavLink>
+          <NavLink to="/admin/tickets" className={navLinkClass}>
+            Support Tickets
+          </NavLink>
+          <NavLink to="/admin/audit-logs" className={navLinkClass}>
+            Audit Logs
+          </NavLink>
           <NavLink to="/advertiser" className={navLinkClass}>
             Campaign Oversight
           </NavLink>

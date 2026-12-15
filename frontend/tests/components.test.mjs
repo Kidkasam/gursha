@@ -7,16 +7,24 @@ register('./helpers/jsx-loader.mjs', import.meta.url);
 const React = (await import('react')).default;
 const { renderToStaticMarkup } = await import('react-dom/server');
 const { LanguageProvider, translations } = await import('@/shared/i18n');
+const { MemoryRouter } = await import('react-router-dom');
 const ErrorBoundary = (await import('@/shared/ui/ErrorBoundary.jsx')).default;
 const ContactUsSection = (await import('@/shared/ui/ContactUsSection.jsx')).default;
 const CampaignCard = (await import('@/modules/campaign-media/components/CampaignCard.jsx')).default;
 const AttentionQuizCard = (await import('@/modules/anti-cheat-quiz/components/AttentionQuizCard.jsx')).default;
 const AntiScrubPlayer = (await import('@/modules/anti-cheat-quiz/components/AntiScrubPlayer.jsx')).default;
 const PayoutStatusBadge = (await import('@/modules/payout-disbursement/components/PayoutStatusBadge.jsx')).default;
+const RegisterForm = (await import('@/modules/auth-identity/components/RegisterForm.jsx')).default;
+const AdminUsersPage = (await import('@/modules/auth-identity/pages/AdminUsersPage.jsx')).default;
+const AdminOperationsPage = (await import('@/modules/analytics-reporting/pages/AdminOperationsPage.jsx')).default;
 
 function renderWithLang(element) {
   return renderToStaticMarkup(
-    React.createElement(LanguageProvider, null, element)
+    React.createElement(
+      MemoryRouter,
+      null,
+      React.createElement(LanguageProvider, null, element)
+    )
   );
 }
 
@@ -134,4 +142,19 @@ test('PayoutStatusBadge and ContactUsSection render status tones and support for
   assert.equal(contactHtml.includes('id="contact"'), true);
   assert.equal(contactHtml.includes(translations.en.landing.contactSection.tabPayout), true);
   assert.equal(contactHtml.includes(translations.en.landing.contactSection.tabViewer), true);
+});
+
+test('RegisterForm offers viewer and advertiser roles and Admin pages render headers cleanly', () => {
+  const regHtml = renderWithLang(React.createElement(RegisterForm, {}));
+  assert.equal(regHtml.includes(translations.en.auth.roleViewerTab), true);
+  assert.equal(regHtml.includes(translations.en.auth.roleAdvertiserTab), true);
+
+  const usersHtml = renderWithLang(React.createElement(AdminUsersPage, {}));
+  assert.equal(usersHtml.includes(translations.en.adminUsers.title.replaceAll('&', '&amp;')), true);
+
+  const ticketsHtml = renderWithLang(React.createElement(AdminOperationsPage, { section: 'tickets' }));
+  assert.equal(ticketsHtml.includes(translations.en.adminOps.ticketsTitle), true);
+
+  const auditHtml = renderWithLang(React.createElement(AdminOperationsPage, { section: 'audit' }));
+  assert.equal(auditHtml.includes(translations.en.adminOps.auditTitle), true);
 });

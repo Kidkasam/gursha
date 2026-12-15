@@ -15,6 +15,18 @@ const {
   fetchManagedCampaignsApi,
 } = await import('@/modules/campaign-media/api/campaignApi.js');
 const { fetchPayoutQueueApi } = await import('@/modules/payout-disbursement/api/payoutApi.js');
+const {
+  sendEmailVerificationApi,
+  verifyEmailTokenApi,
+  fetchAdminUsersApi,
+  updateAdminUserRoleApi,
+  updateAdminUserSuspensionApi,
+} = await import('@/modules/auth-identity/api/authApi.js');
+const {
+  fetchSupportTicketsApi,
+  updateSupportTicketApi,
+  fetchAuditLogsApi,
+} = await import('@/shared/api/adminOperationsApi.js');
 
 test('createIdempotencyKey returns unique non-empty request identifiers', () => {
   const first = createIdempotencyKey();
@@ -81,5 +93,54 @@ test('campaign and payout API wrappers forward status and pagination parameters 
     ]);
   } finally {
     apiClient.get = originalGet;
+  }
+});
+
+test('email verification and admin user/operations API wrappers target expected routes', async () => {
+  const calls = [];
+  const originalGet = apiClient.get;
+  const originalPost = apiClient.post;
+  const originalPatch = apiClient.patch;
+
+  apiClient.get = async (url, config = {}) => {
+    calls.push({ method: 'get', url, params: config.params });
+    return { data: { data: [] } };
+  };
+  apiClient.post = async (url, body = {}) => {
+    calls.push({ method: 'post', url, body });
+    return { data: { ok: true } };
+  };
+  apiClient.patch = async (url, body = {}) => {
+    calls.push({ method: 'patch', url, body });
+    return { data: { ok: true } };
+  };
+
+  try {
+    await sendEmailVerificationApi();
+    await verifyEmailTokenApi({ uid: 7, email: 'test@gursha.et', token: 'tok' });
+    await fetchAdminUsersApi({ role: 'advertiser', page: 2 });
+    await updateAdminUserRoleApi(7, { role: 'advertiser', company_name: 'Kacha' });
+    await updateAdminUserSuspensionApi(7, { suspended: true, reason: 'Abuse' });
+    await fetchSupportTicketsApi({ status: 'open', page: 1 });
+    await updateSupportTicketApi(9, { status: 'resolved', admin_notes: 'Handled' });
+    await fetchAuditLogsApi({ action: 'USER_SUSPENDED', page: 1 });
+
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.url}`),
+      [
+        'post /auth/email/verification-notification',
+        'post /auth/email/verify',
+        'get /auth/admin/users',
+        'patch /auth/admin/users/7/role',
+        'patch /auth/admin/users/7/suspension',
+        'get /admin/support-tickets',
+        'patch /admin/support-tickets/9',
+        'get /admin/audit-logs',
+      ]
+    );
+  } finally {
+    apiClient.get = originalGet;
+    apiClient.post = originalPost;
+    apiClient.patch = originalPatch;
   }
 });

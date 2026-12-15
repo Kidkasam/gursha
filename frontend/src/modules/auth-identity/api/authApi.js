@@ -65,3 +65,28 @@ export async function updateDemographicsApi(payload) {
   const response = await apiClient.put('/auth/demographics', payload);
   return response.data;
 }
+
+export async function sendEmailVerificationApi() {
+  const response = await apiClient.post('/auth/email/verification-notification', {});
+  return response.data;
+}
+
+export async function verifyEmailTokenApi({ uid, token, email }) {
+  const response = await apiClient.post('/auth/email/verify', { uid, token, email });
+  return response.data;
+}
+
+export async function fetchAdminUsersApi(params = {}) {
+  const response = await apiClient.get('/auth/admin/users', { params });
+  return response.data;
+}
+
+export async function updateAdminUserRoleApi(userId, payload) {
+  const response = await apiClient.patch(`/auth/admin/users/${userId}/role`, payload);
+  return response.data;
+}
+
+export async function updateAdminUserSuspensionApi(userId, payload) {
+  const response = await apiClient.patch(`/auth/admin/users/${userId}/suspension`, payload);
+  return response.data;
+}

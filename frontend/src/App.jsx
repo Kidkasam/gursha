@@ -29,6 +29,8 @@ const LoginPage = lazyWithReload(() => import('@/modules/auth-identity/pages/Log
 const RegisterPage = lazyWithReload(() => import('@/modules/auth-identity/pages/RegisterPage'));
 const ForgotPasswordPage = lazyWithReload(() => import('@/modules/auth-identity/pages/ForgotPasswordPage'));
 const ResetPasswordPage = lazyWithReload(() => import('@/modules/auth-identity/pages/ResetPasswordPage'));
+const VerifyEmailPage = lazyWithReload(() => import('@/modules/auth-identity/pages/VerifyEmailPage'));
+const AdminUsersPage = lazyWithReload(() => import('@/modules/auth-identity/pages/AdminUsersPage'));
 const ProfileSettingsPage = lazyWithReload(() => import('@/modules/auth-identity/pages/ProfileSettingsPage'));
 const FeedPage = lazyWithReload(() => import('@/modules/campaign-media/pages/FeedPage'));
 const PlaybackSessionPage = lazyWithReload(() => import('@/modules/anti-cheat-quiz/pages/PlaybackSessionPage'));
@@ -36,6 +38,7 @@ const WalletPage = lazyWithReload(() => import('@/modules/ledger-wallet/pages/Wa
 const AdvertiserDashboard = lazyWithReload(() => import('@/modules/analytics-reporting/pages/AdvertiserDashboard'));
 const AdminDashboard = lazyWithReload(() => import('@/modules/analytics-reporting/pages/AdminDashboard'));
 const AdminCampaignsPage = lazyWithReload(() => import('@/modules/analytics-reporting/pages/AdminCampaignsPage'));
+const AdminOperationsPage = lazyWithReload(() => import('@/modules/analytics-reporting/pages/AdminOperationsPage'));
 const PayoutQueuePage = lazyWithReload(() => import('@/modules/payout-disbursement/pages/PayoutQueuePage'));
 
 function RouteLoadingFallback() {
@@ -191,6 +194,14 @@ function AppRoutes() {
           </RequireGuest>
         }
       />
+      <Route
+        path="/verify-email"
+        element={
+          <GuestLayout>
+            <VerifyEmailPage />
+          </GuestLayout>
+        }
+      />
       <Route path="/terms" element={<LegalPolicyPage section="terms" />} />
       <Route path="/privacy" element={<LegalPolicyPage section="privacy" />} />
       <Route path="/anti-fraud" element={<LegalPolicyPage section="anti-fraud" />} />
@@ -333,6 +344,42 @@ function AppRoutes() {
             <RequireRole allowedRoles={['admin']}>
               <AuthenticatedLayout user={user} onLogout={handleLogout}>
                 <AdminCampaignsPage />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/users"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <AdminUsersPage />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/tickets"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <AdminOperationsPage section="tickets" />
+              </AuthenticatedLayout>
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/audit-logs"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['admin']}>
+              <AuthenticatedLayout user={user} onLogout={handleLogout}>
+                <AdminOperationsPage section="audit" />
               </AuthenticatedLayout>
             </RequireRole>
           </RequireAuth>
