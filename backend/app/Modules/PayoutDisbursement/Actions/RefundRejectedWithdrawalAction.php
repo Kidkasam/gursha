@@ -7,6 +7,8 @@ namespace App\Modules\PayoutDisbursement\Actions;
 use App\Modules\LedgerWallet\Contracts\WalletBalanceInterface;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\WithdrawalStatus;
+use App\Shared\Notifications\PlatformEventNotification;
+use App\Shared\Support\LifecycleNotifier;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -54,6 +56,17 @@ class RefundRejectedWithdrawalAction
                     throw new RuntimeException("Failed to reverse ledger funds for withdrawal [{$withdrawal->reference}].");
                 }
             }
+
+            $user = $withdrawal->user;
+            $reference = (string) $withdrawal->reference;
+            $amountEtb = number_format((float) $withdrawal->amount, 2);
+
+            DB::afterCommit(static function () use ($user, $reference, $amountEtb, $reason): void {
+                LifecycleNotifier::notifyIfEmailVerified(
+                    $user,
+                    PlatformEventNotification::payoutRejected($reference, $amountEtb, $reason)
+                );
+            });
 
             return $withdrawal->fresh();
         });

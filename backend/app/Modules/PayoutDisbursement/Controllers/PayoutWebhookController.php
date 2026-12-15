@@ -9,7 +9,9 @@ use App\Modules\PayoutDisbursement\Actions\RefundRejectedWithdrawalAction;
 use App\Modules\PayoutDisbursement\Events\PayoutDisbursedEvent;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\WithdrawalStatus;
+use App\Shared\Notifications\PlatformEventNotification;
 use App\Shared\Services\PaymentWebhookVerifier;
+use App\Shared\Support\LifecycleNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -88,7 +90,18 @@ class PayoutWebhookController extends Controller
                     'processed_at' => now(),
                 ]);
 
-                DB::afterCommit(fn () => PayoutDisbursedEvent::dispatch($locked));
+                DB::afterCommit(static function () use ($locked): void {
+                    PayoutDisbursedEvent::dispatch($locked);
+                    $methodValue = $locked->method instanceof \BackedEnum ? $locked->method->value : (string) $locked->method;
+                    LifecycleNotifier::notifyIfEmailVerified(
+                        $locked->user,
+                        PlatformEventNotification::payoutCompleted(
+                            (string) $locked->reference,
+                            number_format((float) $locked->amount, 2),
+                            strtoupper($methodValue)
+                        )
+                    );
+                });
 
                 return $locked;
             });
