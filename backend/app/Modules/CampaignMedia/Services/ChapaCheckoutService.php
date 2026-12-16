@@ -110,15 +110,15 @@ class ChapaCheckoutService
         ?string $proofNote = null,
         ?string $bankProvider = null
     ): CampaignDeposit {
-        $normalizedRef = strtoupper(trim($bankReference));
+        $normalizedRef = trim($bankReference);
 
-        if ($normalizedRef === '' || preg_match('/^[A-Z0-9_-]{6,64}$/', $normalizedRef) !== 1) {
+        if ($normalizedRef === '' || preg_match('/^[A-Za-z0-9_-]{6,64}$/', $normalizedRef) !== 1) {
             throw new \InvalidArgumentException('A valid 6-64 character bank or Telebirr transaction reference is required.');
         }
 
         $duplicateExists = CampaignDeposit::query()
             ->where('gateway', 'manual_bank')
-            ->where('gateway_reference', $normalizedRef)
+            ->whereRaw('LOWER(gateway_reference) = ?', [strtolower($normalizedRef)])
             ->exists();
 
         if ($duplicateExists) {
