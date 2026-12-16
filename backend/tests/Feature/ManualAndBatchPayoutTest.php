@@ -85,7 +85,7 @@ class ManualAndBatchPayoutTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'PAYOUT_COMPLETED_MANUAL',
-            'target_id' => $withdrawal->id,
+            'target_id' => (string) $withdrawal->id,
         ]);
 
         Notification::assertSentTo($this->viewer1, PlatformEventNotification::class);
