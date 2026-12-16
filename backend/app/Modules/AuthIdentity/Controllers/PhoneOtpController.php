@@ -39,7 +39,8 @@ class PhoneOtpController extends Controller
             ], 429);
         }
 
-        if (Cache::has("otp_cooldown_{$phone}")) {
+        $cooldownUntil = Cache::get("otp_cooldown_{$phone}");
+        if ($cooldownUntil === true || (is_numeric($cooldownUntil) && (int) $cooldownUntil > now()->timestamp)) {
             return response()->json([
                 'message' => 'Please wait 60 seconds before requesting another verification code.',
             ], 429);

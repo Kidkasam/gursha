@@ -21,7 +21,7 @@ class SendPhoneOtpAction
         // Store only the keyed digest in cache (never plaintext OTP) and start resend cooldown.
         // Only the per-code attempt counter resets here; cumulative failure lockouts persist across resends.
         Cache::put("otp_hash_{$phone}", $otpHash, now()->addMinutes(5));
-        Cache::put("otp_cooldown_{$phone}", true, now()->addSeconds(60));
+        Cache::put("otp_cooldown_{$phone}", now()->addSeconds(60)->timestamp, now()->addSeconds(60));
         Cache::forget("otp_attempts_{$phone}");
 
         // Dispatch via SMS gateway

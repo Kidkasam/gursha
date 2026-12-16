@@ -320,10 +320,18 @@ class PasswordRecoveryAndSupportTest extends TestCase
             }
 
             $this->travel(65)->seconds();
+
+            foreach (['auth-otp-send', 'auth-otp-verify'] as $limiter) {
+                $userKey = (string) $this->viewer->id;
+                RateLimiter::clear(md5($limiter . $userKey));
+                RateLimiter::clear($limiter . ':' . $userKey);
+            }
         }
 
         // Resending or verifying after hitting cumulative failure cap remains locked at 429
-        $this->postJson('/api/auth/otp/send', ['phone' => '0911223344'])->assertStatus(429);
+        $this->postJson('/api/auth/otp/send', ['phone' => '0911223344'])
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Too many failed OTP attempts. Verification is temporarily locked for 1 hour.');
         $this->postJson('/api/auth/otp/verify', [
             'phone' => '0911223344',
             'code' => '123456',
