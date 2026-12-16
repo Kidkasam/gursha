@@ -223,11 +223,11 @@ class CampaignMediaAndClosureTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'DEPOSIT_APPROVED',
-            'target_id' => $depositId,
+            'target_id' => (string) $depositId,
         ]);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'DEPOSIT_REJECTED',
-            'target_id' => $topUpDepositId,
+            'target_id' => (string) $topUpDepositId,
         ]);
         $this->assertSame('failed', CampaignDeposit::findOrFail($topUpDepositId)->status);
     }
@@ -355,7 +355,7 @@ class CampaignMediaAndClosureTest extends TestCase
         $this->assertSame('completed', CampaignDeposit::findOrFail($autoDepositId)->status);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'DEPOSIT_AUTO_VERIFIED',
-            'target_id' => $autoDepositId,
+            'target_id' => (string) $autoDepositId,
         ]);
 
         // 2. Underpaid receipt stays pending and does not credit escrow
