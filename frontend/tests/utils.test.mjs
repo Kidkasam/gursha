@@ -65,9 +65,19 @@ test('ContactUsSection posts real tickets to API instead of faking client codes'
   assert.equal(contactCode.includes('Math.random()'), false);
 });
 
-test('App registers recovery and legal policy routes', () => {
+test('App registers recovery, verification, admin operations, and legal policy routes', () => {
   const appCode = fs.readFileSync(path.join(srcRoot, 'App.jsx'), 'utf8');
-  for (const route of ['/forgot-password', '/reset-password', '/terms', '/privacy', '/anti-fraud']) {
+  for (const route of [
+    '/forgot-password',
+    '/reset-password',
+    '/verify-email',
+    '/admin/users',
+    '/admin/tickets',
+    '/admin/audit-logs',
+    '/terms',
+    '/privacy',
+    '/anti-fraud',
+  ]) {
     assert.equal(appCode.includes(`path="${route}"`), true, `Missing route ${route} in App.jsx`);
   }
 });

@@ -19,6 +19,9 @@ class VerifyDeviceFingerprint
     {
         $fingerprint = trim((string) ($request->header('X-Device-Fingerprint') ?: $request->input('device_fingerprint', '')));
         $user = $request->user();
+        $rawCookie = $request->cookie(VerifyDeviceFingerprintAction::DEVICE_ATTESTATION_COOKIE);
+        $serverDeviceHash = VerifyDeviceFingerprintAction::extractServerDeviceHash(is_string($rawCookie) ? $rawCookie : null);
+        $mintedCookie = null;
 
         if ($user) {
             if ($mode === 'required' && ! VerifyDeviceFingerprintAction::isValidFormat($fingerprint)) {
@@ -28,15 +31,28 @@ class VerifyDeviceFingerprint
             }
 
             if ($fingerprint !== '') {
+                if ($serverDeviceHash === null) {
+                    $minted = VerifyDeviceFingerprintAction::mintSignedCookie($request);
+                    $serverDeviceHash = $minted['server_hash'];
+                    $mintedCookie = $minted['cookie'];
+                }
+
                 $this->verifyDeviceFingerprintAction->execute(
                     user: $user,
                     fingerprintHash: $fingerprint,
                     ipAddress: $request->ip(),
-                    userAgent: $request->userAgent()
+                    userAgent: $request->userAgent(),
+                    serverDeviceHash: $serverDeviceHash
                 );
             }
         }
 
-        return $next($request);
+        $response = $next($request);
+
+        if ($mintedCookie !== null) {
+            $response->headers->setCookie($mintedCookie);
+        }
+
+        return $response;
     }
 }

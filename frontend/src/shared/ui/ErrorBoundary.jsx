@@ -1,4 +1,5 @@
 import React from 'react';
+import { reportClientError } from '@/shared/utils';
 
 export class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -12,6 +13,7 @@ export class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('Gursha UI ErrorBoundary caught an error:', error, errorInfo);
+    reportClientError({ error, component: 'ErrorBoundary' });
   }
 
   handleReload = () => {

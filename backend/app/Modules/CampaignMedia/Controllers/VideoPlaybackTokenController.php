@@ -8,13 +8,18 @@ use App\Http\Controllers\Controller;
 use App\Modules\CampaignMedia\Actions\GenerateSignedVideoTokenAction;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\CampaignStatus;
+use App\Shared\Services\CdnTokenSigner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class VideoPlaybackTokenController extends Controller
 {
-    public function generate(Request $request, int $id, GenerateSignedVideoTokenAction $action): JsonResponse
-    {
+    public function generate(
+        Request $request,
+        int $id,
+        GenerateSignedVideoTokenAction $action,
+        CdnTokenSigner $signer
+    ): JsonResponse {
         $campaign = Campaign::findOrFail($id);
         $user = $request->user();
 
@@ -31,15 +36,22 @@ class VideoPlaybackTokenController extends Controller
             ], 403);
         }
 
-        $token = $action->execute($campaign, (int) $user->id);
+        if (! empty($campaign->media_path)) {
+            $token = $signer->signLocalStream((int) $campaign->id, (int) $user->id, 3600);
+            $streamUrl = "/api/campaigns/{$campaign->id}/stream?token=" . urlencode($token);
+        } else {
+            $token = $action->execute($campaign, (int) $user->id);
+            $streamUrl = $campaign->video_url;
+        }
 
         return response()->json([
             'message' => 'Playback token generated successfully.',
-            'data'    => [
+            'data' => [
                 'campaign_id' => $campaign->id,
-                'token'       => $token,
-                'video_url'   => $campaign->video_url,
-                'expires_in'  => 3600,
+                'token' => $token,
+                'video_url' => $campaign->video_url,
+                'stream_url' => $streamUrl,
+                'expires_in' => 3600,
             ],
         ], 200);
     }

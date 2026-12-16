@@ -56,6 +56,9 @@ export function useVerificationSession() {
           if (tokenData?.token) {
             sessionData.playback_token = tokenData.token;
           }
+          if (tokenData?.stream_url) {
+            sessionData.stream_url = tokenData.stream_url;
+          }
           if (tokenData?.video_url && !sessionData.video_url) {
             sessionData.video_url = tokenData.video_url;
           }

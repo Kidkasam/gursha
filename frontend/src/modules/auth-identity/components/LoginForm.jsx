@@ -41,7 +41,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
       return;
     }
 
-    let cleanPhone = phone.trim().replace(/[\s\-\(\)]+/g, '');
+    let cleanPhone = phone.trim().replace(/[\s()-]+/g, '');
     if (cleanPhone.startsWith('09') || cleanPhone.startsWith('07')) {
       cleanPhone = '+251' + cleanPhone.slice(1);
     }

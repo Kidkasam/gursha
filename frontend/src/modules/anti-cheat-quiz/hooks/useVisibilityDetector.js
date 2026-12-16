@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 
 export function useVisibilityDetector() {
-  const [isTabVisible, setIsTabVisible] = useState(!document.hidden);
+  const [isTabVisible, setIsTabVisible] = useState(
+    () => (typeof document !== 'undefined' ? !document.hidden : true)
+  );
   const [blurCount, setBlurCount] = useState(0);
 
   useEffect(() => {

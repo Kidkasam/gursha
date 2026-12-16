@@ -86,4 +86,17 @@ return [
         'replay_window_seconds' => (int) env('WEBHOOK_REPLAY_WINDOW_SECONDS', 300),
     ],
 
+    'verify_et' => [
+        'enabled' => (bool) env('VERIFY_ET_ENABLED', false),
+        'api_key' => env('VERIFY_ET_API_KEY'),
+        'base_url' => env('VERIFY_ET_BASE_URL', 'https://verify.et/api/v1'),
+        'expected_account' => env('VERIFY_ET_EXPECTED_ACCOUNT'),
+        'timeout' => (int) env('VERIFY_ET_TIMEOUT', 15),
+    ],
+
+    'monitoring' => [
+        'sentry_dsn' => env('SENTRY_LARAVEL_DSN'),
+        'error_webhook_url' => env('ERROR_WEBHOOK_URL'),
+    ],
+
 ];

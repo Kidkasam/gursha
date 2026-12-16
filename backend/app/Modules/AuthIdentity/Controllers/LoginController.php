@@ -7,11 +7,12 @@ namespace App\Modules\AuthIdentity\Controllers;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Modules\AuthIdentity\Actions\AuthenticateUserAction;
+use App\Modules\AuthIdentity\Actions\VerifyDeviceFingerprintAction;
 use App\Modules\AuthIdentity\Requests\LoginRequest;
 use App\Modules\AuthIdentity\Resources\UserResource;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
+use Symfony\Component\HttpFoundation\Response;
 
 class LoginController extends Controller
 {
@@ -19,7 +20,7 @@ class LoginController extends Controller
         private readonly AuthenticateUserAction $authenticateUserAction
     ) {}
 
-    public function __invoke(LoginRequest $request): JsonResponse
+    public function __invoke(LoginRequest $request): Response
     {
         $useCookieSession = EnsureFrontendRequestsAreStateful::fromFrontend($request) && $request->hasSession();
         $result = $this->authenticateUserAction->execute($request->validated(), issueToken: ! $useCookieSession);
@@ -43,6 +44,9 @@ class LoginController extends Controller
             $payload['token'] = $result['token'];
         }
 
-        return response()->json($payload, 200);
+        return VerifyDeviceFingerprintAction::attachAttestationCookieIfMissing(
+            $request,
+            response()->json($payload, 200)
+        );
     }
 }

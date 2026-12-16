@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Modules\AuthIdentity\Models\User;
+use App\Shared\Enums\UserRole;
+use App\Shared\Models\AuditLog;
+use App\Shared\Models\SupportTicket;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AdvertiserSignupAndAdminOperationsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $viewer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Notification::fake();
+
+        $this->admin = User::create([
+            'name' => 'Control Admin',
+            'phone' => '+251933000001',
+            'email' => 'admin-ops@gursha.et',
+            'password' => bcrypt('secret1234'),
+            'role' => UserRole::ADMIN,
+            'phone_verified_at' => now(),
+            'email_verified_at' => now(),
+        ]);
+
+        $this->viewer = User::create([
+            'name' => 'Abebe Viewer',
+            'phone' => '+251911000010',
+            'email' => 'abebe@gursha.et',
+            'password' => bcrypt('secret1234'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+    }
+
+    public function test_self_serve_advertiser_signup_requires_company_and_blocks_admin_escalation(): void
+    {
+        // Attempting admin self-registration is blocked
+        $this->postJson('/api/auth/register', [
+            'name' => 'Fake Admin',
+            'phone' => '0911777888',
+            'email' => 'fakeadmin@example.com',
+            'role' => 'admin',
+            'company_name' => 'Fake Org',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['role']);
+
+        // Advertiser without company_name is rejected
+        $this->postJson('/api/auth/register', [
+            'name' => 'Brand Rep',
+            'phone' => '0911777889',
+            'email' => 'brandrep@example.com',
+            'role' => 'advertiser',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['company_name']);
+
+        // Valid advertiser self-registration succeeds without viewer-only DOB/gender
+        $res = $this->postJson('/api/auth/register', [
+            'name' => 'Hanna Tesfaye',
+            'phone' => '0911888999',
+            'email' => 'hanna@dashen.example.com',
+            'role' => 'advertiser',
+            'company_name' => 'Dashen Roasters PLC',
+            'city' => 'Addis Ababa',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+        ]);
+
+        $res->assertCreated()
+            ->assertJsonPath('data.role', 'advertiser')
+            ->assertJsonPath('data.company_name', 'Dashen Roasters PLC')
+            ->assertJsonPath('data.email_verified', false);
+
+        $this->assertDatabaseHas('users', [
+            'phone' => '0911888999',
+            'role' => UserRole::ADVERTISER->value,
+            'company_name' => 'Dashen Roasters PLC',
+        ]);
+    }
+
+    public function test_admin_can_list_users_switch_role_and_suspend_revoking_access(): void
+    {
+        Sanctum::actingAs($this->viewer);
+        $this->getJson('/api/auth/admin/users')->assertStatus(403);
+
+        Sanctum::actingAs($this->admin);
+        $listRes = $this->getJson('/api/auth/admin/users?q=Abebe');
+        $listRes->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $this->viewer->id)
+            ->assertJsonPath('summary.total', 2)
+            ->assertJsonPath('summary.viewers', 1);
+
+        // Promote viewer to advertiser
+        $this->patchJson("/api/auth/admin/users/{$this->viewer->id}/role", [
+            'role' => 'advertiser',
+            'company_name' => 'Abebe Media PLC',
+        ])->assertOk()
+            ->assertJsonPath('data.role', 'advertiser')
+            ->assertJsonPath('data.company_name', 'Abebe Media PLC');
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'USER_ROLE_UPDATED',
+            'target_id' => (string) $this->viewer->id,
+        ]);
+
+        // Admin cannot suspend another admin or self
+        $this->patchJson("/api/auth/admin/users/{$this->admin->id}/suspension", [
+            'suspended' => true,
+        ])->assertStatus(422);
+
+        // Issue a personal access token for the viewer, then suspend the user
+        $plainToken = $this->viewer->createToken('test-token')->plainTextToken;
+
+        $this->patchJson("/api/auth/admin/users/{$this->viewer->id}/suspension", [
+            'suspended' => true,
+            'reason' => 'Automated click-farm behavior',
+        ])->assertOk()
+            ->assertJsonPath('data.suspended', true);
+
+        // Bearer tokens were purged
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+
+        // Clear cached Sanctum guard user from earlier admin request before probing bearer token
+        $this->app->make('auth')->forgetGuards();
+
+        // Suspended account cannot authenticate with previously issued token or log in
+        $this->withHeaders(['Authorization' => "Bearer {$plainToken}"])
+            ->getJson('/api/auth/me')
+            ->assertStatus(401);
+
+        $this->postJson('/api/auth/login', [
+            'phone' => $this->viewer->phone,
+            'password' => 'secret1234',
+        ])->assertStatus(403);
+
+        // Reactivating restores sign-in access
+        Sanctum::actingAs($this->admin);
+        $this->patchJson("/api/auth/admin/users/{$this->viewer->id}/suspension", [
+            'suspended' => false,
+        ])->assertOk()
+            ->assertJsonPath('data.suspended', false);
+
+        $this->postJson('/api/auth/login', [
+            'phone' => $this->viewer->phone,
+            'password' => 'secret1234',
+        ])->assertOk();
+    }
+
+    public function test_admin_can_review_support_tickets_and_query_audit_logs(): void
+    {
+        $ticketRes = $this->postJson('/api/support/contact', [
+            'topic' => 'payout',
+            'name' => 'Kebede Alemu',
+            'contact' => '0911445566',
+            'message' => 'My Telebirr cashout status stayed pending.',
+        ])->assertCreated();
+
+        $ticketId = (int) $ticketRes->json('data.id');
+        $ticketCode = (string) $ticketRes->json('data.ticket_code');
+
+        Sanctum::actingAs($this->viewer);
+        $this->getJson('/api/admin/support-tickets')->assertStatus(403);
+        $this->getJson('/api/admin/audit-logs')->assertStatus(403);
+
+        Sanctum::actingAs($this->admin);
+
+        $this->getJson("/api/admin/support-tickets?status=open&q={$ticketCode}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.ticket_code', $ticketCode)
+            ->assertJsonPath('summary.open', 1);
+
+        $this->patchJson("/api/admin/support-tickets/{$ticketId}", [
+            'status' => 'resolved',
+            'admin_notes' => 'Verified reference in Chapa queue and cleared.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'resolved')
+            ->assertJsonPath('data.admin_notes', 'Verified reference in Chapa queue and cleared.')
+            ->assertJsonPath('data.resolver_name', $this->admin->name);
+
+        $ticket = SupportTicket::findOrFail($ticketId);
+        $this->assertSame($this->admin->id, $ticket->resolved_by);
+        $this->assertNotNull($ticket->resolved_at);
+
+        $auditRes = $this->getJson('/api/admin/audit-logs?action=SUPPORT_TICKET_UPDATED');
+        $auditRes->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.action', 'SUPPORT_TICKET_UPDATED')
+            ->assertJsonPath('data.0.actor.id', $this->admin->id);
+
+        $this->assertContains('SUPPORT_TICKET_UPDATED', $auditRes->json('actions'));
+        $this->assertTrue(AuditLog::where('action', 'SUPPORT_TICKET_UPDATED')->exists());
+    }
+}

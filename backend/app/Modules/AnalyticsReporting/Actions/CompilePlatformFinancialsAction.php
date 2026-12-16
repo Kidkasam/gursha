@@ -16,7 +16,7 @@ use App\Shared\Enums\WithdrawalStatus;
 class CompilePlatformFinancialsAction
 {
     public function __construct(
-        private readonly BuildTimeSeriesAction $timeSeriesAction = new BuildTimeSeriesAction()
+        private readonly BuildTimeSeriesAction $timeSeriesAction = new BuildTimeSeriesAction
     ) {}
 
     /**
@@ -27,26 +27,29 @@ class CompilePlatformFinancialsAction
     public function execute(int $days = 30): array
     {
         // 1. Campaign Escrow & Ad Spend
-        $totalCommittedBudget = (float) Campaign::query()->sum('budget');
-        $remainingEscrowBudget = (float) Campaign::query()->sum('remaining_budget');
-        $consumedAdSpend = max(0.0, $totalCommittedBudget - $remainingEscrowBudget);
+        $campaignStats = Campaign::query()
+            ->selectRaw('COALESCE(SUM(budget), 0) as total_committed')
+            ->selectRaw('COALESCE(SUM(remaining_budget), 0) as remaining_escrow')
+            ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as active_count', [CampaignStatus::ACTIVE->value])
+            ->first();
 
-        $activeCampaignsCount = Campaign::query()
-            ->where('status', CampaignStatus::ACTIVE)
-            ->count();
+        $totalCommittedBudget = (float) ($campaignStats->total_committed ?? 0);
+        $remainingEscrowBudget = (float) ($campaignStats->remaining_escrow ?? 0);
+        $consumedAdSpend = max(0.0, $totalCommittedBudget - $remainingEscrowBudget);
+        $activeCampaignsCount = (int) ($campaignStats->active_count ?? 0);
 
         // 2. Viewer Ledger & Disbursement
         $totalViewerRewards = (float) WalletLedger::query()
             ->where('type', LedgerEntryType::CREDIT_REWARD)
             ->sum('amount');
 
-        $totalDisbursed = (float) WithdrawalRequest::query()
-            ->where('status', WithdrawalStatus::COMPLETED)
-            ->sum('amount');
+        $payoutStats = WithdrawalRequest::query()
+            ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN amount ELSE 0 END), 0) as total_disbursed', [WithdrawalStatus::COMPLETED->value])
+            ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN amount ELSE 0 END), 0) as pending_disbursements', [WithdrawalStatus::PENDING->value])
+            ->first();
 
-        $pendingDisbursements = (float) WithdrawalRequest::query()
-            ->where('status', WithdrawalStatus::PENDING)
-            ->sum('amount');
+        $totalDisbursed = (float) ($payoutStats->total_disbursed ?? 0);
+        $pendingDisbursements = (float) ($payoutStats->pending_disbursements ?? 0);
 
         // 3. Platform Gross Profit & Margins
         $grossProfit = max(0.0, $consumedAdSpend - $totalViewerRewards);
@@ -55,9 +58,15 @@ class CompilePlatformFinancialsAction
             : 0.0;
 
         // 4. Global Anti-Fraud & Attention Telemetry
-        $totalViews = AdInteraction::query()->count();
-        $completedViews = AdInteraction::query()->where('completed', true)->count();
-        $quizPassedCount = AdInteraction::query()->where('quiz_passed', true)->count();
+        $interactionStats = AdInteraction::query()
+            ->selectRaw('COUNT(*) as total_views')
+            ->selectRaw('COALESCE(SUM(CASE WHEN completed = true THEN 1 ELSE 0 END), 0) as completed_views')
+            ->selectRaw('COALESCE(SUM(CASE WHEN quiz_passed = true THEN 1 ELSE 0 END), 0) as quiz_passed_count')
+            ->first();
+
+        $totalViews = (int) ($interactionStats->total_views ?? 0);
+        $completedViews = (int) ($interactionStats->completed_views ?? 0);
+        $quizPassedCount = (int) ($interactionStats->quiz_passed_count ?? 0);
 
         $overallComprehension = $completedViews > 0
             ? round(($quizPassedCount / $completedViews) * 100, 1)
@@ -69,11 +78,9 @@ class CompilePlatformFinancialsAction
 
         $blockedSkips = AdInteraction::query()
             ->whereNotNull('telemetry_flags')
-            ->get(['telemetry_flags'])
-            ->filter(function ($row) {
-                $flags = $row->telemetry_flags ?? [];
-                return !empty($flags);
-            })
+            ->select(['id', 'telemetry_flags'])
+            ->lazyById(500)
+            ->filter(fn ($row): bool => ! empty($row->telemetry_flags))
             ->count();
 
         // 5. Real Ethiopian City Aggregation (Survey responses first, else authenticated AdInteractions)
@@ -103,6 +110,7 @@ class CompilePlatformFinancialsAction
             ->map(function ($req) {
                 $statusVal = $req->status instanceof \BackedEnum ? $req->status->value : (string) $req->status;
                 $methodVal = $req->method instanceof \BackedEnum ? $req->method->value : (string) $req->method;
+
                 return [
                     'id' => 'payout-' . $req->id,
                     'title' => ucfirst($statusVal) . ' ' . strtoupper($methodVal) . ' payout #' . $req->id,

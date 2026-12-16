@@ -33,6 +33,15 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   const [step, setStep] = useState('profile'); // 'profile' | 'otp'
   
   // Form fields
+  const [accountRole, setAccountRole] = useState(() => {
+    try {
+      const requested = new URLSearchParams(window.location.search).get('role');
+      return requested === 'advertiser' ? 'advertiser' : 'viewer';
+    } catch {
+      return 'viewer';
+    }
+  });
+  const [companyName, setCompanyName] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -57,7 +66,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   const [devOtp, setDevOtp] = useState('');
 
   const normalizePhone = (raw) => {
-    let clean = String(raw || '').trim().replace(/[\s\-\(\)]+/g, '');
+    let clean = String(raw || '').trim().replace(/[\s()-]+/g, '');
     if (clean.startsWith('+251')) {
       clean = '0' + clean.slice(4);
     } else if (clean.startsWith('251')) {
@@ -89,19 +98,25 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     } else if (!/^0[79]\d{8}$/.test(cleanPhone)) {
       errs.phone = t('auth.invalidEthPhoneErr');
     }
-    if (!birthDate) {
-      errs.birth_date = t('auth.dobRequiredErr');
-    } else {
-      const dob = new Date(birthDate);
-      const today = new Date();
-      let age = today.getFullYear() - dob.getFullYear();
-      const m = today.getMonth() - dob.getMonth();
-      if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
-      if (age < 18) {
-        errs.birth_date = t('auth.minAge18Err');
+    if (accountRole === 'advertiser') {
+      if (!companyName.trim() || companyName.trim().length < 2) {
+        errs.company_name = t('auth.companyRequiredErr');
       }
+    } else {
+      if (!birthDate) {
+        errs.birth_date = t('auth.dobRequiredErr');
+      } else {
+        const dob = new Date(birthDate);
+        const today = new Date();
+        let age = today.getFullYear() - dob.getFullYear();
+        const m = today.getMonth() - dob.getMonth();
+        if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+        if (age < 18) {
+          errs.birth_date = t('auth.minAge18Err');
+        }
+      }
+      if (!gender) errs.gender = t('auth.genderRequiredErr');
     }
-    if (!gender) errs.gender = t('auth.genderRequiredErr');
     if (password.length < 8) errs.password = t('auth.passwordMin8Err');
     if (password !== passwordConfirmation) errs.password_confirmation = t('auth.passwordMismatchErr');
     const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
@@ -118,8 +133,10 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         name: fullName,
         phone: cleanPhone,
         email: cleanEmail,
-        birth_date: birthDate,
-        gender,
+        role: accountRole,
+        ...(accountRole === 'advertiser'
+          ? { company_name: companyName.trim() }
+          : { birth_date: birthDate, gender }),
         city,
         password,
         password_confirmation: passwordConfirmation,
@@ -152,9 +169,9 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   const handleVerifyOtp = async (code) => {
     setGeneralError('');
     try {
-      await verifyOtp({ phone: normalizePhone(phone), code });
+      const verified = await verifyOtp({ phone: normalizePhone(phone), code });
       showToast(t('auth.phoneVerifiedSuccessToast'), 'success');
-      onSuccess?.();
+      onSuccess?.(verified);
     } catch (err) {
       const msg = err.response?.data?.message || t('auth.otpInvalidErr');
       setGeneralError(msg);
@@ -169,7 +186,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         setDevOtp(res.dev_otp);
       }
       showToast(t('auth.otpResentToast'), 'info');
-    } catch (err) {
+    } catch {
       setGeneralError(t('auth.otpResendFailedErr'));
       showToast(t('auth.otpResendFailedToast'), 'error');
     }
@@ -263,6 +280,32 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         </div>
       )}
 
+      {/* Role Selector (Viewer vs Advertiser Brand) */}
+      <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800">
+        <button
+          type="button"
+          onClick={() => setAccountRole('viewer')}
+          className={`px-3 py-2 rounded-lg text-xs font-bold transition ${
+            accountRole === 'viewer'
+              ? 'bg-emerald-500 text-slate-950'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          {t('auth.roleViewerTab')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setAccountRole('advertiser')}
+          className={`px-3 py-2 rounded-lg text-xs font-bold transition ${
+            accountRole === 'advertiser'
+              ? 'bg-emerald-500 text-slate-950'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          {t('auth.roleAdvertiserTab')}
+        </button>
+      </div>
+
       {/* First & Last Name */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <TextInput
@@ -320,47 +363,67 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         required
       />
 
-      {/* Demographics Grid: Age Bracket & Gender (Required by Advertisers) */}
-      <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-zinc-200 uppercase tracking-wider">
-            {t('auth.targetingDemo')}
-          </span>
-          <span className="text-[11px] font-mono text-emerald-400 border-l-2 border-emerald-400 pl-2">
-            {t('auth.adMatching')}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Date of Birth */}
+      {accountRole === 'advertiser' ? (
+        <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 flex flex-col gap-3">
           <TextInput
-            type="date"
-            label={t('auth.dateOfBirth')}
-            value={birthDate}
-            onChange={(e) => setBirthDate(e.target.value)}
-            error={fieldErrors.birth_date}
+            label={t('profile.companyName')}
+            placeholder={t('profile.companyPlaceholder')}
+            value={companyName}
+            onChange={(e) => setCompanyName(e.target.value)}
+            error={fieldErrors.company_name}
+            required
           />
-
-          {/* Gender */}
           <Dropdown
-            label={t('auth.genderLabel')}
-            placeholder={t('auth.selectGender')}
-            value={gender}
-            onChange={(e) => setGender(e.target.value)}
-            options={GENDER_OPTIONS}
-            error={fieldErrors.gender}
+            label={t('profile.cityOrgField')}
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            options={CITY_OPTIONS}
+            error={fieldErrors.city}
           />
         </div>
+      ) : (
+        /* Demographics Grid: Age Bracket & Gender (Required by Advertisers) */
+        <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200 uppercase tracking-wider">
+              {t('auth.targetingDemo')}
+            </span>
+            <span className="text-[11px] font-mono text-emerald-400 border-l-2 border-emerald-400 pl-2">
+              {t('auth.adMatching')}
+            </span>
+          </div>
 
-        {/* City */}
-        <Dropdown
-          label={t('auth.currentCity')}
-          value={city}
-          onChange={(e) => setCity(e.target.value)}
-          options={CITY_OPTIONS}
-          error={fieldErrors.city}
-        />
-      </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Date of Birth */}
+            <TextInput
+              type="date"
+              label={t('auth.dateOfBirth')}
+              value={birthDate}
+              onChange={(e) => setBirthDate(e.target.value)}
+              error={fieldErrors.birth_date}
+            />
+
+            {/* Gender */}
+            <Dropdown
+              label={t('auth.genderLabel')}
+              placeholder={t('auth.selectGender')}
+              value={gender}
+              onChange={(e) => setGender(e.target.value)}
+              options={GENDER_OPTIONS}
+              error={fieldErrors.gender}
+            />
+          </div>
+
+          {/* City */}
+          <Dropdown
+            label={t('auth.currentCity')}
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            options={CITY_OPTIONS}
+            error={fieldErrors.city}
+          />
+        </div>
+      )}
 
       {/* Password & Confirmation */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

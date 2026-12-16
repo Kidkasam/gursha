@@ -14,17 +14,16 @@ return new class extends Migration
         Schema::create('withdrawal_requests', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-            $table->string('reference')->unique(); 
+            $table->string('reference')->unique();
             $table->decimal('amount', 12, 2);
-            $table->string('method'); 
+            $table->string('method');
             $table->string('account_number');
             $table->string('status')->default(WithdrawalStatus::PENDING->value);
-            $table->string('gateway_reference')->nullable(); 
-            $table->string('failure_reason')->nullable();   
+            $table->string('gateway_reference')->nullable();
+            $table->string('failure_reason')->nullable();
             $table->timestamp('processed_at')->nullable();
             $table->timestamps();
 
-         
             $table->index(['status', 'created_at']);
             $table->index(['user_id', 'created_at']);
         });

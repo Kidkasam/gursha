@@ -20,7 +20,7 @@ class ChapaCheckoutService
 {
     public function initializeDeposit(Campaign $campaign, User $advertiser, Money $amount): CampaignDeposit
     {
-        $reference = 'CAMP-DEP-'.$campaign->id.'-'.Str::upper(Str::random(8));
+        $reference = 'CAMP-DEP-' . $campaign->id . '-' . Str::upper(Str::random(8));
         $secretKey = (string) config('services.chapa.secret_key', '');
         $baseUrl = rtrim((string) config('services.chapa.base_url', 'https://api.chapa.co/v1'), '/');
 
@@ -41,7 +41,7 @@ class ChapaCheckoutService
                 'reference' => $reference,
                 'amount' => $amount->amount,
                 'gateway' => 'chapa',
-                'gateway_reference' => 'chapa_init_'.Str::random(12),
+                'gateway_reference' => 'chapa_init_' . Str::random(12),
                 'status' => 'pending',
                 'checkout_url' => $mockCheckoutUrl,
             ]);
@@ -94,16 +94,59 @@ class ChapaCheckoutService
 
             throw new \RuntimeException($errorMessage);
         } catch (Throwable $e) {
-            Log::error("Chapa Checkout Exception [{$reference}]: ".$e->getMessage());
+            Log::error("Chapa Checkout Exception [{$reference}]: " . $e->getMessage());
             throw $e;
         }
+    }
+
+    /**
+     * Record a manual bank or Telebirr transfer proof awaiting admin review.
+     */
+    public function initializeManualBankDeposit(
+        Campaign $campaign,
+        User $advertiser,
+        Money $amount,
+        string $bankReference,
+        ?string $proofNote = null,
+        ?string $bankProvider = null
+    ): CampaignDeposit {
+        $normalizedRef = strtoupper(trim($bankReference));
+
+        if ($normalizedRef === '' || preg_match('/^[A-Z0-9_-]{6,64}$/', $normalizedRef) !== 1) {
+            throw new \InvalidArgumentException('A valid 6-64 character bank or Telebirr transaction reference is required.');
+        }
+
+        $duplicateExists = CampaignDeposit::query()
+            ->where('gateway', 'manual_bank')
+            ->where('gateway_reference', $normalizedRef)
+            ->exists();
+
+        if ($duplicateExists) {
+            throw new \InvalidArgumentException('This bank transaction reference has already been submitted.');
+        }
+
+        $reference = 'BANK-DEP-' . $campaign->id . '-' . Str::upper(Str::random(8));
+        $cleanProvider = $bankProvider !== null && trim($bankProvider) !== '' ? strtolower(trim($bankProvider)) : null;
+
+        return CampaignDeposit::create([
+            'campaign_id' => $campaign->id,
+            'advertiser_id' => $advertiser->id,
+            'reference' => $reference,
+            'amount' => $amount->amount,
+            'gateway' => 'manual_bank',
+            'bank_provider' => $cleanProvider,
+            'gateway_reference' => $normalizedRef,
+            'status' => 'pending',
+            'checkout_url' => null,
+            'proof_note' => $proofNote !== null && trim($proofNote) !== '' ? trim($proofNote) : null,
+        ]);
     }
 
     /**
      * Actively verify a deposit against Chapa's /transaction/verify endpoint so both
      * localhost testing (without inbound webhooks) and return-URL callbacks stay consistent.
      *
-     * @return array{verified: bool, already_completed: bool, status: string, message: string, campaign?: Campaign}
+     * @return array{verified: bool, already_completed: bool, status: string, message: string, campaign?: ?Campaign}
      */
     public function verifyDeposit(CampaignDeposit $deposit, FinalizeCampaignDepositAction $finalizer): array
     {
@@ -113,7 +156,7 @@ class ChapaCheckoutService
                 'already_completed' => true,
                 'status' => 'completed',
                 'message' => 'Deposit already finalized.',
-                'campaign' => $deposit->campaign()->first(),
+                'campaign' => $deposit->campaign,
             ];
         }
 
@@ -132,7 +175,7 @@ class ChapaCheckoutService
                 'already_completed' => false,
                 'status' => 'completed',
                 'message' => 'Simulated deposit verified and campaign activated.',
-                'campaign' => $deposit->campaign()->first(),
+                'campaign' => $deposit->campaign,
             ];
         }
 

@@ -112,7 +112,7 @@ class RequestWithdrawalAction
                 );
             }
 
-            $reference = 'WD-'.date('Ymd').'-'.Str::upper(Str::random(8));
+            $reference = 'WD-' . date('Ymd') . '-' . Str::upper(Str::random(8));
 
             // 4. Debit available ledger balance using pessimistic row lock
             $debited = $this->walletBalance->debit($userId, $amount, $reference);

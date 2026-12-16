@@ -50,7 +50,7 @@ class TelegramVerificationService
         $botUsername = ltrim((string) config('services.telegram.bot_username'), '@');
 
         Cache::put(
-            self::SESSION_CACHE_PREFIX.$token,
+            self::SESSION_CACHE_PREFIX . $token,
             [
                 'phone' => $phone,
                 'status' => 'pending',
@@ -76,7 +76,7 @@ class TelegramVerificationService
      */
     public function getSessionStatus(string $token): array
     {
-        $session = Cache::get(self::SESSION_CACHE_PREFIX.$token);
+        $session = Cache::get(self::SESSION_CACHE_PREFIX . $token);
 
         if (! is_array($session)) {
             return [
@@ -135,7 +135,7 @@ class TelegramVerificationService
             return;
         }
 
-        $session = Cache::get(self::SESSION_CACHE_PREFIX.$startToken);
+        $session = Cache::get(self::SESSION_CACHE_PREFIX . $startToken);
         if (! is_array($session)) {
             $this->sendMessage(
                 $chatId,
@@ -156,7 +156,7 @@ class TelegramVerificationService
         }
 
         Cache::put(
-            self::CHAT_CACHE_PREFIX.$chatId,
+            self::CHAT_CACHE_PREFIX . $chatId,
             $startToken,
             now()->addSeconds(self::SESSION_TTL_SECONDS)
         );
@@ -164,7 +164,7 @@ class TelegramVerificationService
         $this->sendMessage(
             $chatId,
             "Welcome to Gursha! Tap the button below to verify your phone number ({$session['phone']}).\n\n"
-            .'ወደ ጉርሻ እንኳን በደህና መጡ! ስልክ ቁጥርዎን ለማረጋገጥ ከታች ያለውን ቁልፍ ይጫኑ።',
+            . 'ወደ ጉርሻ እንኳን በደህና መጡ! ስልክ ቁጥርዎን ለማረጋገጥ ከታች ያለውን ቁልፍ ይጫኑ።',
             [
                 'keyboard' => [[
                     [
@@ -180,7 +180,7 @@ class TelegramVerificationService
 
     private function handleSharedContact(string $chatId, int $fromId, array $contact): void
     {
-        $token = Cache::get(self::CHAT_CACHE_PREFIX.$chatId);
+        $token = Cache::get(self::CHAT_CACHE_PREFIX . $chatId);
         if (! is_string($token) || $token === '') {
             $this->sendMessage(
                 $chatId,
@@ -191,9 +191,9 @@ class TelegramVerificationService
             return;
         }
 
-        $session = Cache::get(self::SESSION_CACHE_PREFIX.$token);
+        $session = Cache::get(self::SESSION_CACHE_PREFIX . $token);
         if (! is_array($session)) {
-            Cache::forget(self::CHAT_CACHE_PREFIX.$chatId);
+            Cache::forget(self::CHAT_CACHE_PREFIX . $chatId);
             $this->sendMessage(
                 $chatId,
                 'This verification session expired. Return to Gursha and request a new link.',
@@ -276,13 +276,14 @@ class TelegramVerificationService
 
         Cache::forget("otp_{$contactPhone}");
         Cache::forget("otp_attempts_{$contactPhone}");
-        Cache::forget(self::CHAT_CACHE_PREFIX.$chatId);
+        Cache::forget("otp_total_failures_{$contactPhone}");
+        Cache::forget(self::CHAT_CACHE_PREFIX . $chatId);
 
         $session['status'] = 'verified';
         $session['error'] = null;
         $session['telegram_user_id'] = $contactUserId;
         Cache::put(
-            self::SESSION_CACHE_PREFIX.$token,
+            self::SESSION_CACHE_PREFIX . $token,
             $session,
             now()->addSeconds(self::SESSION_TTL_SECONDS)
         );
@@ -290,7 +291,7 @@ class TelegramVerificationService
         $this->sendMessage(
             $chatId,
             "✅ Verified! Phone {$contactPhone} is confirmed on Gursha. You can return to your browser now.\n\n"
-            ."✅ ተረጋግጧል! ስልክ ቁጥርዎ ({$contactPhone}) በጉርሻ ላይ ተረጋግጧል። አሁን ወደ ብራውዘርዎ ይመለሱ።",
+            . "✅ ተረጋግጧል! ስልክ ቁጥርዎ ({$contactPhone}) በጉርሻ ላይ ተረጋግጧል። አሁን ወደ ብራውዘርዎ ይመለሱ።",
             ['remove_keyboard' => true]
         );
     }
@@ -301,7 +302,7 @@ class TelegramVerificationService
         $session['error'] = $reason;
 
         Cache::put(
-            self::SESSION_CACHE_PREFIX.$token,
+            self::SESSION_CACHE_PREFIX . $token,
             $session,
             now()->addSeconds(self::SESSION_TTL_SECONDS)
         );
@@ -337,7 +338,7 @@ class TelegramVerificationService
 
             return true;
         } catch (Throwable $e) {
-            Log::warning('Telegram sendMessage exception: '.$e->getMessage());
+            Log::warning('Telegram sendMessage exception: ' . $e->getMessage());
 
             return false;
         }

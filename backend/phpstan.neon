@@ -1,0 +1,19 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app/
+    level: 5
+    tmpDir: storage/framework/cache/phpstan
+    treatPhpDocTypesAsCertain: false
+    databaseMigrationsPath:
+        - database/migrations
+        - app/Modules/AuthIdentity/Database/Migrations
+        - app/Modules/CampaignMedia/Database/Migrations
+        - app/Modules/AntiCheatQuiz/Database/Migrations
+        - app/Modules/LedgerWallet/Database/Migrations
+        - app/Modules/PayoutDisbursement/Database/Migrations
+        - app/Modules/AnalyticsReporting/Database/Migrations
+    ignoreErrors:
+        - '#Using nullsafe property access "\?->.*" on left side of \?\? is unnecessary#'

@@ -19,8 +19,11 @@ class AnalyticsAndCampaignModerationTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $advertiserA;
+
     private User $advertiserB;
+
     private User $viewer;
 
     protected function setUp(): void
@@ -220,6 +223,41 @@ class AnalyticsAndCampaignModerationTest extends TestCase
         $this->assertCount(4, $res->json('data.demographics.city_breakdown'));
     }
 
+    public function test_campaign_analytics_caps_recent_sessions_while_aggregating_all_views(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Bounded Session Feed Campaign',
+            'video_url' => 'https://example.com/bounded.mp4',
+            'budget' => 5000,
+            'remaining_budget' => 4775,
+            'reward_per_view' => 5.0,
+            'duration_seconds' => 30,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        for ($i = 0; $i < 45; $i++) {
+            AdInteraction::create([
+                'user_id' => $this->viewer->id,
+                'campaign_id' => $campaign->id,
+                'watched_seconds' => 30.0,
+                'completed' => true,
+                'quiz_passed' => true,
+            ]);
+        }
+
+        Sanctum::actingAs($this->advertiserA);
+
+        $res = $this->getJson("/api/analytics/campaign/{$campaign->id}?days=30");
+        $res->assertStatus(200)
+            ->assertJsonPath('data.total_views', 45)
+            ->assertJsonPath('data.completed_views', 45)
+            ->assertJsonPath('data.quiz_passed_count', 45)
+            ->assertJsonPath('data.outcomes.verified_passed', 45);
+
+        $this->assertCount(40, $res->json('data.recent_sessions'));
+    }
+
     public function test_managed_campaigns_scoping_and_moderation_status_toggle(): void
     {
         $campA = Campaign::create([
@@ -255,7 +293,17 @@ class AnalyticsAndCampaignModerationTest extends TestCase
         Sanctum::actingAs($this->admin);
         $this->getJson('/api/campaigns/manage')
             ->assertStatus(200)
-            ->assertJsonCount(2, 'data');
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.current_page', 1);
+
+        $this->getJson('/api/campaigns/manage?per_page=1&page=2')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.per_page', 1)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('data.0.id', $campA->id);
 
         $this->patchJson("/api/campaigns/{$campA->id}/status", ['status' => 'paused'])
             ->assertStatus(200)
@@ -274,9 +322,9 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'company_name' => 'Alpha Roasters PLC',
             'city' => 'Hawassa',
         ])->assertStatus(200)
-          ->assertJsonPath('data.name', 'Alpha Updated')
-          ->assertJsonPath('data.company_name', 'Alpha Roasters PLC')
-          ->assertJsonPath('data.city', 'Hawassa');
+            ->assertJsonPath('data.name', 'Alpha Updated')
+            ->assertJsonPath('data.company_name', 'Alpha Roasters PLC')
+            ->assertJsonPath('data.city', 'Hawassa');
 
         $start = now()->addHour()->toIso8601String();
         $end = now()->addDays(7)->toIso8601String();
@@ -289,7 +337,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'started_at' => $start,
             'completed_at' => $end,
         ])->assertStatus(201)
-          ->assertJsonPath('data.title', 'Scheduled Campaign');
+            ->assertJsonPath('data.title', 'Scheduled Campaign');
 
         $this->assertDatabaseHas('campaigns', [
             'title' => 'Scheduled Campaign',
@@ -325,5 +373,70 @@ class AnalyticsAndCampaignModerationTest extends TestCase
         $this->assertStringContainsString("'=SUM(1+1) Campaign", $csv);
         $this->assertStringContainsString("'@HYPERLINK(\"\"https://evil.test\"\")", $csv);
         $this->assertStringContainsString("'=cmd|/C calc!A0", $csv);
+    }
+
+    public function test_campaign_feed_returns_bounded_pagination_metadata(): void
+    {
+        for ($i = 1; $i <= 3; $i++) {
+            Campaign::create([
+                'advertiser_id' => $this->advertiserA->id,
+                'title' => "Feed Campaign {$i}",
+                'video_url' => "https://example.com/feed{$i}.mp4",
+                'budget' => 500,
+                'remaining_budget' => 500,
+                'reward_per_view' => 2.0 + $i,
+                'status' => CampaignStatus::ACTIVE,
+            ]);
+        }
+
+        Sanctum::actingAs($this->viewer);
+
+        $this->getJson('/api/campaigns/feed?per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 2);
+    }
+
+    public function test_analytics_snapshot_command_populates_analytics_reports_and_exposes_history(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Snapshot Ad',
+            'video_url' => 'https://example.com/snapshot.mp4',
+            'budget' => 1000,
+            'remaining_budget' => 900,
+            'reward_per_view' => 5.0,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        AdInteraction::create([
+            'user_id' => $this->viewer->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 30.0,
+            'completed' => true,
+            'quiz_passed' => true,
+        ]);
+
+        $this->artisan('analytics:snapshot --days=30')->assertExitCode(0);
+
+        $this->assertDatabaseHas('analytics_reports', [
+            'campaign_id' => null,
+            'total_views' => 1,
+            'quiz_passed_count' => 1,
+        ]);
+        $this->assertDatabaseHas('analytics_reports', [
+            'campaign_id' => $campaign->id,
+            'total_views' => 1,
+            'quiz_passed_count' => 1,
+        ]);
+
+        Sanctum::actingAs($this->admin);
+        $this->getJson('/api/analytics/admin/snapshots?scope=campaigns')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.campaign_id', $campaign->id);
     }
 }

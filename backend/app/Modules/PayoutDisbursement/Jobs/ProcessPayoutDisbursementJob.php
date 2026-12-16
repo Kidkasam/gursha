@@ -59,10 +59,10 @@ class ProcessPayoutDisbursementJob implements ShouldQueue
                 );
             }
         } catch (Throwable $e) {
-            Log::error("Payout job exception for withdrawal #{$withdrawal->id}: ".$e->getMessage());
+            Log::error("Payout job exception for withdrawal #{$withdrawal->id}: " . $e->getMessage());
 
             if ($this->attempts() >= $this->tries) {
-                $refundAction->execute($withdrawal->id, 'Exhausted retry attempts: '.$e->getMessage());
+                $refundAction->execute($withdrawal->id, 'Exhausted retry attempts: ' . $e->getMessage());
             } else {
                 throw $e; // Trigger job retry with backoff
             }

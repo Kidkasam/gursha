@@ -26,8 +26,11 @@ class PayoutWebhookTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+
     private User $advertiser;
+
     private string $chapaSecret = 'test_chapa_webhook_secret_key_123';
+
     private string $santimSecret = 'test_santim_webhook_token_xyz_456';
 
     protected function setUp(): void
@@ -36,7 +39,7 @@ class PayoutWebhookTest extends TestCase
 
         config([
             'services.chapa.webhook_secret' => $this->chapaSecret,
-            'services.santimpay.token'      => $this->santimSecret,
+            'services.santimpay.token' => $this->santimSecret,
         ]);
 
         $this->user = User::create([

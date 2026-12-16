@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureIdempotency;
 use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\VerifyDeviceFingerprint;
+use App\Shared\Support\ErrorReporter;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -24,6 +25,9 @@ return Application::configure(basePath: dirname(__DIR__))
         )));
         $middleware->trustProxies(at: count($trustedProxies) === 1 && $trustedProxies[0] === '*' ? '*' : $trustedProxies);
         $middleware->append(AttachCorrelationId::class);
+        $middleware->encryptCookies(except: [
+            \App\Modules\AuthIdentity\Actions\VerifyDeviceFingerprintAction::DEVICE_ATTESTATION_COOKIE,
+        ]);
         $middleware->statefulApi();
         $middleware->appendToGroup('api', EnsureSessionMatchesPassword::class);
         $middleware->alias([
@@ -34,5 +38,14 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->report(function (Throwable $e): void {
+            if ($e instanceof \Illuminate\Validation\ValidationException
+                || $e instanceof \Illuminate\Auth\AuthenticationException
+                || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+                return;
+            }
+
+            $request = app()->bound('request') ? request() : null;
+            ErrorReporter::reportThrowable($e, $request instanceof \Illuminate\Http\Request ? $request : null);
+        });
     })->create();

@@ -18,8 +18,8 @@ class WalletBalanceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'type'      => ['required', Rule::enum(LedgerEntryType::class)],
-            'amount'    => ['required', 'numeric', 'min:0.01'],
+            'type' => ['required', Rule::enum(LedgerEntryType::class)],
+            'amount' => ['required', 'numeric', 'min:0.01'],
             'reference' => ['required', 'string'],
         ];
     }

@@ -29,6 +29,18 @@ class EnsureSessionMatchesPassword
             return $next($request);
         }
 
+        if (method_exists($user, 'isSuspended') && $user->isSuspended()) {
+            if (Auth::guard('web')->check()) {
+                Auth::guard('web')->logout();
+            }
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return response()->json([
+                'message' => 'This account has been suspended.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $currentDigest = hash('sha256', (string) $user->password);
         if (! hash_equals($sessionDigest, $currentDigest)) {
             if (Auth::guard('web')->check()) {

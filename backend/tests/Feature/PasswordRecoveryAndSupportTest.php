@@ -19,10 +19,10 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
-use Symfony\Component\Mime\MessageConverter;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Sanctum\Sanctum;
+use Symfony\Component\Mime\MessageConverter;
 use Tests\TestCase;
 
 class PasswordRecoveryAndSupportTest extends TestCase
@@ -301,5 +301,40 @@ class PasswordRecoveryAndSupportTest extends TestCase
         $this->assertStringContainsString('/reset-password?token=test-reset-token', $html);
         $this->assertStringContainsString('Selam Dawit Mekonnen,', $text);
         $this->assertNotEmpty($email->getAttachments());
+    }
+
+    public function test_otp_enforces_cumulative_lockout_across_resends(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        // Simulate 3 resend rounds x 5 wrong guesses across separate 1-minute windows
+        for ($round = 0; $round < 3; $round++) {
+            $this->postJson('/api/auth/otp/send', ['phone' => '0911223344'])->assertOk();
+
+            for ($attempt = 0; $attempt < 5; $attempt++) {
+                $expectedStatus = ($round === 2 && $attempt === 4) ? 429 : 422;
+                $this->postJson('/api/auth/otp/verify', [
+                    'phone' => '0911223344',
+                    'code' => '000000',
+                ])->assertStatus($expectedStatus);
+            }
+
+            $this->travel(65)->seconds();
+
+            foreach (['auth-otp-send', 'auth-otp-verify'] as $limiter) {
+                $userKey = (string) $this->viewer->id;
+                RateLimiter::clear(md5($limiter . $userKey));
+                RateLimiter::clear($limiter . ':' . $userKey);
+            }
+        }
+
+        // Resending or verifying after hitting cumulative failure cap remains locked at 429
+        $this->postJson('/api/auth/otp/send', ['phone' => '0911223344'])
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Too many failed OTP attempts. Verification is temporarily locked for 1 hour.');
+        $this->postJson('/api/auth/otp/verify', [
+            'phone' => '0911223344',
+            'code' => '123456',
+        ])->assertStatus(429);
     }
 }

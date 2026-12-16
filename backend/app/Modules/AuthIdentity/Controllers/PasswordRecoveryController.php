@@ -11,12 +11,11 @@ use App\Modules\AuthIdentity\Requests\ChangePasswordRequest;
 use App\Modules\AuthIdentity\Requests\ForgotPasswordRequest;
 use App\Modules\AuthIdentity\Requests\ResetPasswordRequest;
 use App\Shared\Services\AuditLogger;
+use App\Shared\Support\SessionPurger;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class PasswordRecoveryController extends Controller
@@ -67,7 +66,7 @@ class PasswordRecoveryController extends Controller
 
                 // Revoke active bearer tokens and database web sessions after password recovery
                 $user->tokens()->delete();
-                $this->purgeUserDatabaseSessions($user->id);
+                SessionPurger::purgeDatabaseSessions($user->id);
 
                 event(new PasswordReset($user));
                 $resetUser = $user;
@@ -122,7 +121,7 @@ class PasswordRecoveryController extends Controller
         }
 
         $currentSessionId = $request->hasSession() ? $request->session()->getId() : null;
-        $this->purgeUserDatabaseSessions($user->id, $currentSessionId);
+        SessionPurger::purgeDatabaseSessions($user->id, $currentSessionId);
 
         if ($request->hasSession()) {
             $request->session()->regenerate(true);
@@ -143,19 +142,5 @@ class PasswordRecoveryController extends Controller
         return response()->json([
             'message' => 'Password updated successfully.',
         ], 200);
-    }
-
-    private function purgeUserDatabaseSessions(int $userId, ?string $exceptSessionId = null): void
-    {
-        $table = (string) config('session.table', 'sessions');
-        if (! Schema::hasTable($table)) {
-            return;
-        }
-
-        $query = DB::table($table)->where('user_id', $userId);
-        if ($exceptSessionId !== null && $exceptSessionId !== '') {
-            $query->where('id', '!=', $exceptSessionId);
-        }
-        $query->delete();
     }
 }

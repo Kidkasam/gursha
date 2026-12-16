@@ -27,7 +27,7 @@ class SupportTicketController extends Controller
             ],
         ]);
 
-        $ticketCode = 'GRS-'.Str::upper(Str::random(6));
+        $ticketCode = 'GRS-' . Str::upper(Str::random(6));
         $userId = $request->user('sanctum')?->id;
 
         $ticket = SupportTicket::create([

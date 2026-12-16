@@ -25,7 +25,7 @@ import {
 } from '@/modules/payout-disbursement';
 import { useTranslation } from '@/shared/i18n';
 import { formatETB, formatDate } from '@/shared/utils';
-import { useToast } from '@/shared/hooks';
+import { useToast, useVisibilityPolling } from '@/shared/hooks';
 
 const TIME_RANGES = [
   { label: '7d', days: 7 },
@@ -45,9 +45,17 @@ export default function AdminDashboard() {
   const { showToast } = useToast();
   const { t, lang } = useTranslation();
 
+  useVisibilityPolling(() => {
+    refetch(days);
+    fetchQueue('all');
+  }, 30000);
+
   const financials = overview?.financials;
   const telemetry = overview?.telemetry;
-  const rawSeries = Array.isArray(overview?.time_series) ? overview.time_series : [];
+  const rawSeries = useMemo(
+    () => (Array.isArray(overview?.time_series) ? overview.time_series : []),
+    [overview?.time_series]
+  );
   const rawRecentEvents = Array.isArray(overview?.recent_events) ? overview.recent_events : [];
 
   const totalCommitted = Number(financials?.total_committed_budget ?? 0);

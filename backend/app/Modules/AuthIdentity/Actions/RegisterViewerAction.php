@@ -6,22 +6,34 @@ namespace App\Modules\AuthIdentity\Actions;
 
 use App\Modules\AuthIdentity\Events\UserRegisteredEvent;
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\AuthIdentity\Services\EmailVerificationService;
 use App\Shared\Enums\UserRole;
 
 class RegisterViewerAction
 {
     public function __construct(
-        private readonly SendPhoneOtpAction $sendPhoneOtpAction
+        private readonly SendPhoneOtpAction $sendPhoneOtpAction,
+        private readonly ?EmailVerificationService $emailVerificationService = null
     ) {}
 
     public function execute(array $data): User
     {
+        $requestedRole = strtolower(trim((string) ($data['role'] ?? 'viewer')));
+        $role = $requestedRole === UserRole::ADVERTISER->value
+            ? UserRole::ADVERTISER
+            : UserRole::VIEWER;
+
+        $companyName = isset($data['company_name']) && trim((string) $data['company_name']) !== ''
+            ? trim((string) $data['company_name'])
+            : null;
+
         $user = User::create([
             'name' => $data['name'],
             'phone' => $data['phone'],
             'email' => isset($data['email']) ? strtolower(trim((string) $data['email'])) : null,
             'password' => $data['password'],
-            'role' => UserRole::VIEWER,
+            'role' => $role,
+            'company_name' => $companyName,
             'gender' => $data['gender'] ?? null,
             'birth_date' => $data['birth_date'] ?? null,
             'city' => $data['city'] ?? null,
@@ -29,6 +41,11 @@ class RegisterViewerAction
         ]);
 
         $this->sendPhoneOtpAction->execute($user->phone);
+
+        if (! empty($user->email)) {
+            ($this->emailVerificationService ?? app(EmailVerificationService::class))
+                ->sendVerification($user, respectCooldown: false);
+        }
 
         event(new UserRegisteredEvent($user));
 

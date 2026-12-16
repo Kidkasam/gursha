@@ -35,14 +35,14 @@ class ChapaPayoutAdapter implements PayoutGatewayInterface
         if ($this->shouldUseMock($secretKey)) {
             Log::info("DEV CHAPA DISBURSE: Account [{$account}], Amount [{$amount->amount} ETB], Ref [{$reference}]");
 
-            return GatewayPayoutResponseDTO::success('chapa_dev_'.bin2hex(random_bytes(6)));
+            return GatewayPayoutResponseDTO::success('chapa_dev_' . bin2hex(random_bytes(6)));
         }
 
         $targetMethod = $method ?? PayoutMethod::CBE_BIRR;
         $bankCode = $this->resolveBankCode($secretKey, $baseUrl, $targetMethod);
 
         if ($bankCode === null || $bankCode === '') {
-            return GatewayPayoutResponseDTO::failure(
+            return GatewayPayoutResponseDTO::failed(
                 "Unable to resolve Chapa bank_code for [{$targetMethod->value}]. Check CHAPA_*_BANK_CODE or /v1/banks."
             );
         }
@@ -75,11 +75,11 @@ class ChapaPayoutAdapter implements PayoutGatewayInterface
             $errorMessage = is_array($rawMsg) ? (string) json_encode($rawMsg) : ($rawMsg ?: "Chapa API error (HTTP {$response->status()})");
             Log::error("Chapa Payout Failed [{$reference}]: {$errorMessage}");
 
-            return GatewayPayoutResponseDTO::failure((string) $errorMessage);
+            return GatewayPayoutResponseDTO::failed((string) $errorMessage);
         } catch (Throwable $e) {
-            Log::error("Chapa Payout Exception [{$reference}]: ".$e->getMessage());
+            Log::error("Chapa Payout Exception [{$reference}]: " . $e->getMessage());
 
-            return GatewayPayoutResponseDTO::failure('Chapa gateway timeout or connection error: '.$e->getMessage());
+            return GatewayPayoutResponseDTO::failed('Chapa gateway timeout or connection error: ' . $e->getMessage());
         }
     }
 
@@ -100,7 +100,7 @@ class ChapaPayoutAdapter implements PayoutGatewayInterface
 
                 return $res->successful() && is_array($res->json('data')) ? $res->json('data') : [];
             } catch (Throwable $e) {
-                Log::warning('Failed fetching Chapa banks list: '.$e->getMessage());
+                Log::warning('Failed fetching Chapa banks list: ' . $e->getMessage());
 
                 return [];
             }
@@ -113,7 +113,7 @@ class ChapaPayoutAdapter implements PayoutGatewayInterface
 
         foreach ($needles as $needle) {
             foreach ($banks as $bank) {
-                $haystack = strtolower((string) ($bank['name'] ?? '').' '.(string) ($bank['slug'] ?? ''));
+                $haystack = strtolower((string) ($bank['name'] ?? '') . ' ' . (string) ($bank['slug'] ?? ''));
                 if ($haystack !== '' && str_contains($haystack, $needle) && ! empty($bank['id'])) {
                     return (string) $bank['id'];
                 }

@@ -16,8 +16,9 @@ Route::prefix('api/analytics')->name('api.analytics.')->middleware(['api', 'auth
         ->middleware('throttle:analytics-csv')
         ->name('leads.csv');
 
-    // Admin-only platform metrics overview
+    // Admin-only platform metrics overview & snapshot history
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/overview', [AdminDashboardController::class, 'index'])->name('overview');
+        Route::get('/snapshots', [AdminDashboardController::class, 'snapshots'])->name('snapshots');
     });
 });

@@ -7,11 +7,12 @@ namespace App\Modules\AuthIdentity\Controllers;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Modules\AuthIdentity\Actions\RegisterViewerAction;
+use App\Modules\AuthIdentity\Actions\VerifyDeviceFingerprintAction;
 use App\Modules\AuthIdentity\Requests\RegisterRequest;
 use App\Modules\AuthIdentity\Resources\UserResource;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
+use Symfony\Component\HttpFoundation\Response;
 
 class RegisterController extends Controller
 {
@@ -19,7 +20,7 @@ class RegisterController extends Controller
         private readonly RegisterViewerAction $registerViewerAction
     ) {}
 
-    public function __invoke(RegisterRequest $request): JsonResponse
+    public function __invoke(RegisterRequest $request): Response
     {
         $user = $this->registerViewerAction->execute($request->validated());
         $useCookieSession = EnsureFrontendRequestsAreStateful::fromFrontend($request) && $request->hasSession();
@@ -44,6 +45,9 @@ class RegisterController extends Controller
             $payload['token'] = $user->createToken('auth_token')->plainTextToken;
         }
 
-        return response()->json($payload, 201);
+        return VerifyDeviceFingerprintAction::attachAttestationCookieIfMissing(
+            $request,
+            response()->json($payload, 201)
+        );
     }
 }

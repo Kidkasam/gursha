@@ -11,7 +11,6 @@ class AggregateSurveySentimentAction
     /**
      * Aggregate market research 1-question survey answers into sentiment percentages.
      *
-     * @param int $campaignId
      * @return array<string, float> Map of answer -> percentage (e.g. ['Favorable' => 75.0, ...])
      */
     public function execute(int $campaignId): array

@@ -5,6 +5,7 @@ import {
   GurshaLogo,
   TextSwap,
   IconWallet,
+  IconCoins,
   IconUser,
   IconLogOut,
   IconChevronDown,
@@ -21,7 +22,7 @@ import { LanguageToggle, useTranslation } from '@/shared/i18n';
 
 export default function AuthenticatedLayout({ user, onLogout, children }) {
   const navigate = useNavigate();
-  const { t, lang } = useTranslation();
+  const { t } = useTranslation();
   const role = normalizeRole(user);
   const homeRoute = getHomeRouteForRole(role);
   const roleLabel = t(`common.roles.${role}`, getRoleDisplayTitle(role));
@@ -48,7 +49,11 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
       return [
         { label: t('nav.controlRoom'), path: '/admin', hint: t('common.etb') },
         { label: t('nav.disbursementQueue'), path: '/admin/payouts', hint: 'Telebirr / CBE' },
+        { label: t('nav.bankDeposits'), path: '/admin/deposits', hint: 'FT Proof' },
         { label: t('nav.campaignModeration'), path: '/admin/campaigns', hint: t('common.campaigns', 'Ads') },
+        { label: t('nav.userDirectory'), path: '/admin/users', hint: 'RBAC' },
+        { label: t('nav.supportTickets'), path: '/admin/tickets', hint: 'GRS' },
+        { label: t('nav.auditLogs'), path: '/admin/audit-logs', hint: 'Audit' },
         { label: t('nav.campaignOversight'), path: '/advertiser', hint: t('common.analytics') },
         { label: t('nav.accountSettings'), path: '/settings', hint: t('profile.title') },
         { label: t('nav.publicLandingPage'), path: '/', hint: 'Gursha' },
@@ -69,7 +74,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
       { label: t('nav.profileAndDemo'), path: '/settings', hint: t('profile.title') },
       { label: t('nav.publicLandingPage'), path: '/', hint: 'Gursha' },
     ];
-  }, [isAdmin, isAdvertiser, t, lang]);
+  }, [isAdmin, isAdvertiser, t]);
 
   const filteredJumps = useMemo(() => {
     const q = jumpQuery.trim().toLowerCase();
@@ -339,12 +344,44 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                           <span>{t('nav.disbursementQueue')}</span>
                         </Link>
                         <Link
+                          to="/admin/deposits"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconCoins className="w-4 h-4 text-zinc-400" />
+                          <span>{t('nav.bankDeposits')}</span>
+                        </Link>
+                        <Link
                           to="/admin/campaigns"
                           onClick={closeMenu}
                           className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
                         >
                           <IconBuilding className="w-4 h-4 text-zinc-400" />
                           <span>{t('nav.campaignModeration')}</span>
+                        </Link>
+                        <Link
+                          to="/admin/users"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconUser className="w-4 h-4 text-zinc-400" />
+                          <span>{t('nav.userDirectory')}</span>
+                        </Link>
+                        <Link
+                          to="/admin/tickets"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconShieldCheck className="w-4 h-4 text-zinc-400" />
+                          <span>{t('nav.supportTickets')}</span>
+                        </Link>
+                        <Link
+                          to="/admin/audit-logs"
+                          onClick={closeMenu}
+                          className="flex items-center gap-2.5 px-4 py-2 hover:bg-white/[0.05] hover:text-white transition"
+                        >
+                          <IconShieldCheck className="w-4 h-4 text-zinc-400" />
+                          <span>{t('nav.auditLogs')}</span>
                         </Link>
                       </>
                     )}
@@ -457,10 +494,34 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                       <span>{t('nav.disbursementQueue')}</span>
                     </div>
                   </NavLink>
+                  <NavLink to="/admin/deposits" className={desktopLinkClass('emerald')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconCoins className="w-4 h-4 shrink-0" />
+                      <span>{t('nav.bankDeposits')}</span>
+                    </div>
+                  </NavLink>
                   <NavLink to="/admin/campaigns" className={desktopLinkClass('emerald')}>
                     <div className="flex items-center gap-2.5">
                       <IconPlay className="w-4 h-4 shrink-0" />
                       <span>{t('nav.campaignModeration')}</span>
+                    </div>
+                  </NavLink>
+                  <NavLink to="/admin/users" className={desktopLinkClass('cyan')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconUser className="w-4 h-4 shrink-0" />
+                      <span>{t('nav.userDirectory')}</span>
+                    </div>
+                  </NavLink>
+                  <NavLink to="/admin/tickets" className={desktopLinkClass('amber')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>{t('nav.supportTickets')}</span>
+                    </div>
+                  </NavLink>
+                  <NavLink to="/admin/audit-logs" className={desktopLinkClass('purple')}>
+                    <div className="flex items-center gap-2.5">
+                      <IconTarget className="w-4 h-4 shrink-0" />
+                      <span>{t('nav.auditLogs')}</span>
                     </div>
                   </NavLink>
 

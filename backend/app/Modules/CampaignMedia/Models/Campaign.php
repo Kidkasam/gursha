@@ -15,7 +15,24 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property CampaignStatus $status
+ * @property float $budget
+ * @property float $remaining_budget
+ * @property float $refunded_amount
+ * @property float $reward_per_view
+ * @property array<int, string>|null $target_cities
+ * @property array<int, string>|null $target_genders
+ * @property int|null $min_age
+ * @property int|null $max_age
+ * @property int $duration_seconds
+ * @property Carbon|null $started_at
+ * @property Carbon|null $completed_at
+ * @property Carbon|null $closed_at
+ * @property Carbon|null $created_at
+ */
 class Campaign extends Model
 {
     use HasFactory;
@@ -24,8 +41,10 @@ class Campaign extends Model
         'advertiser_id',
         'title',
         'video_url',
+        'media_path',
         'budget',
         'remaining_budget',
+        'refunded_amount',
         'reward_per_view',
         'target_cities',
         'target_genders',
@@ -35,25 +54,32 @@ class Campaign extends Model
         'status',
         'started_at',
         'completed_at',
+        'closed_at',
+        'closure_reason',
     ];
 
     protected function casts(): array
     {
         return [
-            'status'           => CampaignStatus::class,
-            'budget'           => 'float',
+            'status' => CampaignStatus::class,
+            'budget' => 'float',
             'remaining_budget' => 'float',
-            'reward_per_view'  => 'float',
-            'target_cities'    => 'array',
-            'target_genders'   => 'array',
-            'min_age'          => 'integer',
-            'max_age'          => 'integer',
+            'refunded_amount' => 'float',
+            'reward_per_view' => 'float',
+            'target_cities' => 'array',
+            'target_genders' => 'array',
+            'min_age' => 'integer',
+            'max_age' => 'integer',
             'duration_seconds' => 'integer',
-            'started_at'       => 'datetime',
-            'completed_at'     => 'datetime',
+            'started_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'closed_at' => 'datetime',
         ];
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function advertiser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'advertiser_id');

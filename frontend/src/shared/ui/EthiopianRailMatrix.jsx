@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ETHIOPIAN_RAILS } from './EthiopianBrands';
-import TextSwap from './TextSwap';
 
 /**
  * Dual-Row Ethiopian Disbursement Conveyor with live rotating TextSwap spotlight,

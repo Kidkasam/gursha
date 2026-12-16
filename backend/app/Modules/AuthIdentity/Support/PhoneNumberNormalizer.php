@@ -14,15 +14,15 @@ final class PhoneNumberNormalizer
         $clean = preg_replace('/[\s\-\(\)]+/', '', trim((string) $phone));
 
         if (str_starts_with($clean, '+251')) {
-            return '0'.substr($clean, 4);
+            return '0' . substr($clean, 4);
         }
 
         if (str_starts_with($clean, '251')) {
-            return '0'.substr($clean, 3);
+            return '0' . substr($clean, 3);
         }
 
         if (preg_match('/^[79]\d{8}$/', $clean) === 1) {
-            return '0'.$clean;
+            return '0' . $clean;
         }
 
         return $clean;
@@ -33,10 +33,10 @@ final class PhoneNumberNormalizer
         $local = self::toLocal($phone);
 
         if (str_starts_with($local, '0')) {
-            return '+251'.substr($local, 1);
+            return '+251' . substr($local, 1);
         }
 
-        return str_starts_with($local, '+') ? $local : '+251'.$local;
+        return str_starts_with($local, '+') ? $local : '+251' . $local;
     }
 
     public static function isValidEthiopianLocal(string $localPhone): bool

@@ -26,7 +26,7 @@ class TelegramPollCommand extends Command
 
         if ($this->option('fresh')) {
             $res = $telegram->deleteWebhook();
-            $this->info('Cleared existing webhook: '.($res['description'] ?? 'OK'));
+            $this->info('Cleared existing webhook: ' . ($res['description'] ?? 'OK'));
         }
 
         $botUsername = ltrim((string) config('services.telegram.bot_username'), '@');
@@ -55,7 +55,7 @@ class TelegramPollCommand extends Command
                     sleep(1);
                 }
             } catch (Throwable $e) {
-                $this->warn('Polling error: '.$e->getMessage());
+                $this->warn('Polling error: ' . $e->getMessage());
                 if ($this->option('once')) {
                     return self::FAILURE;
                 }

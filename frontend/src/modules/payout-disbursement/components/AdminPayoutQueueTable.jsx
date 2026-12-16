@@ -8,13 +8,20 @@ import { WithdrawalStatus, PayoutMethod } from '../types';
 export default function AdminPayoutQueueTable({
   queue = [],
   onApprove,
+  onManualComplete,
   onReject,
+  selectedIds = [],
+  onToggleSelect,
+  onToggleSelectAllPending,
   actionLoadingId = null,
   loading = false,
 }) {
   const { t, lang } = useTranslation();
   const [rejectModalItem, setRejectModalItem] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [manualModalItem, setManualModalItem] = useState(null);
+  const [manualRef, setManualRef] = useState('');
+  const [manualNote, setManualNote] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
   const handleOpenRejectModal = (item) => {
@@ -33,6 +40,24 @@ export default function AdminPayoutQueueTable({
     setRejectReason('');
   };
 
+  const handleOpenManualModal = (item) => {
+    setManualModalItem(item);
+    setManualRef('');
+    setManualNote('');
+  };
+
+  const handleConfirmManual = async (e) => {
+    e.preventDefault();
+    if (!manualModalItem || manualRef.trim().length < 4 || !onManualComplete) return;
+    await onManualComplete(manualModalItem.id, {
+      gateway_reference: manualRef.trim(),
+      note: manualNote.trim() || undefined,
+    });
+    setManualModalItem(null);
+    setManualRef('');
+    setManualNote('');
+  };
+
   const qList = Array.isArray(queue)
     ? queue
     : Array.isArray(queue?.data)
@@ -46,9 +71,18 @@ export default function AdminPayoutQueueTable({
       String(item.id).includes(term) ||
       (item.account_number && item.account_number.toLowerCase().includes(term)) ||
       (item.method && item.method.toLowerCase().includes(term)) ||
-      (item.reference && item.reference.toLowerCase().includes(term))
+      (item.reference && item.reference.toLowerCase().includes(term)) ||
+      (item.batch_reference && item.batch_reference.toLowerCase().includes(term)) ||
+      (item.gateway_reference && item.gateway_reference.toLowerCase().includes(term))
     );
   });
+
+  const selectablePendingIds = filteredQueue
+    .filter((item) => item.status === WithdrawalStatus.PENDING)
+    .map((item) => item.id);
+  const allPendingSelected =
+    selectablePendingIds.length > 0 &&
+    selectablePendingIds.every((id) => selectedIds.includes(id));
 
   const renderMethodPill = (method) => {
     switch (method) {
@@ -89,6 +123,18 @@ export default function AdminPayoutQueueTable({
         <table className="min-w-full divide-y divide-white/[0.07] text-xs">
           <thead className="bg-[#09090b] text-left text-[10px] font-mono font-semibold text-zinc-400 uppercase tracking-[0.14em]">
             <tr>
+              {onToggleSelect && (
+                <th className="pl-5 pr-2 py-3 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Select pending payouts"
+                    checked={allPendingSelected}
+                    disabled={selectablePendingIds.length === 0}
+                    onChange={() => onToggleSelectAllPending?.(selectablePendingIds)}
+                    className="rounded border-white/[0.2] bg-[#111113] text-emerald-500 focus:ring-0"
+                  />
+                </th>
+              )}
               <th className="px-5 py-3">{t('admin.colIdRef')}</th>
               <th className="px-5 py-3">{t('admin.colRequestedAt')}</th>
               <th className="px-5 py-3">{t('admin.colRecipient')}</th>
@@ -101,7 +147,7 @@ export default function AdminPayoutQueueTable({
           <tbody className="divide-y divide-white/[0.05] text-zinc-300">
             {loading && queue.length === 0 ? (
               <tr>
-                <td colSpan="7" className="px-5 py-12 text-center text-zinc-400">
+                <td colSpan={onToggleSelect ? 8 : 7} className="px-5 py-12 text-center text-zinc-400">
                   <div className="flex items-center justify-center gap-2">
                     <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
                     <span>{t('common.loading')}</span>
@@ -110,7 +156,7 @@ export default function AdminPayoutQueueTable({
               </tr>
             ) : filteredQueue.length === 0 ? (
               <tr>
-                <td colSpan="7" className="px-5 py-12 text-center text-zinc-400">
+                <td colSpan={onToggleSelect ? 8 : 7} className="px-5 py-12 text-center text-zinc-400">
                   <p className="font-semibold text-white text-sm">{t('admin.noPayoutsFound')}</p>
                   <p className="text-xs text-zinc-500 mt-1">
                     {searchTerm ? t('common.noData') : t('admin.noPayoutsSub')}
@@ -120,15 +166,36 @@ export default function AdminPayoutQueueTable({
             ) : (
               filteredQueue.map((req) => {
                 const isPending = req.status === WithdrawalStatus.PENDING;
+                const isProcessing = req.status === WithdrawalStatus.PROCESSING;
+                const canManualSettle = Boolean(onManualComplete) && (isPending || isProcessing);
+                const canReject = isPending || (isProcessing && Boolean(req.batch_reference));
                 const isActionDisabled = actionLoadingId !== null;
+                const isSelected = selectedIds.includes(req.id);
 
                 return (
                   <tr key={req.id} className="hover:bg-white/[0.02] transition-colors">
+                    {onToggleSelect && (
+                      <td className="pl-5 pr-2 py-3.5">
+                        {isPending ? (
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => onToggleSelect(req.id)}
+                            className="rounded border-white/[0.2] bg-[#111113] text-emerald-500 focus:ring-0"
+                          />
+                        ) : null}
+                      </td>
+                    )}
                     <td className="px-5 py-3.5 font-mono text-zinc-400">
                       <span className="font-semibold text-white">#{req.id}</span>
                       {req.reference && (
-                        <div className="text-[10px] text-zinc-500 truncate max-w-[130px]">
+                        <div className="text-[10px] text-zinc-500 truncate max-w-[140px]">
                           {req.reference}
+                        </div>
+                      )}
+                      {req.batch_reference && (
+                        <div className="text-[10px] text-cyan-400 truncate max-w-[140px]">
+                          {req.batch_reference}
                         </div>
                       )}
                     </td>
@@ -158,6 +225,11 @@ export default function AdminPayoutQueueTable({
                     </td>
                     <td className="px-5 py-3.5">
                       <PayoutStatusBadge status={req.status} />
+                      {req.gateway_reference && (
+                        <div className="text-[10px] font-mono text-emerald-400/90 mt-1 truncate max-w-[160px]">
+                          {req.gateway_reference}
+                        </div>
+                      )}
                       {req.failure_reason && (
                         <div
                           className="text-[10px] text-rose-400 mt-1 line-clamp-1"
@@ -168,27 +240,42 @@ export default function AdminPayoutQueueTable({
                       )}
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                      {isPending ? (
-                        <div className="flex items-center gap-2 justify-end">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => onApprove(req.id)}
-                            loading={actionLoadingId === req.id}
-                            disabled={isActionDisabled}
-                            className="font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
-                          >
-                            {t('common.approve')}
-                          </Button>
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            onClick={() => handleOpenRejectModal(req)}
-                            disabled={isActionDisabled}
-                            className="rounded-lg text-xs"
-                          >
-                            {t('common.reject')}
-                          </Button>
+                      {isPending || canManualSettle || canReject ? (
+                        <div className="flex items-center gap-1.5 justify-end">
+                          {isPending && onApprove && (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => onApprove(req.id)}
+                              loading={actionLoadingId === req.id}
+                              disabled={isActionDisabled}
+                              className="font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
+                            >
+                              {t('common.approve')}
+                            </Button>
+                          )}
+                          {canManualSettle && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => handleOpenManualModal(req)}
+                              disabled={isActionDisabled}
+                              className="rounded-lg text-xs border-white/[0.1] bg-[#09090b] text-cyan-300 hover:text-white"
+                            >
+                              {t('admin.manualPayBtn')}
+                            </Button>
+                          )}
+                          {canReject && (
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              onClick={() => handleOpenRejectModal(req)}
+                              disabled={isActionDisabled}
+                              className="rounded-lg text-xs"
+                            >
+                              {t('common.reject')}
+                            </Button>
+                          )}
                         </div>
                       ) : (
                         <span className="text-[11px] text-zinc-500 font-mono">
@@ -246,6 +333,54 @@ export default function AdminPayoutQueueTable({
               </Button>
             </div>
           </div>
+        </Modal>
+      )}
+
+      {/* Manual Payout Receipt Settlement Modal */}
+      {manualModalItem && (
+        <Modal
+          isOpen={true}
+          onClose={() => setManualModalItem(null)}
+          title={t('admin.manualPayTitle', { id: manualModalItem.id })}
+        >
+          <form onSubmit={handleConfirmManual} className="flex flex-col gap-4">
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              {t('admin.manualPayBody', {
+                amount: formatETB(manualModalItem.amount),
+                account: manualModalItem.account_number,
+              })}
+            </p>
+
+            <TextInput
+              label={t('admin.manualReceiptLabel')}
+              placeholder="e.g. TB-20261215-9918"
+              value={manualRef}
+              onChange={(e) => setManualRef(e.target.value)}
+              required
+            />
+
+            <TextInput
+              label={t('admin.manualNoteLabel')}
+              placeholder={t('admin.manualNotePlaceholder')}
+              value={manualNote}
+              onChange={(e) => setManualNote(e.target.value)}
+            />
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/[0.08]">
+              <Button type="button" variant="outline" onClick={() => setManualModalItem(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={actionLoadingId === manualModalItem.id}
+                disabled={manualRef.trim().length < 4}
+                className="font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+              >
+                {t('admin.confirmManualPay')}
+              </Button>
+            </div>
+          </form>
         </Modal>
       )}
     </div>

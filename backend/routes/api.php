@@ -1,10 +1,11 @@
 <?php
 
+use App\Http\Controllers\AdminAuditLogController;
+use App\Http\Controllers\AdminSupportTicketController;
+use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\SupportTicketController;
+use App\Shared\Support\HealthProbe;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/user', function (Request $request) {
@@ -15,40 +16,17 @@ Route::post('/support/contact', [SupportTicketController::class, 'store'])
     ->middleware('throttle:support-contact')
     ->name('api.support.contact');
 
+Route::post('/monitoring/client-error', [MonitoringController::class, 'storeClientError'])
+    ->middleware('throttle:20,1')
+    ->name('api.monitoring.clientError');
+
+Route::middleware(['auth:sanctum', 'admin', 'throttle:analytics'])->prefix('admin')->name('api.admin.')->group(function () {
+    Route::get('/support-tickets', [AdminSupportTicketController::class, 'index'])->name('tickets.index');
+    Route::patch('/support-tickets/{id}', [AdminSupportTicketController::class, 'update'])->name('tickets.update');
+    Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit.index');
+});
+
 // Deep infrastructure health probe (accessible via /api/health and /api/healthz)
-Route::match(['GET', 'HEAD'], '/health', $healthHandler = function () {
-    $dbOk = false;
-    $dbMessage = 'connected';
-    try {
-        DB::connection()->getPdo();
-        $dbOk = true;
-    } catch (Throwable $e) {
-        Log::error('Health probe database error', ['error' => $e->getMessage()]);
-        $dbMessage = 'unreachable';
-    }
-
-    $cacheOk = false;
-    $cacheMessage = 'operational';
-    try {
-        Cache::put('health_probe', true, 10);
-        $cacheOk = (bool) Cache::get('health_probe');
-        if (! $cacheOk) {
-            $cacheMessage = 'cache write/read failed';
-        }
-    } catch (Throwable) {
-        $cacheMessage = 'unreachable';
-    }
-
-    $healthy = $dbOk && $cacheOk;
-
-    return response()->json([
-        'status' => $healthy ? 'healthy' : 'degraded',
-        'services' => [
-            'database' => $dbMessage,
-            'cache' => $cacheMessage,
-        ],
-        'timestamp' => now()->toIso8601String(),
-    ], $healthy ? 200 : 503);
-})->name('api.health');
+Route::match(['GET', 'HEAD'], '/health', $healthHandler = fn () => HealthProbe::response())->name('api.health');
 
 Route::match(['GET', 'HEAD'], '/healthz', $healthHandler)->name('api.healthz');

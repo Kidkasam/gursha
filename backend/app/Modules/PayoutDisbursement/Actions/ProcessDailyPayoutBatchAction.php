@@ -67,11 +67,11 @@ class ProcessDailyPayoutBatchAction
                     $stats['rejected']++;
                 }
             } catch (Throwable $e) {
-                Log::error("Payout batch error on request #{$request->id}: ".$e->getMessage());
+                Log::error("Payout batch error on request #{$request->id}: " . $e->getMessage());
 
                 $request->update([
                     'status' => WithdrawalStatus::PENDING,
-                    'failure_reason' => 'Transient error: '.$e->getMessage(),
+                    'failure_reason' => 'Transient error: ' . $e->getMessage(),
                 ]);
 
                 $stats['retried']++;

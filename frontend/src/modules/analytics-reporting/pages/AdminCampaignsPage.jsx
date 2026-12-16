@@ -6,6 +6,8 @@ import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
 import {
   Button,
+  Modal,
+  TextInput,
   KpiSparklineCard,
   SlidingTabs,
   StatusPill,
@@ -17,12 +19,14 @@ import {
 } from '@/shared/ui';
 
 export default function AdminCampaignsPage() {
-  const { campaigns, loading, updatingId, refetch, toggleStatus } = useManagedCampaigns();
+  const { campaigns, loading, updatingId, refetch, toggleStatus, closeCampaign } = useManagedCampaigns();
   const { showToast } = useToast();
   const { t, lang } = useTranslation();
 
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [closingCamp, setClosingCamp] = useState(null);
+  const [closingReason, setClosingReason] = useState('');
 
   const counts = useMemo(() => {
     const active = campaigns.filter((c) => c.status === 'active').length;
@@ -69,6 +73,25 @@ export default function AdminCampaignsPage() {
           (lang === 'am' ? `ማስታወቂያ #${camp.id} ማዘመን አልተቻለም።` : `Unable to update campaign #${camp.id}.`),
         'error'
       );
+    }
+  };
+
+  const handleCloseSubmit = async (e) => {
+    e.preventDefault();
+    if (!closingCamp) return;
+    try {
+      const res = await closeCampaign(closingCamp.id, closingReason.trim() || undefined);
+      showToast(
+        t('advertiser.closedToast', {
+          title: closingCamp.title,
+          amount: formatETB(res?.refunded_amount ?? 0),
+        }),
+        'success'
+      );
+      setClosingCamp(null);
+      setClosingReason('');
+    } catch (err) {
+      showToast(err?.response?.data?.message || t('advertiser.closeCampaignErr'), 'error');
     }
   };
 
@@ -255,6 +278,20 @@ export default function AdminCampaignsPage() {
                               {t(`common.${st}`, st)}
                             </span>
                           )}
+                          {st !== 'completed' && (
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              onClick={() => {
+                                setClosingCamp(camp);
+                                setClosingReason('');
+                              }}
+                              disabled={updatingId !== null}
+                              className="text-xs rounded-lg"
+                            >
+                              {t('advertiser.closeBtn')}
+                            </Button>
+                          )}
                           <Link
                             to="/advertiser"
                             className="text-[11px] font-mono text-zinc-400 hover:text-white px-2 py-1 rounded bg-[#09090b] border border-white/[0.08]"
@@ -271,6 +308,37 @@ export default function AdminCampaignsPage() {
           </table>
         </div>
       </div>
+
+      <Modal
+        isOpen={Boolean(closingCamp)}
+        onClose={() => setClosingCamp(null)}
+        title={t('advertiser.closeCampaignTitle')}
+      >
+        {closingCamp && (
+          <form onSubmit={handleCloseSubmit} className="space-y-4">
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              {t('advertiser.closeCampaignBody', {
+                title: closingCamp.title,
+                amount: formatETB(closingCamp.remaining_budget ?? 0),
+              })}
+            </p>
+            <TextInput
+              label={t('advertiser.closeReasonLabel')}
+              placeholder={t('advertiser.closeReasonPlaceholder')}
+              value={closingReason}
+              onChange={(e) => setClosingReason(e.target.value)}
+            />
+            <div className="flex justify-end gap-2 pt-3 border-t border-white/[0.08]">
+              <Button type="button" variant="secondary" onClick={() => setClosingCamp(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" variant="danger" loading={updatingId === closingCamp.id}>
+                {t('advertiser.confirmCloseBtn')}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

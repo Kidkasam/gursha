@@ -17,8 +17,18 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 
+/**
+ * @property UserRole $role
+ * @property Carbon|null $email_verified_at
+ * @property Carbon|null $phone_verified_at
+ * @property Carbon|null $suspended_at
+ * @property Carbon|null $birth_date
+ * @property-read int|null $age
+ * @property-read string|null $age_bracket
+ */
 class User extends Authenticatable implements CanResetPasswordContract
 {
     use CanResetPasswordTrait, HasApiTokens, HasFactory, Notifiable;
@@ -27,10 +37,13 @@ class User extends Authenticatable implements CanResetPasswordContract
         'name',
         'phone',
         'email',
+        'email_verified_at',
         'password',
         'phone_verified_at',
         'telegram_user_id',
         'role',
+        'suspended_at',
+        'suspension_reason',
         'company_name',
         'gender',
         'birth_date',
@@ -47,7 +60,9 @@ class User extends Authenticatable implements CanResetPasswordContract
         return [
             'role' => UserRole::class,
             'password' => 'hashed',
+            'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
+            'suspended_at' => 'datetime',
             'telegram_user_id' => 'integer',
             'birth_date' => 'date',
         ];
@@ -98,6 +113,16 @@ class User extends Authenticatable implements CanResetPasswordContract
         return $this->phone_verified_at !== null;
     }
 
+    public function hasVerifiedEmail(): bool
+    {
+        return $this->email !== null && $this->email !== '' && $this->email_verified_at !== null;
+    }
+
+    public function isSuspended(): bool
+    {
+        return $this->suspended_at !== null;
+    }
+
     public function campaigns(): HasMany
     {
         return $this->hasMany(Campaign::class, 'advertiser_id');
@@ -127,7 +152,7 @@ class User extends Authenticatable implements CanResetPasswordContract
     {
         $frontendUrl = rtrim((string) config('services.chapa.frontend_url', config('app.url')), '/');
 
-        return "{$frontendUrl}/reset-password?token=".urlencode($token).'&email='.urlencode((string) $this->email);
+        return "{$frontendUrl}/reset-password?token=" . urlencode($token) . '&email=' . urlencode((string) $this->email);
     }
 
     public function sendPasswordResetNotification($token): void

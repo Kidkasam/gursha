@@ -92,7 +92,7 @@ class EnsureIdempotency
         $payload = $request->all();
         $this->ksortRecursive($payload);
 
-        return hash('sha256', $request->method().'|'.$request->path().'|'.json_encode($payload));
+        return hash('sha256', $request->method() . '|' . $request->path() . '|' . json_encode($payload));
     }
 
     private function ksortRecursive(array &$data): void
