@@ -300,39 +300,80 @@ class CampaignMediaAndClosureTest extends TestCase
         config([
             'services.verify_et.enabled' => true,
             'services.verify_et.api_key' => 'verify-et-test-key',
-            'services.verify_et.base_url' => 'https://verify.et/api/v1',
+            'services.verify_et.base_url' => 'https://verify.et',
             'services.verify_et.expected_account' => '1000123456789',
         ]);
 
         Http::fake([
-            'https://verify.et/api/v1/verify' => Http::sequence()
+            'https://verify.et/api/verify?waitMs=5000' => Http::sequence()
                 ->push([
-                    'status' => 'completed',
+                    'success' => true,
                     'data' => [
-                        'status' => 'completed',
-                        'amount' => 1000.00,
-                        'receiver_account' => '1000123456789',
+                        [
+                            'bank' => 'cbe',
+                            'status' => 'success',
+                            'verified' => true,
+                            'amount' => 1000.00,
+                            'receiverAccount' => '1****6789',
+                            'settlementAccountMatch' => [
+                                'matched' => true,
+                                'matchedSettlementAccount' => '1000123456789',
+                            ],
+                        ],
                     ],
                 ], 200)
                 ->push([
-                    'status' => 'completed',
+                    'success' => true,
                     'data' => [
-                        'status' => 'completed',
-                        'amount' => 200.00,
-                        'receiver_account' => '1000123456789',
-                    ],
-                ], 200)
-                ->push([
-                    'status' => 'completed',
-                    'data' => [
-                        'status' => 'completed',
-                        'amount' => 500.00,
-                        'receiver_account' => '1000123456789',
+                        [
+                            'bank' => 'cbe',
+                            'status' => 'success',
+                            'verified' => true,
+                            'amount' => 400.00,
+                            'receiverAccount' => '1****9999',
+                            'settlementAccountMatch' => [
+                                'matched' => false,
+                            ],
+                        ],
                     ],
                 ], 200),
+            'https://verify.et/api/verify?waitMs=8000' => Http::sequence()
+                ->push([
+                    'success' => true,
+                    'data' => [
+                        [
+                            'bank' => 'telebirr',
+                            'status' => 'success',
+                            'verified' => true,
+                            'amount' => 200.00,
+                            'receiverAccount' => '1000123456789',
+                        ],
+                    ],
+                ], 200)
+                ->push([
+                    'success' => true,
+                    'message' => 'Verification queued.',
+                    'data' => [],
+                    'requestId' => 'req-verify-et-202',
+                    'links' => [
+                        'statusUrl' => '/api/verify/req-verify-et-202',
+                        'pollAfterMs' => 0,
+                    ],
+                ], 202),
+            'https://verify.et/api/verify/req-verify-et-202' => Http::response([
+                'success' => true,
+                'data' => [
+                    'requestId' => 'req-verify-et-202',
+                    'processingStatus' => 'completed',
+                    'status' => 'success',
+                    'verified' => true,
+                    'amount' => 500.00,
+                    'receiverAccount' => '1****6789',
+                ],
+            ], 200),
         ]);
 
-        // 1. Auto-verified immediately on creation
+        // 1. Auto-verified immediately on creation (masked receiver + mixed-case receipt token preserved)
         Sanctum::actingAs($this->advertiser);
         $autoRes = $this->postJson('/api/campaigns', [
             'title' => 'Verify.et Auto Campaign',
@@ -341,7 +382,7 @@ class CampaignMediaAndClosureTest extends TestCase
             'reward_per_view' => 5,
             'payment_method' => 'manual_bank',
             'bank_provider' => 'cbe',
-            'bank_reference' => 'FT261215AUTO01',
+            'bank_reference' => 'FT261215AutoRcpt1',
         ]);
 
         $autoRes->assertCreated()
@@ -352,11 +393,24 @@ class CampaignMediaAndClosureTest extends TestCase
 
         $campaignId = (int) $autoRes->json('data.id');
         $autoDepositId = (int) $autoRes->json('deposit_id');
-        $this->assertSame('completed', CampaignDeposit::findOrFail($autoDepositId)->status);
+        $autoDeposit = CampaignDeposit::findOrFail($autoDepositId);
+        $this->assertSame('completed', $autoDeposit->status);
+        $this->assertSame('FT261215AutoRcpt1', $autoDeposit->gateway_reference);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'DEPOSIT_AUTO_VERIFIED',
             'target_id' => (string) $autoDepositId,
         ]);
+
+        // Verify live Verify.ET request headers & payload structure
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://verify.et/api/verify?waitMs=5000'
+                && $request->hasHeader('x-api-key', 'verify-et-test-key')
+                && $request->hasHeader('Idempotency-Key')
+                && ($request->data()['bank'] ?? null) === 'cbe'
+                && ($request->data()['reference'] ?? null) === 'FT261215AutoRcpt1'
+                && ($request->data()['settlementAccount'] ?? null) === '1000123456789'
+                && ($request->data()['accountNumber'] ?? null) === '1000123456789';
+        });
 
         // 2. Underpaid receipt stays pending and does not credit escrow
         $underpaidRes = $this->withHeaders(['Idempotency-Key' => 'verify-et-topup-01'])
@@ -373,7 +427,20 @@ class CampaignMediaAndClosureTest extends TestCase
 
         $pendingDepositId = (int) $underpaidRes->json('deposit_id');
 
-        // 3. Admin triggers re-check once corrected -> credits escrow cleanly
+        // 3. Account mismatch receipt stays pending
+        $this->withHeaders(['Idempotency-Key' => 'verify-et-topup-02'])
+            ->postJson('/api/campaigns/top-up', [
+                'campaign_id' => $campaignId,
+                'amount' => 400,
+                'payment_method' => 'manual_bank',
+                'bank_provider' => 'cbe',
+                'bank_reference' => 'FT261215WRONGACC',
+            ])->assertOk()
+            ->assertJsonPath('verified_via_api', false)
+            ->assertJsonPath('verification_status', 'account_mismatch')
+            ->assertJsonPath('requires_manual_approval', true);
+
+        // 4. Admin triggers re-check once corrected -> handles 202 queued poll and credits escrow cleanly
         Sanctum::actingAs($this->admin);
         $this->postJson("/api/campaigns/admin/deposits/{$pendingDepositId}/auto-verify", [
             'admin_note' => 'Verified on retry',

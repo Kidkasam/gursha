@@ -89,9 +89,9 @@ return [
     'verify_et' => [
         'enabled' => (bool) env('VERIFY_ET_ENABLED', false),
         'api_key' => env('VERIFY_ET_API_KEY'),
-        'base_url' => env('VERIFY_ET_BASE_URL', 'https://verify.et/api/v1'),
+        'base_url' => env('VERIFY_ET_BASE_URL', 'https://verify.et'),
         'expected_account' => env('VERIFY_ET_EXPECTED_ACCOUNT'),
-        'timeout' => (int) env('VERIFY_ET_TIMEOUT', 15),
+        'timeout' => (int) env('VERIFY_ET_TIMEOUT', 20),
     ],
 
     'monitoring' => [
