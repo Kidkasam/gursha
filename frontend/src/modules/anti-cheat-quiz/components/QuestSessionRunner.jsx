@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import AntiScrubPlayer from './AntiScrubPlayer';
 import AttentionQuizCard from './AttentionQuizCard';
 import RewardCelebration from './RewardCelebration';
@@ -23,6 +23,7 @@ export default function QuestSessionRunner({
   onViewWallet,
   onRewardClaimed,
   showBackHeader = true,
+  layout = 'compact',
 }) {
   const { showToast } = useToast();
   const { user } = useAuth();
@@ -46,6 +47,7 @@ export default function QuestSessionRunner({
   const [failReason, setFailReason] = useState('');
   const [surveyCompleted, setSurveyCompleted] = useState(false);
   const [submittingSurvey, setSubmittingSurvey] = useState(false);
+  const pendingTelemetryRef = useRef(Promise.resolve());
 
   // Start playback session on campaignId change
   useEffect(() => {
@@ -53,6 +55,7 @@ export default function QuestSessionRunner({
     setVerificationFailed(false);
     setFailReason('');
     setSurveyCompleted(false);
+    pendingTelemetryRef.current = Promise.resolve();
 
     if (campaignId) {
       startSession(Number(campaignId)).catch((err) => {
@@ -64,6 +67,7 @@ export default function QuestSessionRunner({
   const handleQuizSubmit = useCallback(
     async (selectedOption) => {
       try {
+        await pendingTelemetryRef.current.catch(() => {});
         await completeSession({
           sessionId: session?.id || session?.session_id,
           questionId: session?.question?.id || 1,
@@ -120,7 +124,9 @@ export default function QuestSessionRunner({
 
   const handleTelemetryUpdate = useCallback(
     (telemetryData) => {
-      sendTelemetry(telemetryData);
+      const req = Promise.resolve(sendTelemetry(telemetryData)).catch(() => {});
+      pendingTelemetryRef.current = req;
+      return req;
     },
     [sendTelemetry]
   );
@@ -171,6 +177,7 @@ export default function QuestSessionRunner({
     campaignPreview?.title ||
     (lang === 'am' ? 'የትኩረት ማረጋገጫ ተልዕኮ' : 'Attention Verification Quest');
   const displayReward = session?.reward_per_view ?? campaignPreview?.reward_per_view ?? 2.5;
+  const displayDuration = session?.duration_seconds || campaignPreview?.duration_seconds || 30;
 
   const steps = [
     { id: 1, label: t('quest.stepWatch') },
@@ -266,21 +273,27 @@ export default function QuestSessionRunner({
     <div className="space-y-5 animate-fade-in">
       {/* Header bar (optional on drawer since drawer has its own top header) */}
       {showBackHeader && (
-        <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
+          <div className="space-y-1">
             <button
               type="button"
               onClick={onContinue}
-              className="text-xs text-slate-400 hover:text-white flex items-center gap-1 mb-1 transition font-medium"
+              className="text-xs text-slate-400 hover:text-white flex items-center gap-1 transition font-medium"
             >
               {t('quest.backToFeed')}
             </button>
-            <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              {displayTitle}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-lg sm:text-2xl font-black text-white tracking-tight">
+                {displayTitle}
+              </h1>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                <IconShieldCheck className="w-3 h-3" />
+                {t('quest.escrowLocked')}
+              </span>
+            </div>
           </div>
 
-          <div className="text-right">
+          <div className="px-3.5 py-2 rounded-xl bg-[#0d1017] border border-amber-500/25 text-right">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
               {t('feed.questReward')}
             </span>
@@ -291,16 +304,16 @@ export default function QuestSessionRunner({
         </div>
       )}
 
-      {/* Layer3 3-Step Linear Quest Progress Rail */}
-      <div className="p-3 sm:p-3.5 rounded-xl bg-[#111113] border border-white/[0.08]">
-        <div className="grid grid-cols-3 gap-2">
+      {/* 3-Step Linear Quest Progress Rail */}
+      <div className="p-3 sm:p-3.5 rounded-2xl bg-[#0d1017] border border-white/[0.08]">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           {steps.map((step) => {
             const isCompleted = currentStep > step.id || (step.id === 3 && shouldShowCelebration);
             const isActive = currentStep === step.id && !shouldShowCelebration && !verificationFailed;
             return (
               <div
                 key={step.id}
-                className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs transition-all ${
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs transition-all ${
                   isCompleted
                     ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
                     : isActive
@@ -326,34 +339,83 @@ export default function QuestSessionRunner({
         </div>
       </div>
 
-      {/* State 1: Video Stream Player */}
+      {/* State 1: Video Stream Player (Theater 8/4 layout on full view, clean stack in drawer) */}
       {!isQuizActive && !verified && !verificationFailed && (
-        <div className="space-y-4">
-          <AntiScrubPlayer
-            videoUrl={session?.stream_url || session?.video_url}
-            duration={session?.duration_seconds || campaignPreview?.duration_seconds || 30}
-            sessionId={session?.id || session?.session_id}
-            onCompleted={handleVideoCompleted}
-            onTelemetryUpdate={handleTelemetryUpdate}
-            onRetry={handleRetry}
-          />
+        <div className={layout === 'theater' ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'}>
+          <div className={layout === 'theater' ? 'lg:col-span-8' : ''}>
+            <AntiScrubPlayer
+              videoUrl={session?.stream_url || session?.video_url}
+              duration={displayDuration}
+              sessionId={session?.id || session?.session_id}
+              onCompleted={handleVideoCompleted}
+              onTelemetryUpdate={handleTelemetryUpdate}
+              onRetry={handleRetry}
+            />
+          </div>
 
-          <div className="p-4 bg-[#111113] rounded-xl border border-white/[0.08] flex items-start gap-3 text-xs text-zinc-300">
-            <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
-              <IconShieldCheck className="w-4 h-4" />
+          <div
+            className={`${
+              layout === 'theater' ? 'lg:col-span-4' : ''
+            } p-4 sm:p-5 bg-[#0d1017] rounded-2xl border border-white/[0.08] space-y-4`}
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
+                <IconShieldCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-black text-white uppercase tracking-wider">
+                  {t('quest.telemetryPanelTitle')}
+                </h3>
+                <p className="text-[11px] text-slate-400">{t('quest.escrowLocked')}</p>
+              </div>
             </div>
-            <div className="leading-relaxed">
-              <strong className="text-white">{t('quest.antiScrubRulesTitle')}</strong>{' '}
-              {t('quest.antiScrubRulesBody')}{' '}
-              <strong className="text-amber-300 font-mono">+{formatETB(displayReward)}</strong>.
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  {t('quest.requiredWatchLabel')}
+                </span>
+                <span className="text-sm font-black text-white font-mono mt-0.5 block">
+                  {displayDuration}s
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-amber-500/5 border border-amber-500/20">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300/80 block">
+                  {t('quest.rewardUnlockLabel')}
+                </span>
+                <span className="text-sm font-black text-amber-300 font-mono mt-0.5 block">
+                  +{formatETB(displayReward)}
+                </span>
+              </div>
             </div>
+
+            <ul className="space-y-2 text-xs text-slate-300 leading-relaxed border-t border-white/[0.06] pt-3">
+              <li className="flex items-start gap-2">
+                <span className="w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  1
+                </span>
+                <span>{t('quest.focusRule1')}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  2
+                </span>
+                <span>{t('quest.focusRule2')}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  3
+                </span>
+                <span>{t('quest.focusRule3')}</span>
+              </li>
+            </ul>
           </div>
         </div>
       )}
 
       {/* State 2: Inline 15-Second Recall Quiz (Zero Modal Nesting) */}
       {isQuizActive && !verified && !verificationFailed && (
-        <div className="p-5 sm:p-6 bg-[#111113] border border-emerald-500/30 rounded-xl shadow-2xl animate-scale-in">
+        <div className="max-w-2xl mx-auto p-5 sm:p-6 bg-[#0d1017] border border-emerald-500/30 rounded-2xl shadow-2xl animate-scale-in">
           <AttentionQuizCard
             isActive={isQuizActive}
             question={session?.question}

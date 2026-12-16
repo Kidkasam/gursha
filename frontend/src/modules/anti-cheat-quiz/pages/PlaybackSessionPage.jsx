@@ -7,12 +7,13 @@ export default function PlaybackSessionPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="max-w-3xl mx-auto">
+    <div className="max-w-6xl mx-auto">
       <QuestSessionRunner
         campaignId={campaignId}
         onContinue={() => navigate('/feed')}
         onViewWallet={() => navigate('/wallet')}
         showBackHeader={true}
+        layout="theater"
       />
     </div>
   );

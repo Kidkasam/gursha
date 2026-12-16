@@ -30,6 +30,49 @@ const ETHIOPIAN_CITIES = [
   'Jimma',
 ];
 
+const QUIZ_LETTERS = ['A', 'B', 'C', 'D'];
+
+function probeVideoFileDuration(file) {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || !file) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const videoEl = document.createElement('video');
+    videoEl.preload = 'metadata';
+
+    const cleanup = () => {
+      videoEl.removeAttribute('src');
+      videoEl.load();
+      URL.revokeObjectURL(objectUrl);
+    };
+
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve(null);
+    }, 5000);
+
+    videoEl.onloadedmetadata = () => {
+      clearTimeout(timer);
+      const raw = Number(videoEl.duration);
+      cleanup();
+      if (Number.isFinite(raw) && raw > 0) {
+        resolve(Math.max(5, Math.min(300, Math.round(raw))));
+      } else {
+        resolve(null);
+      }
+    };
+
+    videoEl.onerror = () => {
+      clearTimeout(timer);
+      cleanup();
+      resolve(null);
+    };
+
+    videoEl.src = objectUrl;
+  });
+}
+
 export default function CampaignCreateModal({
   isOpen,
   onClose,
@@ -55,6 +98,7 @@ export default function CampaignCreateModal({
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [durationSeconds, setDurationSeconds] = useState(30);
+  const [detectedDuration, setDetectedDuration] = useState(null);
   const [budget, setBudget] = useState('500');
   const [rewardPerView, setRewardPerView] = useState('2.50');
   const [paymentMethod, setPaymentMethod] = useState('chapa');
@@ -94,6 +138,7 @@ export default function CampaignCreateModal({
     setUploadingMedia(false);
     setUploadProgress(0);
     setDurationSeconds(30);
+    setDetectedDuration(null);
     setBudget('500');
     setRewardPerView('2.50');
     setPaymentMethod('chapa');
@@ -137,6 +182,14 @@ export default function CampaignCreateModal({
     setFormError('');
     setUploadingMedia(true);
     setUploadProgress(0);
+
+    probeVideoFileDuration(file).then((secs) => {
+      if (secs) {
+        setDetectedDuration(secs);
+        setDurationSeconds(secs);
+      }
+    });
+
     try {
       const res = await uploadCampaignMediaApi(file, (evt) => {
         if (evt.total) {
@@ -158,6 +211,41 @@ export default function CampaignCreateModal({
     } finally {
       setUploadingMedia(false);
     }
+  };
+
+  const updateQuizOptionValue = (letter, nextVal) => {
+    const setters = {
+      A: setQuizOptionA,
+      B: setQuizOptionB,
+      C: setQuizOptionC,
+      D: setQuizOptionD,
+    };
+    setters[letter]?.(nextVal);
+
+    if (!nextVal.trim() && quizCorrectOption === letter) {
+      const nextMap = {
+        A: letter === 'A' ? nextVal : quizOptionA,
+        B: letter === 'B' ? nextVal : quizOptionB,
+        C: letter === 'C' ? nextVal : quizOptionC,
+        D: letter === 'D' ? nextVal : quizOptionD,
+      };
+      const fallback = QUIZ_LETTERS.find((l) => nextMap[l]?.trim());
+      if (fallback) {
+        setQuizCorrectOption(fallback);
+      }
+    }
+  };
+
+  const handleAutofillSampleQuiz = () => {
+    setEnableCustomQuiz(true);
+    setQuizQuestion(
+      lang === 'am' ? 'በማስታወቂያው ላይ የታየው ዋና የክፍያ አማራጭ ምንድን ነው?' : 'Which brand or offer was highlighted in the video?'
+    );
+    setQuizOptionA(title.trim() ? title.trim().slice(0, 48) : 'Gursha Bonus');
+    setQuizOptionB('Standard Tariff');
+    setQuizOptionC('Cash On Delivery Only');
+    setQuizOptionD('');
+    setQuizCorrectOption('A');
   };
 
   // Submit initial campaign draft
@@ -238,12 +326,29 @@ export default function CampaignCreateModal({
       return;
     }
 
+    const parsedDuration = parseInt(durationSeconds, 10);
+    if (isNaN(parsedDuration) || parsedDuration < 5 || parsedDuration > 300) {
+      setActiveTab('general');
+      setFormError(
+        lang === 'am'
+          ? 'የቪዲዮ ርዝመት ከ5 እስከ 300 ሰከንድ መሆን አለበት።'
+          : 'Target watch duration must be between 5 and 300 seconds.'
+      );
+      return;
+    }
+
+    if (detectedDuration && parsedDuration > detectedDuration) {
+      setActiveTab('general');
+      setFormError(t('advertiser.durationTooLongHint', { req: parsedDuration, actual: detectedDuration }));
+      return;
+    }
+
     let payload = {
       title: title.trim(),
       ...(videoSourceMode === 'upload'
         ? { media_path: uploadedMedia?.media_path }
         : { video_url: videoUrl.trim() }),
-      duration_seconds: Number(durationSeconds),
+      duration_seconds: parsedDuration,
       budget: parsedBudget,
       reward_per_view: parsedReward,
       payment_method: paymentMethod,
@@ -276,6 +381,13 @@ export default function CampaignCreateModal({
       const options = [quizOptionA.trim(), quizOptionB.trim()];
       if (quizOptionC.trim()) options.push(quizOptionC.trim());
       if (quizOptionD.trim()) options.push(quizOptionD.trim());
+
+      const uniqueLower = new Set(options.map((o) => o.toLowerCase()));
+      if (uniqueLower.size !== options.length) {
+        setActiveTab('quiz');
+        setFormError(t('advertiser.quizDuplicateWarning'));
+        return;
+      }
 
       const correctMapping = {
         A: quizOptionA.trim(),
@@ -364,6 +476,7 @@ export default function CampaignCreateModal({
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
+      maxWidth="max-w-2xl"
       title={
         modalPhase === 'form'
           ? t('advertiser.createCampaignModal')
@@ -425,6 +538,11 @@ export default function CampaignCreateModal({
             >
               <IconShieldCheck className="w-3.5 h-3.5 text-current" />
               <span>{t('advertiser.tabQuiz')}</span>
+              {enableCustomQuiz && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
+                  {t('advertiser.quizActiveBadge')}
+                </span>
+              )}
             </button>
           </div>
 
@@ -447,7 +565,10 @@ export default function CampaignCreateModal({
                   <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#09090b] p-0.5 text-[11px]">
                     <button
                       type="button"
-                      onClick={() => setVideoSourceMode('url')}
+                      onClick={() => {
+                        setVideoSourceMode('url');
+                        setDetectedDuration(null);
+                      }}
                       className={`px-2.5 py-1 rounded-md transition ${
                         videoSourceMode === 'url'
                           ? 'bg-emerald-500 text-slate-950 font-bold'
@@ -550,26 +671,71 @@ export default function CampaignCreateModal({
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                  {lang === 'am' ? 'የቪዲዮ ርዝመት' : 'Target Video Duration'}
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[15, 30, 60].map((dur) => (
-                    <button
-                      key={dur}
-                      type="button"
-                      onClick={() => setDurationSeconds(dur)}
-                      className={`py-2 px-3 text-xs font-bold rounded-xl border text-center transition ${
-                        durationSeconds === dur
-                          ? 'border-emerald-500 bg-emerald-950/80 text-emerald-300 shadow-xs'
-                          : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      {dur} {lang === 'am' ? 'ሰከንድ' : 'Seconds'}
-                    </button>
-                  ))}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                    {lang === 'am' ? 'የቪዲዮ ርዝመት' : 'Target Watch Duration'}
+                  </label>
+                  {detectedDuration && (
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-mono font-semibold text-emerald-300">
+                      {t('advertiser.detectedVideoLength', { sec: detectedDuration })}
+                    </span>
+                  )}
                 </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[15, 30, 60].map((dur) => {
+                    const exceeds = Boolean(detectedDuration && dur > detectedDuration);
+                    return (
+                      <button
+                        key={dur}
+                        type="button"
+                        disabled={exceeds}
+                        onClick={() => setDurationSeconds(dur)}
+                        className={`py-2 px-3 text-xs font-bold rounded-xl border text-center transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                          Number(durationSeconds) === dur
+                            ? 'border-emerald-500 bg-emerald-950/80 text-emerald-300 shadow-xs'
+                            : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
+                        }`}
+                      >
+                        {dur} {lang === 'am' ? 'ሰከንድ' : 'Sec'}
+                      </button>
+                    );
+                  })}
+
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={5}
+                      max={detectedDuration || 300}
+                      value={durationSeconds}
+                      onChange={(e) => setDurationSeconds(e.target.value)}
+                      aria-label={t('advertiser.customDurationLabel')}
+                      placeholder={t('advertiser.customDurationLabel')}
+                      className="w-full py-2 px-3 pr-9 text-xs font-mono font-bold rounded-xl border border-slate-800 bg-slate-950/80 text-white focus:outline-none focus:border-emerald-500"
+                    />
+                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400">
+                      sec
+                    </span>
+                  </div>
+                </div>
+
+                {detectedDuration && ![15, 30, 60].includes(detectedDuration) && Number(durationSeconds) !== detectedDuration && (
+                  <button
+                    type="button"
+                    onClick={() => setDurationSeconds(detectedDuration)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300 transition"
+                  >
+                    <IconCheck className="w-3 h-3" />
+                    <span>{t('advertiser.matchDetectedBtn', { sec: detectedDuration })}</span>
+                  </button>
+                )}
+
+                {detectedDuration && Number(durationSeconds) > detectedDuration && (
+                  <p className="text-[11px] text-amber-400 font-medium">
+                    {t('advertiser.durationTooLongHint', { req: durationSeconds, actual: detectedDuration })}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -809,84 +975,162 @@ export default function CampaignCreateModal({
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={enableCustomQuiz}
-                  onChange={(e) => setEnableCustomQuiz(e.target.checked)}
-                  className="rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 w-4 h-4"
-                />
-                <span>
-                  {lang === 'am' ? 'ብጁ የብራንድ ትውስታ ጥያቄ ጨምር' : 'Add custom brand recall question'}
-                </span>
-              </label>
-
-              {enableCustomQuiz && (
-                <div className="space-y-3 pt-1">
-                  <TextInput
-                    label={lang === 'am' ? 'የትውስታ ጥያቄ' : 'Recall Question'}
-                    placeholder={
-                      lang === 'am'
-                        ? 'ምሳሌ፡ በቪዲዮው መጨረሻ የታየው የቅናሽ ኮድ ምን ነበር?'
-                        : 'e.g. What discount code was displayed at the end?'
-                    }
-                    value={quizQuestion}
-                    onChange={(e) => setQuizQuestion(e.target.value)}
-                    required={enableCustomQuiz}
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#09090b] border border-white/[0.08]">
+                <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={enableCustomQuiz}
+                    onChange={(e) => setEnableCustomQuiz(e.target.checked)}
+                    className="rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 w-4 h-4"
                   />
+                  <span>
+                    {lang === 'am' ? 'ብጁ የብራንድ ትውስታ ጥያቄ ጨምር' : 'Add custom brand recall question'}
+                  </span>
+                </label>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={handleAutofillSampleQuiz}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-[11px] font-semibold text-emerald-300 transition"
+                >
+                  <IconSparkles className="w-3 h-3" />
+                  <span>{t('advertiser.quizAutofillBtn')}</span>
+                </button>
+              </div>
+
+              {enableCustomQuiz && (() => {
+                const optionEntries = [
+                  { letter: 'A', value: quizOptionA, placeholder: 'e.g. GURSHA2026', required: true },
+                  { letter: 'B', value: quizOptionB, placeholder: 'e.g. FREEBIRR', required: true },
+                  { letter: 'C', value: quizOptionC, placeholder: 'e.g. TELEBIRR50 (Optional)', required: false },
+                  { letter: 'D', value: quizOptionD, placeholder: 'e.g. ETHIOPIA10 (Optional)', required: false },
+                ];
+                const nonEmptyNormalized = optionEntries
+                  .map((o) => o.value.trim().toLowerCase())
+                  .filter(Boolean);
+                const hasDuplicates = new Set(nonEmptyNormalized).size !== nonEmptyNormalized.length;
+
+                return (
+                  <div className="space-y-4 pt-1">
                     <TextInput
-                      label={lang === 'am' ? 'ምርጫ A' : 'Option A'}
-                      placeholder="e.g. GURSHA2026"
-                      value={quizOptionA}
-                      onChange={(e) => setQuizOptionA(e.target.value)}
+                      label={lang === 'am' ? 'የትውስታ ጥያቄ' : 'Recall Question'}
+                      placeholder={
+                        lang === 'am'
+                          ? 'ምሳሌ፡ በቪዲዮው መጨረሻ የታየው የቅናሽ ኮድ ምን ነበር?'
+                          : 'e.g. What discount code was displayed at the end?'
+                      }
+                      value={quizQuestion}
+                      onChange={(e) => setQuizQuestion(e.target.value)}
                       required={enableCustomQuiz}
                     />
-                    <TextInput
-                      label={lang === 'am' ? 'ምርጫ B' : 'Option B'}
-                      placeholder="e.g. FREEBIRR"
-                      value={quizOptionB}
-                      onChange={(e) => setQuizOptionB(e.target.value)}
-                      required={enableCustomQuiz}
-                    />
-                    <TextInput
-                      label={lang === 'am' ? 'ምርጫ C (አማራጭ)' : 'Option C (Optional)'}
-                      placeholder="e.g. TELEBIRR50"
-                      value={quizOptionC}
-                      onChange={(e) => setQuizOptionC(e.target.value)}
-                    />
-                    <TextInput
-                      label={lang === 'am' ? 'ምርጫ D (አማራጭ)' : 'Option D (Optional)'}
-                      placeholder="e.g. ETHIOPIAN10"
-                      value={quizOptionD}
-                      onChange={(e) => setQuizOptionD(e.target.value)}
-                    />
-                  </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                      {lang === 'am' ? 'ትክክለኛ መልስ' : 'Correct Answer'}
-                    </label>
-                    <div className="grid grid-cols-4 gap-2">
-                      {['A', 'B', 'C', 'D'].map((letter) => (
-                        <button
-                          key={letter}
-                          type="button"
-                          onClick={() => setQuizCorrectOption(letter)}
-                          className={`py-2 px-3 text-xs font-bold rounded-xl border text-center transition ${
-                            quizCorrectOption === letter
-                              ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
-                              : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-white'
-                          }`}
-                        >
-                          {lang === 'am' ? `ምርጫ ${letter}` : `Option ${letter}`}
-                        </button>
-                      ))}
+                    {/* Unified Option Rows with Inline "Mark Correct" Answer Picker */}
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                        {lang === 'am' ? 'ምርጫዎች እና ትክክለኛው መልስ' : 'Answer Choices (Select the Right Answer Inline)'}
+                      </label>
+
+                      <div className="space-y-2">
+                        {optionEntries.map((item) => {
+                          const isSelected = quizCorrectOption === item.letter;
+                          const hasText = Boolean(item.value.trim());
+
+                          return (
+                            <div
+                              key={item.letter}
+                              className={`flex flex-col sm:flex-row sm:items-center gap-2 p-2 rounded-xl border transition ${
+                                isSelected
+                                  ? 'bg-emerald-500/10 border-emerald-500/45'
+                                  : 'bg-[#09090b] border-white/[0.08]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <span
+                                  className={`w-7 h-7 rounded-lg text-xs font-mono font-black flex items-center justify-center shrink-0 ${
+                                    isSelected
+                                      ? 'bg-emerald-500 text-slate-950'
+                                      : 'bg-white/[0.06] text-slate-300'
+                                  }`}
+                                >
+                                  {item.letter}
+                                </span>
+                                <input
+                                  type="text"
+                                  value={item.value}
+                                  onChange={(e) => updateQuizOptionValue(item.letter, e.target.value)}
+                                  placeholder={item.placeholder}
+                                  required={enableCustomQuiz && item.required}
+                                  aria-label={`Option ${item.letter}`}
+                                  className="w-full bg-transparent text-xs text-white placeholder-zinc-500 px-2 py-1.5 focus:outline-none"
+                                />
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={!hasText}
+                                onClick={() => setQuizCorrectOption(item.letter)}
+                                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border transition shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
+                                  isSelected
+                                    ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-xs'
+                                    : 'bg-white/[0.05] text-slate-300 border-white/[0.1] hover:bg-emerald-500/15 hover:text-emerald-300 hover:border-emerald-500/30'
+                                }`}
+                              >
+                                <IconCheck className="w-3.5 h-3.5" />
+                                <span>
+                                  {isSelected ? t('advertiser.quizCorrectSelected') : t('advertiser.quizMarkCorrect')}
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {hasDuplicates && (
+                        <p className="text-[11px] text-amber-400 font-medium flex items-center gap-1.5">
+                          <IconAlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t('advertiser.quizDuplicateWarning')}</span>
+                        </p>
+                      )}
                     </div>
+
+                    {/* Live Viewer Quiz Preview */}
+                    {(quizQuestion.trim() || optionEntries.some((o) => o.value.trim())) && (
+                      <div className="p-3.5 rounded-xl bg-[#0c1018] border border-white/[0.08] space-y-2.5">
+                        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          <span>{t('advertiser.quizPreviewTitle')}</span>
+                          <span className="text-emerald-400 font-mono">15s Recall</span>
+                        </div>
+                        <p className="text-xs font-bold text-white">
+                          {quizQuestion.trim() || (lang === 'am' ? 'ጥያቄዎ እዚህ ይታያል...' : 'Your question appears here...')}
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {optionEntries
+                            .filter((o) => o.value.trim())
+                            .map((o) => {
+                              const isRight = o.letter === quizCorrectOption;
+                              return (
+                                <div
+                                  key={o.letter}
+                                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                                    isRight
+                                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 font-semibold'
+                                      : 'bg-white/[0.03] border-white/[0.06] text-slate-300'
+                                  }`}
+                                >
+                                  <span className="truncate">
+                                    <strong className="font-mono mr-1.5">{o.letter}.</strong>
+                                    {o.value.trim()}
+                                  </span>
+                                  {isRight && <IconCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                                </div>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
           )}
 

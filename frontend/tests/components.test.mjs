@@ -13,6 +13,7 @@ const ContactUsSection = (await import('@/shared/ui/ContactUsSection.jsx')).defa
 const CampaignCard = (await import('@/modules/campaign-media/components/CampaignCard.jsx')).default;
 const AttentionQuizCard = (await import('@/modules/anti-cheat-quiz/components/AttentionQuizCard.jsx')).default;
 const AntiScrubPlayer = (await import('@/modules/anti-cheat-quiz/components/AntiScrubPlayer.jsx')).default;
+const CampaignCreateModal = (await import('@/modules/campaign-media/components/CampaignCreateModal.jsx')).default;
 const PayoutStatusBadge = (await import('@/modules/payout-disbursement/components/PayoutStatusBadge.jsx')).default;
 const RegisterForm = (await import('@/modules/auth-identity/components/RegisterForm.jsx')).default;
 const AdminUsersPage = (await import('@/modules/auth-identity/pages/AdminUsersPage.jsx')).default;
@@ -119,6 +120,7 @@ test('AntiScrubPlayer hardens video playback against manual seeking and fails cl
   assert.equal(videoHtml.includes('<video'), true);
   assert.equal(videoHtml.includes('https://cdn.example.com/ad.mp4'), true);
   assert.equal(videoHtml.includes('playsInline=""') || videoHtml.includes('playsinline=""'), true);
+  assert.equal(videoHtml.includes('object-contain'), true);
   assert.equal(/\scontrols(?:=|\s|>)/.test(videoHtml), false);
 
   const errorHtml = renderWithLang(
@@ -161,4 +163,17 @@ test('RegisterForm offers viewer and advertiser roles and Admin pages render hea
 
   const auditHtml = renderWithLang(React.createElement(AdminOperationsPage, { section: 'audit' }));
   assert.equal(auditHtml.includes(translations.en.adminOps.auditTitle), true);
+});
+
+test('CampaignCreateModal renders custom watch duration controls safely', () => {
+  const modalHtml = renderWithLang(
+    React.createElement(CampaignCreateModal, {
+      isOpen: true,
+      onClose: () => {},
+    })
+  );
+
+  assert.equal(modalHtml.includes(translations.en.advertiser.createCampaignModal), true);
+  assert.equal(modalHtml.includes('min="5"'), true);
+  assert.equal(modalHtml.includes('max="300"'), true);
 });
