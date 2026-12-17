@@ -41,11 +41,6 @@ class TurnstileRule implements ValidationRule
             return;
         }
 
-        // Always pass in local development if using Cloudflare's dummy test secret
-        if (app()->isLocal() && $secret === '1x0000000000000000000000000000000AA') {
-            return;
-        }
-
         try {
             $options = [
                 'force_ip_resolve' => 'v4',
@@ -70,17 +65,10 @@ class TurnstileRule implements ValidationRule
                     'errors' => $response->json('error-codes', []),
                 ]);
 
-                if (app()->isLocal()) {
-                    return; // Don't block local developers on domain/IP mismatch
-                }
-
                 $fail('Cloudflare security verification failed. Please check the box again.');
             }
         } catch (\Throwable $e) {
             Log::error('Turnstile verification network error', ['error' => $e->getMessage()]);
-            if (app()->isLocal()) {
-                return; // Gracefully bypass network timeouts in local development
-            }
             $fail('Unable to verify security challenge due to a network error. Please try again.');
         }
     }

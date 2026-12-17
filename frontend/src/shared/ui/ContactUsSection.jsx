@@ -10,7 +10,7 @@ import IconSwap from './IconSwap';
 import TextSwap from './TextSwap';
 import SuccessCheck from './SuccessCheck';
 import ScrollReveal from './ScrollReveal';
-import TurnstileWidget from './TurnstileWidget';
+import TurnstileWidget, { isTurnstileRequired } from './TurnstileWidget';
 import { IconCopy, IconCheck, IconClock, IconShieldCheck } from './icons';
 
 /**
@@ -24,6 +24,7 @@ export default function ContactUsSection() {
   const [contact, setContact] = useState('');
   const [message, setMessage] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -50,8 +51,9 @@ export default function ContactUsSection() {
       errs.message = t('landing.contactSection.messageErr');
     }
 
-    const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
-    if (!effectiveTurnstile) errs.turnstile_token = t('auth.turnstileErr');
+    if (isTurnstileRequired() && !turnstileToken) {
+      errs.turnstile_token = t('auth.turnstileErr');
+    }
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
@@ -66,7 +68,7 @@ export default function ContactUsSection() {
         name: name.trim(),
         contact: contact.trim(),
         message: message.trim(),
-        turnstile_token: effectiveTurnstile,
+        turnstile_token: turnstileToken,
       });
       const ticketCode = res?.data?.ticket_code || 'GRS-OPEN';
       setSubmittedTicket({
@@ -80,6 +82,8 @@ export default function ContactUsSection() {
         contact: contact.trim(),
       });
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       if (err.response?.data?.errors) {
         const backendErrs = {};
         for (const [k, v] of Object.entries(err.response.data.errors)) {
@@ -101,6 +105,7 @@ export default function ContactUsSection() {
     setContact('');
     setMessage('');
     setTurnstileToken('');
+    setTurnstileResetKey((k) => k + 1);
     setErrors({});
   };
 
@@ -295,11 +300,16 @@ export default function ContactUsSection() {
 
                   <div>
                     <TurnstileWidget
+                      resetKey={turnstileResetKey}
                       onVerify={(token) => {
                         setTurnstileToken(token);
                         if (errors.turnstile_token) setErrors((p) => ({ ...p, turnstile_token: '' }));
                       }}
                       onExpire={() => setTurnstileToken('')}
+                      onError={() => {
+                        setTurnstileToken('');
+                        setErrors((p) => ({ ...p, turnstile_token: t('auth.turnstileErr') }));
+                      }}
                     />
                     {errors.turnstile_token && (
                       <p className="text-[11px] font-medium text-red-400 text-center">

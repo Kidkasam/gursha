@@ -7,6 +7,7 @@ import {
   SuccessCheck,
   IconShieldCheck,
 } from '@/shared/ui';
+import { isTurnstileRequired } from '@/shared/ui/TurnstileWidget';
 import { forgotPasswordApi } from '../api/authApi';
 import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
@@ -17,6 +18,7 @@ export default function ForgotPasswordPage() {
 
   const [email, setEmail] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [fieldErrors, setFieldErrors] = useState({});
   const [generalError, setGeneralError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -36,17 +38,16 @@ export default function ForgotPasswordPage() {
       setFieldErrors({ email: t('auth.invalidEmailErr') });
       return;
     }
-    if (!turnstileToken && !import.meta.env.DEV) {
+    if (isTurnstileRequired() && !turnstileToken) {
       setFieldErrors({ turnstile: t('auth.turnstileErr') });
       return;
     }
 
     setLoading(true);
     try {
-      const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
       const res = await forgotPasswordApi({
         email: cleanEmail,
-        turnstile_token: effectiveTurnstile,
+        turnstile_token: turnstileToken,
       });
       setSentResult({
         email: cleanEmail,
@@ -54,10 +55,13 @@ export default function ForgotPasswordPage() {
       });
       showToast(t('auth.forgotSentTitle'), 'success');
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       if (err.response?.data?.errors) {
         const errs = {};
         for (const [k, v] of Object.entries(err.response.data.errors)) {
-          errs[k] = Array.isArray(v) ? v[0] : v;
+          const mappedKey = k === 'turnstile_token' ? 'turnstile' : k;
+          errs[mappedKey] = Array.isArray(v) ? v[0] : v;
         }
         setFieldErrors(errs);
       } else {
@@ -143,6 +147,7 @@ export default function ForgotPasswordPage() {
 
         <div>
           <TurnstileWidget
+            resetKey={turnstileResetKey}
             onVerify={(token) => {
               setTurnstileToken(token);
               setFieldErrors((prev) => {
@@ -152,6 +157,10 @@ export default function ForgotPasswordPage() {
               });
             }}
             onExpire={() => setTurnstileToken('')}
+            onError={() => {
+              setTurnstileToken('');
+              setFieldErrors((prev) => ({ ...prev, turnstile: t('auth.turnstileErr') }));
+            }}
           />
           {fieldErrors.turnstile && (
             <p className="text-xs text-red-400 text-center font-medium mt-1">
