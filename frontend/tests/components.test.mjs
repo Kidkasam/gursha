@@ -177,3 +177,19 @@ test('CampaignCreateModal renders custom watch duration controls safely', () => 
   assert.equal(modalHtml.includes('min="5"'), true);
   assert.equal(modalHtml.includes('max="300"'), true);
 });
+
+test('AntiScrubPlayer supports full-screen theater sizing and native fullscreen toggle control', () => {
+  const theaterHtml = renderWithLang(
+    React.createElement(AntiScrubPlayer, {
+      videoUrl: 'https://cdn.example.com/ad.mp4',
+      duration: 15,
+      sessionId: 'sess-fs',
+      fullScreenMode: true,
+      isFullscreen: false,
+      onToggleFullscreen: () => {},
+    })
+  );
+
+  assert.equal(theaterHtml.includes('h-[62vh]'), true);
+  assert.equal(theaterHtml.includes(translations.en.quest.enterFullscreen), true);
+});

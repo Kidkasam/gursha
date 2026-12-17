@@ -10,6 +10,8 @@ import {
   IconShieldCheck,
   IconAlertCircle,
   IconRefresh,
+  IconMaximize,
+  IconMinimize,
 } from '@/shared/ui';
 
 export default function AntiScrubPlayer({
@@ -19,6 +21,9 @@ export default function AntiScrubPlayer({
   onCompleted,
   onTelemetryUpdate,
   onRetry,
+  fullScreenMode = false,
+  isFullscreen = false,
+  onToggleFullscreen = null,
 }) {
   const { t, lang } = useTranslation();
   const videoRef = useRef(null);
@@ -268,7 +273,15 @@ export default function AntiScrubPlayer({
       )}
 
       {/* Cinema Video Viewport (object-contain preserves portrait & widescreen aspect ratios) */}
-      <div className="relative aspect-video w-full flex items-center justify-center bg-[#040507]">
+      <div
+        className={`relative w-full flex items-center justify-center bg-[#040507] ${
+          fullScreenMode
+            ? isFullscreen
+              ? 'h-[76vh] min-h-[420px] max-h-[84vh]'
+              : 'h-[62vh] min-h-[340px] sm:min-h-[460px] max-h-[78vh]'
+            : 'aspect-video'
+        }`}
+      >
         {hasPlayableMedia ? (
           <video
             ref={videoRef}
@@ -406,6 +419,23 @@ export default function AntiScrubPlayer({
             <span className={seekCount > 0 ? 'text-rose-400 font-semibold' : 'text-slate-400'}>
               {lang === 'am' ? `ማሳለፍ: ${seekCount}` : `Skips: ${seekCount}`}
             </span>
+            {onToggleFullscreen && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-white border border-white/[0.1] transition text-[11px] font-sans font-semibold"
+                title={isFullscreen ? t('quest.exitFullscreen') : t('quest.enterFullscreen')}
+              >
+                {isFullscreen ? (
+                  <IconMinimize className="w-3.5 h-3.5" />
+                ) : (
+                  <IconMaximize className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">
+                  {isFullscreen ? t('quest.exitFullscreen') : t('quest.enterFullscreen')}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </div>

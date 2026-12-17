@@ -32,14 +32,21 @@ class VideoPlaybackStreamController extends Controller
         $disk = (string) config('filesystems.media_disk', 'local');
         $storage = Storage::disk($disk);
 
-        if ($mediaPath === '' || str_contains($mediaPath, '..') || ! $storage->exists($mediaPath)) {
+        if ($mediaPath === '' || str_contains($mediaPath, '..')) {
             return response()->json([
                 'message' => 'Campaign media stream not found.',
             ], 404);
         }
 
+        // Redirect directly to cloud object storage presigned URL without blocking on a remote HEAD exists() call.
         if ($disk !== 'local' && $storage->providesTemporaryUrls()) {
             return redirect()->away($storage->temporaryUrl($mediaPath, now()->addMinutes(15)));
+        }
+
+        if (! $storage->exists($mediaPath)) {
+            return response()->json([
+                'message' => 'Campaign media stream not found.',
+            ], 404);
         }
 
         $fullPath = $storage->path($mediaPath);

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import CampaignFeedList from '../components/CampaignFeedList';
-import QuestDrawer from '../components/QuestDrawer';
 import { useCampaignFeed } from '../hooks/useCampaignFeed';
 import { useWallet } from '@/modules/ledger-wallet';
 import { PhoneVerificationPanel, useAuth } from '@/modules/auth-identity';
@@ -21,12 +20,12 @@ import {
 } from '@/shared/ui';
 
 export default function FeedPage() {
+  const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
   const { campaigns, loading, refetch } = useCampaignFeed();
   const { balance, transactions } = useWallet();
   const { t } = useTranslation();
 
-  const [activeQuest, setActiveQuest] = useState(null);
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'high' | 'short'
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -49,7 +48,10 @@ export default function FeedPage() {
   ).length;
 
   const handleWatchCampaign = (campaign) => {
-    setActiveQuest(campaign);
+    if (!campaign?.id) return;
+    navigate(`/watch/${campaign.id}`, {
+      state: { campaignPreview: campaign },
+    });
   };
 
   const featuredCampaign =
@@ -331,16 +333,6 @@ export default function FeedPage() {
         onResetFilter={() => {
           setSearchQuery('');
           setActiveFilter('all');
-        }}
-      />
-
-      {/* Persistent Layer3 Slide-Over Quest Sheet */}
-      <QuestDrawer
-        campaign={activeQuest}
-        isOpen={Boolean(activeQuest)}
-        onClose={() => setActiveQuest(null)}
-        onRewardClaimed={() => {
-          refetch();
         }}
       />
     </div>

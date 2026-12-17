@@ -491,5 +491,14 @@ class CampaignMediaAndClosureTest extends TestCase
 
         $streamRes = $this->get($streamUrl);
         $streamRes->assertRedirectContains('https://r2.example.com/signed/' . $mediaPath);
+
+        // Starting playback returns a direct presigned cloud URL immediately without an extra /token hop
+        $startRes = $this->withHeaders(['X-Device-Fingerprint' => str_repeat('a', 64)])
+            ->postJson('/api/sessions/start', ['campaign_id' => $campaignId])
+            ->assertCreated();
+        $this->assertStringStartsWith(
+            'https://r2.example.com/signed/' . $mediaPath,
+            (string) $startRes->json('data.stream_url')
+        );
     }
 }

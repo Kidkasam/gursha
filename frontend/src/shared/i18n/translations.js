@@ -525,6 +525,8 @@ export const translations = {
       focusRule2: 'Fast-forwarding or scrubbing resets verification.',
       focusRule3: 'Answer the 15-second recall check right after the clip finishes.',
       videoCompletedTitle: 'Attention Window Completed',
+      enterFullscreen: 'Full Screen',
+      exitFullscreen: 'Exit Full Screen',
     },
     wallet: {
       eyebrow: 'Personal Ledger · Double-Entry Protected',
@@ -1645,6 +1647,8 @@ export const translations = {
       focusRule2: 'ቪዲዮውን ማሳለፍ ማረጋገጫውን ያበላሻል።',
       focusRule3: 'ክሊፑ እንዳለቀ የ15 ሰከንድ ጥያቄውን ወዲያውኑ ይመልሱ።',
       videoCompletedTitle: 'የእይታ ሰዓቱ ተጠናቋል',
+      enterFullscreen: 'ሙሉ ማያ ገጽ',
+      exitFullscreen: 'ከሙሉ ማያ ገጽ ውጣ',
     },
     wallet: {
       eyebrow: 'የግል መዝገብ · በድርብ-ሂሳብ የተጠበቀ',
