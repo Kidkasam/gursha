@@ -36,21 +36,23 @@ class VideoPlaybackTokenController extends Controller
             ], 403);
         }
 
-        if (! empty($campaign->media_path)) {
-            $token = $signer->signLocalStream((int) $campaign->id, (int) $user->id, 3600);
-            $streamUrl = "/api/campaigns/{$campaign->id}/stream?token=" . urlencode($token);
-        } else {
-            $token = $action->execute($campaign, (int) $user->id);
-            $streamUrl = $campaign->video_url;
-        }
+        $resolved = $signer->resolvePlaybackStream(
+            (int) $campaign->id,
+            (int) $user->id,
+            $campaign->media_path,
+            $campaign->video_url,
+            3600,
+            true,
+            false
+        );
 
         return response()->json([
             'message' => 'Playback token generated successfully.',
             'data' => [
                 'campaign_id' => $campaign->id,
-                'token' => $token,
+                'token' => $resolved['token'],
                 'video_url' => $campaign->video_url,
-                'stream_url' => $streamUrl,
+                'stream_url' => $resolved['stream_url'],
                 'expires_in' => 3600,
             ],
         ], 200);

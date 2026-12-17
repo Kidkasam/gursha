@@ -227,9 +227,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireRole allowedRoles={['viewer']}>
-              <AuthenticatedLayout user={user} onLogout={handleLogout}>
-                <PlaybackSessionPage />
-              </AuthenticatedLayout>
+              <PlaybackSessionPage />
             </RequireRole>
           </RequireAuth>
         }
@@ -240,9 +238,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireRole allowedRoles={['viewer']}>
-              <AuthenticatedLayout user={user} onLogout={handleLogout}>
-                <PlaybackSessionPage />
-              </AuthenticatedLayout>
+              <PlaybackSessionPage />
             </RequireRole>
           </RequireAuth>
         }

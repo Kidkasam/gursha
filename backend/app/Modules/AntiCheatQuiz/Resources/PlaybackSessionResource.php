@@ -6,6 +6,7 @@ namespace App\Modules\AntiCheatQuiz\Resources;
 
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Models\Question;
+use App\Shared\Services\CdnTokenSigner;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -30,12 +31,24 @@ class PlaybackSessionResource extends JsonResource
             ]);
         }
 
+        $streamData = app(CdnTokenSigner::class)->resolvePlaybackStream(
+            (int) $this->campaign_id,
+            (int) $this->user_id,
+            $this->campaign?->media_path,
+            $this->campaign?->video_url,
+            3600,
+            false,
+            true
+        );
+
         return [
             'id' => $this->id,
             'session_id' => $this->id,
             'campaign_id' => $this->campaign_id,
             'campaign_title' => $this->campaign?->title ?? 'Sponsored Video Ad',
             'video_url' => $this->campaign?->video_url,
+            'stream_url' => $streamData['stream_url'],
+            'playback_token' => $streamData['token'],
             'reward_per_view' => (float) ($this->campaign?->reward_per_view ?? 2.5),
             'duration_seconds' => (int) ($this->campaign?->duration_seconds ?? 30),
             'question' => $question ? new QuizQuestionResource($question) : null,

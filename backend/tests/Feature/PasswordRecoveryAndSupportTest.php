@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Transport\ResendTransport;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
@@ -336,5 +337,37 @@ class PasswordRecoveryAndSupportTest extends TestCase
             'phone' => '0911223344',
             'code' => '123456',
         ])->assertStatus(429);
+    }
+
+    public function test_turnstile_rejects_empty_or_invalid_tokens_even_in_local_environment(): void
+    {
+        $originalSecret = config('services.cloudflare.turnstile_secret_key');
+        app()->detectEnvironment(fn () => 'local');
+        Http::fake([
+            'challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response([
+                'success' => false,
+                'error-codes' => ['invalid-input-response'],
+            ], 200),
+        ]);
+
+        try {
+            config(['services.cloudflare.turnstile_secret_key' => '0x4AAAAAAGecTestRealSecretKey']);
+            $rule = new TurnstileRule;
+
+            $emptyValidator = Validator::make(
+                ['turnstile_token' => ''],
+                ['turnstile_token' => ['required', $rule]]
+            );
+            $this->assertTrue($emptyValidator->fails());
+
+            $badTokenValidator = Validator::make(
+                ['turnstile_token' => 'dev-turnstile-token'],
+                ['turnstile_token' => ['required', $rule]]
+            );
+            $this->assertTrue($badTokenValidator->fails());
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+            config(['services.cloudflare.turnstile_secret_key' => $originalSecret]);
+        }
     }
 }

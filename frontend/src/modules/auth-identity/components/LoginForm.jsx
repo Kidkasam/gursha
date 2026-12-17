@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, TextInput, TurnstileWidget, IconEye, IconEyeOff, IconUser } from '@/shared/ui';
+import { isTurnstileRequired } from '@/shared/ui/TurnstileWidget';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
@@ -12,6 +13,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [generalError, setGeneralError] = useState('');
@@ -36,7 +38,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
       setFieldErrors({ password: t('auth.passwordRequiredErr') });
       return;
     }
-    if (!turnstileToken && !import.meta.env.DEV) {
+    if (isTurnstileRequired() && !turnstileToken) {
       setFieldErrors({ turnstile: t('auth.turnstileErr') });
       return;
     }
@@ -47,14 +49,16 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
     }
 
     try {
-      const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
-      await login({ phone: cleanPhone, password, turnstile_token: effectiveTurnstile }, onSuccess);
+      await login({ phone: cleanPhone, password, turnstile_token: turnstileToken }, onSuccess);
       showToast(t('auth.signedInToast'), 'success');
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       if (err.response?.data?.errors) {
         const backendErrs = {};
         for (const [k, v] of Object.entries(err.response.data.errors)) {
-          backendErrs[k] = Array.isArray(v) ? v[0] : v;
+          const mappedKey = k === 'turnstile_token' ? 'turnstile' : k;
+          backendErrs[mappedKey] = Array.isArray(v) ? v[0] : v;
         }
         setFieldErrors(backendErrs);
         showToast(t('auth.loginFailedToast'), 'error');
@@ -171,6 +175,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
       {/* Cloudflare Turnstile Checkbox */}
       <div>
         <TurnstileWidget
+          resetKey={turnstileResetKey}
           onVerify={(token) => {
             setTurnstileToken(token);
             setFieldErrors((prev) => {
@@ -180,6 +185,10 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }) {
             });
           }}
           onExpire={() => setTurnstileToken('')}
+          onError={() => {
+            setTurnstileToken('');
+            setFieldErrors((prev) => ({ ...prev, turnstile: t('auth.turnstileErr') }));
+          }}
         />
         {fieldErrors.turnstile && (
           <p className="text-xs text-red-400 text-center font-medium mt-1">

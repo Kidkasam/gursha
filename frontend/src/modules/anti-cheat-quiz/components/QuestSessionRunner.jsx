@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import AntiScrubPlayer from './AntiScrubPlayer';
 import AttentionQuizCard from './AttentionQuizCard';
 import RewardCelebration from './RewardCelebration';
@@ -8,7 +8,7 @@ import { useVerificationSession, clearCachedSession } from '../hooks/useVerifica
 import { PhoneVerificationPanel, useAuth } from '@/modules/auth-identity';
 import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
-import { Button, Spinner, IconCheck, IconShieldCheck } from '@/shared/ui';
+import { Button, Spinner, IconCheck, IconShieldCheck, IconMaximize, IconMinimize } from '@/shared/ui';
 import { formatETB } from '@/shared/utils';
 
 /**
@@ -23,6 +23,9 @@ export default function QuestSessionRunner({
   onViewWallet,
   onRewardClaimed,
   showBackHeader = true,
+  layout = 'compact',
+  isFullscreen = false,
+  onToggleFullscreen = null,
 }) {
   const { showToast } = useToast();
   const { user } = useAuth();
@@ -46,6 +49,7 @@ export default function QuestSessionRunner({
   const [failReason, setFailReason] = useState('');
   const [surveyCompleted, setSurveyCompleted] = useState(false);
   const [submittingSurvey, setSubmittingSurvey] = useState(false);
+  const pendingTelemetryRef = useRef(Promise.resolve());
 
   // Start playback session on campaignId change
   useEffect(() => {
@@ -53,6 +57,7 @@ export default function QuestSessionRunner({
     setVerificationFailed(false);
     setFailReason('');
     setSurveyCompleted(false);
+    pendingTelemetryRef.current = Promise.resolve();
 
     if (campaignId) {
       startSession(Number(campaignId)).catch((err) => {
@@ -64,6 +69,7 @@ export default function QuestSessionRunner({
   const handleQuizSubmit = useCallback(
     async (selectedOption) => {
       try {
+        await pendingTelemetryRef.current.catch(() => {});
         await completeSession({
           sessionId: session?.id || session?.session_id,
           questionId: session?.question?.id || 1,
@@ -120,7 +126,9 @@ export default function QuestSessionRunner({
 
   const handleTelemetryUpdate = useCallback(
     (telemetryData) => {
-      sendTelemetry(telemetryData);
+      const req = Promise.resolve(sendTelemetry(telemetryData)).catch(() => {});
+      pendingTelemetryRef.current = req;
+      return req;
     },
     [sendTelemetry]
   );
@@ -171,6 +179,7 @@ export default function QuestSessionRunner({
     campaignPreview?.title ||
     (lang === 'am' ? 'የትኩረት ማረጋገጫ ተልዕኮ' : 'Attention Verification Quest');
   const displayReward = session?.reward_per_view ?? campaignPreview?.reward_per_view ?? 2.5;
+  const displayDuration = session?.duration_seconds || campaignPreview?.duration_seconds || 30;
 
   const steps = [
     { id: 1, label: t('quest.stepWatch') },
@@ -266,41 +275,66 @@ export default function QuestSessionRunner({
     <div className="space-y-5 animate-fade-in">
       {/* Header bar (optional on drawer since drawer has its own top header) */}
       {showBackHeader && (
-        <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onContinue}
-              className="text-xs text-slate-400 hover:text-white flex items-center gap-1 mb-1 transition font-medium"
+              className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-slate-300 hover:text-white flex items-center gap-1 transition font-semibold shrink-0"
             >
               {t('quest.backToFeed')}
             </button>
-            <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              {displayTitle}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h1 className="text-base sm:text-xl font-black text-white tracking-tight truncate">
+                {displayTitle}
+              </h1>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-bold uppercase tracking-wider text-emerald-300 shrink-0">
+                <IconShieldCheck className="w-3 h-3" />
+                {t('quest.escrowLocked')}
+              </span>
+            </div>
           </div>
 
-          <div className="text-right">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              {t('feed.questReward')}
-            </span>
-            <span className="text-base sm:text-lg font-black text-amber-300 font-mono">
-              +{formatETB(displayReward)}
-            </span>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="px-3 py-1.5 rounded-xl bg-[#0d1017] border border-amber-500/25 flex items-center gap-2">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider hidden sm:inline">
+                {t('feed.questReward')}
+              </span>
+              <span className="text-sm sm:text-base font-black text-amber-300 font-mono">
+                +{formatETB(displayReward)}
+              </span>
+            </div>
+
+            {onToggleFullscreen && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-xs font-bold text-white transition"
+              >
+                {isFullscreen ? (
+                  <IconMinimize className="w-3.5 h-3.5" />
+                ) : (
+                  <IconMaximize className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">
+                  {isFullscreen ? t('quest.exitFullscreen') : t('quest.enterFullscreen')}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {/* Layer3 3-Step Linear Quest Progress Rail */}
-      <div className="p-3 sm:p-3.5 rounded-xl bg-[#111113] border border-white/[0.08]">
-        <div className="grid grid-cols-3 gap-2">
+      {/* 3-Step Linear Quest Progress Rail */}
+      <div className="p-2.5 sm:p-3 rounded-2xl bg-[#0d1017] border border-white/[0.08]">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           {steps.map((step) => {
             const isCompleted = currentStep > step.id || (step.id === 3 && shouldShowCelebration);
             const isActive = currentStep === step.id && !shouldShowCelebration && !verificationFailed;
             return (
               <div
                 key={step.id}
-                className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs transition-all ${
+                className={`flex items-center gap-2.5 px-3 py-1.5 sm:py-2 rounded-xl border text-xs transition-all ${
                   isCompleted
                     ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
                     : isActive
@@ -326,26 +360,57 @@ export default function QuestSessionRunner({
         </div>
       </div>
 
-      {/* State 1: Video Stream Player */}
+      {/* State 1: Full-Width Video Cinema Stage */}
       {!isQuizActive && !verified && !verificationFailed && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <AntiScrubPlayer
             videoUrl={session?.stream_url || session?.video_url}
-            duration={session?.duration_seconds || campaignPreview?.duration_seconds || 30}
+            duration={displayDuration}
             sessionId={session?.id || session?.session_id}
             onCompleted={handleVideoCompleted}
             onTelemetryUpdate={handleTelemetryUpdate}
             onRetry={handleRetry}
+            fullScreenMode={layout === 'theater'}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={onToggleFullscreen}
           />
 
-          <div className="p-4 bg-[#111113] rounded-xl border border-white/[0.08] flex items-start gap-3 text-xs text-zinc-300">
-            <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
-              <IconShieldCheck className="w-4 h-4" />
+          {/* Compact Full-Width Protocol Strip Below Theater Frame */}
+          <div className="p-3.5 sm:px-5 sm:py-3.5 bg-[#0d1017] rounded-2xl border border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
+                <IconShieldCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-black text-white uppercase tracking-wider">
+                  {t('quest.telemetryPanelTitle')}
+                </h3>
+                <p className="text-[11px] text-slate-400 font-mono">
+                  {t('quest.requiredWatchLabel')}: <strong className="text-white">{displayDuration}s</strong> ·{' '}
+                  <strong className="text-amber-300">+{formatETB(displayReward)}</strong>
+                </p>
+              </div>
             </div>
-            <div className="leading-relaxed">
-              <strong className="text-white">{t('quest.antiScrubRulesTitle')}</strong>{' '}
-              {t('quest.antiScrubRulesBody')}{' '}
-              <strong className="text-amber-300 font-mono">+{formatETB(displayReward)}</strong>.
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 lg:gap-4 text-[11px] text-slate-300">
+              <span className="flex items-center gap-1.5">
+                <span className="w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold flex items-center justify-center shrink-0">
+                  1
+                </span>
+                <span>{t('quest.focusRule1')}</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold flex items-center justify-center shrink-0">
+                  2
+                </span>
+                <span>{t('quest.focusRule2')}</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold flex items-center justify-center shrink-0">
+                  3
+                </span>
+                <span>{t('quest.focusRule3')}</span>
+              </span>
             </div>
           </div>
         </div>
@@ -353,7 +418,7 @@ export default function QuestSessionRunner({
 
       {/* State 2: Inline 15-Second Recall Quiz (Zero Modal Nesting) */}
       {isQuizActive && !verified && !verificationFailed && (
-        <div className="p-5 sm:p-6 bg-[#111113] border border-emerald-500/30 rounded-xl shadow-2xl animate-scale-in">
+        <div className="max-w-2xl mx-auto p-5 sm:p-6 bg-[#0d1017] border border-emerald-500/30 rounded-2xl shadow-2xl animate-scale-in">
           <AttentionQuizCard
             isActive={isQuizActive}
             question={session?.question}

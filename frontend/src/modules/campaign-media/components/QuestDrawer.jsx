@@ -53,7 +53,7 @@ export default function QuestDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={campaign.title || t('feed.activeQuest')}
-        className="relative w-full max-w-2xl h-full bg-[#09090b] border-l border-white/[0.08] shadow-2xl flex flex-col animate-slide-in-right"
+        className="relative w-full max-w-3xl h-full bg-[#09090b] border-l border-white/[0.08] shadow-2xl flex flex-col animate-slide-in-right"
       >
         {/* Sticky Drawer Header */}
         <div className="relative z-10 px-5 sm:px-6 py-4 border-b border-white/[0.07] bg-[#111113] flex items-center justify-between gap-4">

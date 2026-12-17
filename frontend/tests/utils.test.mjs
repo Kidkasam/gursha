@@ -81,3 +81,30 @@ test('App registers recovery, verification, admin operations, and legal policy r
     assert.equal(appCode.includes(`path="${route}"`), true, `Missing route ${route} in App.jsx`);
   }
 });
+
+test('auth and support forms do not bypass Turnstile verification in dev mode', () => {
+  const guardedForms = [
+    path.join(srcRoot, 'modules/auth-identity/components/LoginForm.jsx'),
+    path.join(srcRoot, 'modules/auth-identity/components/RegisterForm.jsx'),
+    path.join(srcRoot, 'modules/auth-identity/pages/ForgotPasswordPage.jsx'),
+    path.join(srcRoot, 'shared/ui/ContactUsSection.jsx'),
+  ];
+
+  for (const file of guardedForms) {
+    const code = fs.readFileSync(file, 'utf8');
+    assert.equal(
+      code.includes('dev-turnstile-token'),
+      false,
+      `${path.basename(file)} must not inject a synthetic dev Turnstile bypass token`
+    );
+  }
+});
+
+test('FeedPage opens full-screen watch theater by default instead of half-screen drawer', () => {
+  const feedCode = fs.readFileSync(
+    path.join(srcRoot, 'modules/campaign-media/pages/FeedPage.jsx'),
+    'utf8'
+  );
+  assert.equal(feedCode.includes('/watch/${campaign.id}'), true);
+  assert.equal(feedCode.includes('<QuestDrawer'), false);
+});

@@ -49,21 +49,23 @@ export function useVerificationSession() {
 
       const promise = startPlaybackSessionApi(key).then(async (res) => {
         const sessionData = res?.data || res;
-        // Request signed CDN playback token cleanly alongside session start
-        try {
-          const tokenRes = await fetchVideoPlaybackTokenApi(key);
-          const tokenData = tokenRes?.data || tokenRes;
-          if (tokenData?.token) {
-            sessionData.playback_token = tokenData.token;
+        // Skip duplicate /token roundtrip whenever /playback/start already resolved direct stream_url
+        if (!sessionData?.stream_url) {
+          try {
+            const tokenRes = await fetchVideoPlaybackTokenApi(key);
+            const tokenData = tokenRes?.data || tokenRes;
+            if (tokenData?.token) {
+              sessionData.playback_token = tokenData.token;
+            }
+            if (tokenData?.stream_url) {
+              sessionData.stream_url = tokenData.stream_url;
+            }
+            if (tokenData?.video_url && !sessionData.video_url) {
+              sessionData.video_url = tokenData.video_url;
+            }
+          } catch {
+            // Graceful fallback to campaign video_url already included in session
           }
-          if (tokenData?.stream_url) {
-            sessionData.stream_url = tokenData.stream_url;
-          }
-          if (tokenData?.video_url && !sessionData.video_url) {
-            sessionData.video_url = tokenData.video_url;
-          }
-        } catch {
-          // Graceful fallback to campaign video_url already included in session
         }
         return sessionData;
       });

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, TextInput, Dropdown, TurnstileWidget, IconEye, IconEyeOff } from '@/shared/ui';
+import { isTurnstileRequired } from '@/shared/ui/TurnstileWidget';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
@@ -59,6 +60,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Errors & Dev OTP
   const [fieldErrors, setFieldErrors] = useState({});
@@ -119,8 +121,9 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     }
     if (password.length < 8) errs.password = t('auth.passwordMin8Err');
     if (password !== passwordConfirmation) errs.password_confirmation = t('auth.passwordMismatchErr');
-    const effectiveTurnstile = turnstileToken || (import.meta.env.DEV ? 'dev-turnstile-token' : '');
-    if (!effectiveTurnstile) errs.turnstile = t('auth.turnstileRegErr');
+    if (isTurnstileRequired() && !turnstileToken) {
+      errs.turnstile = t('auth.turnstileRegErr');
+    }
 
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs);
@@ -140,7 +143,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         city,
         password,
         password_confirmation: passwordConfirmation,
-        turnstile_token: effectiveTurnstile,
+        turnstile_token: turnstileToken,
       });
 
       // Capture dev OTP returned in local environment; initial SMS was already dispatched by backend registration
@@ -151,10 +154,13 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       showToast(t('auth.accountCreatedToast', { phone: cleanPhone }), 'success');
       setStep('otp');
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       if (err.response?.data?.errors) {
         const backendErrs = {};
         for (const [k, v] of Object.entries(err.response.data.errors)) {
-          backendErrs[k] = Array.isArray(v) ? v[0] : v;
+          const mappedKey = k === 'turnstile_token' ? 'turnstile' : k;
+          backendErrs[mappedKey] = Array.isArray(v) ? v[0] : v;
         }
         setFieldErrors(backendErrs);
         showToast(t('auth.registerFieldsErrToast'), 'error');
@@ -465,6 +471,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
       {/* Cloudflare Turnstile Checkbox */}
       <div>
         <TurnstileWidget
+          resetKey={turnstileResetKey}
           onVerify={(token) => {
             setTurnstileToken(token);
             setFieldErrors((prev) => {
@@ -474,6 +481,10 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
             });
           }}
           onExpire={() => setTurnstileToken('')}
+          onError={() => {
+            setTurnstileToken('');
+            setFieldErrors((prev) => ({ ...prev, turnstile: t('auth.turnstileRegErr') }));
+          }}
         />
         {fieldErrors.turnstile && (
           <p className="text-xs text-red-400 text-center font-medium mt-1">

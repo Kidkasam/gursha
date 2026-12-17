@@ -7,11 +7,16 @@ import React, { useEffect, useRef, useState } from 'react';
  * Default sitekey '1x00000000000000000000AA' is Cloudflare's official visible test key
  * which always passes and renders the authentic checkbox widget.
  */
+export function isTurnstileRequired() {
+  return import.meta.env?.VITE_CLOUDFLARE_TURNSTILE_ENABLED !== 'false';
+}
+
 export default function TurnstileWidget({
   onVerify,
   onExpire,
   onError,
-  siteKey = import.meta.env.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || '1x00000000000000000000AA',
+  resetKey = 0,
+  siteKey = import.meta.env?.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || '1x00000000000000000000AA',
   theme = 'dark',
   className = '',
 }) {
@@ -75,6 +80,7 @@ export default function TurnstileWidget({
           onExpireRef.current?.();
         },
         'error-callback': (err) => {
+          onExpireRef.current?.();
           onErrorRef.current?.(err);
         },
       });
@@ -93,6 +99,20 @@ export default function TurnstileWidget({
       }
     };
   }, [isScriptLoaded, siteKey, theme]);
+
+  // Reset single-use challenge after failed submissions so user can obtain a fresh token cleanly
+  useEffect(() => {
+    if (!resetKey || widgetIdRef.current === null || !window.turnstile?.reset) return;
+    try {
+      window.turnstile.reset(widgetIdRef.current);
+    } catch {
+      // ignore reset errors
+    }
+  }, [resetKey]);
+
+  if (!isTurnstileRequired()) {
+    return null;
+  }
 
   return (
     <div className={`flex flex-col items-center justify-center my-2 ${className}`}>

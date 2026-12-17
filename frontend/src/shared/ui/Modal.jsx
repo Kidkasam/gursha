@@ -56,7 +56,7 @@ export default function Modal({
 
   if (!rendered) return null;
 
-  return createPortal(
+  const modalMarkup = (
     <div
       role="dialog"
       aria-modal="true"
@@ -93,7 +93,12 @@ export default function Modal({
           </div>
         )}
       </div>
-    </div>,
-    document.body
+    </div>
   );
+
+  if (typeof document === 'undefined') {
+    return modalMarkup;
+  }
+
+  return createPortal(modalMarkup, document.body);
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Services;
 
 use Firebase\JWT\JWT;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class CdnTokenSigner
@@ -98,6 +99,54 @@ class CdnTokenSigner
             'uid' => $uid,
             'exp' => $exp,
             'nbf' => $nbf,
+        ];
+    }
+
+    /**
+     * Resolve the fastest direct playable video URL (direct presigned B2/S3 URL when cloud disk is
+     * active to avoid PHP proxy hops & S3 HEAD latency, or signed /api/campaigns/{id}/stream on local disk).
+     *
+     * @return array{token: string, stream_url: string}
+     */
+    public function resolvePlaybackStream(
+        int $campaignId,
+        int $userId,
+        ?string $mediaPath,
+        ?string $externalVideoUrl,
+        int $ttlSeconds = 3600,
+        bool $strictCdnSigning = true,
+        bool $preferDirectCloudUrl = true
+    ): array {
+        $normalizedMedia = trim((string) $mediaPath);
+        if ($normalizedMedia !== '' && ! str_contains($normalizedMedia, '..')) {
+            $token = $this->signLocalStream($campaignId, $userId, $ttlSeconds);
+            $disk = (string) config('filesystems.media_disk', 'local');
+            $storage = Storage::disk($disk);
+
+            if ($preferDirectCloudUrl && $disk !== 'local' && $storage->providesTemporaryUrls()) {
+                $directTtl = min(3600, max(60, $ttlSeconds));
+
+                return [
+                    'token' => $token,
+                    'stream_url' => $storage->temporaryUrl($normalizedMedia, now()->addSeconds($directTtl)),
+                ];
+            }
+
+            return [
+                'token' => $token,
+                'stream_url' => "/api/campaigns/{$campaignId}/stream?token=" . urlencode($token),
+            ];
+        }
+
+        $videoUrl = (string) $externalVideoUrl;
+        $hasSigningKey = ! empty((string) config('services.cloudflare.stream_private_key'));
+        $token = ($strictCdnSigning || $hasSigningKey || ! app()->isProduction())
+            ? $this->sign($videoUrl, $ttlSeconds)
+            : '';
+
+        return [
+            'token' => $token,
+            'stream_url' => $videoUrl,
         ];
     }
 
