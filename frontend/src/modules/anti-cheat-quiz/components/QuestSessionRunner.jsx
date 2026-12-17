@@ -79,7 +79,7 @@ export default function QuestSessionRunner({
         setIsQuizActive(false);
         onRewardClaimed?.();
         showToast(
-          lang === 'am' ? 'የትኩረት ማረጋገጫ አልፏል! ሽልማትዎ ተከፍቷል።' : 'Attention check passed! Reward unlocked.',
+          lang === 'am' ? 'ትክክል ነው! ሽልማትዎ ወደ ሂሳብዎ ገብቷል።' : 'Attention check passed! Reward unlocked.',
           'success'
         );
       } catch (err) {
@@ -100,13 +100,13 @@ export default function QuestSessionRunner({
       setIsQuizActive(true);
       showToast(
         lang === 'am'
-          ? 'ቪዲዮው አልቋል! ብርዎን ለመቀበል የ15 ሰከንድ ጥያቄውን ይመልሱ።'
+          ? 'ቪዲዮው አልቋል! ብርዎን ለመውሰድ የ15 ሰከንድ ጥያቄውን ይመልሱ።'
           : 'Stream finished! Complete the 15s recall check to claim ETB.',
         'info'
       );
     } else {
       showToast(
-        lang === 'am' ? 'ትኩረት ተረጋግጧል! ሽልማት በመውሰድ ላይ...' : 'Attention verified! Claiming reward...',
+        lang === 'am' ? 'ትክክል ነው! ሽልማትዎ እየተሰጠ ነው...' : 'Attention verified! Claiming reward...',
         'success'
       );
       handleQuizSubmit('Yes, I watched it attentively');
@@ -119,7 +119,7 @@ export default function QuestSessionRunner({
     setVerificationFailed(true);
     setFailReason(t('quest.timeExpiredAlert'));
     showToast(
-      lang === 'am' ? 'ጊዜው አልቋል! የትኩረት ማረጋገጫ አልተሳካም።' : 'Time expired! Attention check failed.',
+      lang === 'am' ? 'ጊዜው አልቋል! እባክዎ ቪዲዮውን እንደገና ይመልከቱ።' : 'Time expired! Attention check failed.',
       'error'
     );
   }, [campaignId, showToast, t, lang]);
@@ -156,7 +156,7 @@ export default function QuestSessionRunner({
         selected_answer: selectedAnswer,
       });
       showToast(
-        lang === 'am' ? 'ለአስተያየትዎ እናመሰግናለን! ሽልማትዎ ተከፍቷል።' : 'Thank you for your feedback! Reward unlocked.',
+        lang === 'am' ? 'ለአስተያየትዎ እናመሰግናለን! ሽልማትዎ ገብቷል።' : 'Thank you for your feedback! Reward unlocked.',
         'success'
       );
       setSurveyCompleted(true);
@@ -177,7 +177,7 @@ export default function QuestSessionRunner({
   const displayTitle =
     session?.campaign_title ||
     campaignPreview?.title ||
-    (lang === 'am' ? 'የትኩረት ማረጋገጫ ተልዕኮ' : 'Attention Verification Quest');
+    (lang === 'am' ? 'የሚታይ ማስታወቂያ' : 'Attention Verification Quest');
   const displayReward = session?.reward_per_view ?? campaignPreview?.reward_per_view ?? 2.5;
   const displayDuration = session?.duration_seconds || campaignPreview?.duration_seconds || 30;
 

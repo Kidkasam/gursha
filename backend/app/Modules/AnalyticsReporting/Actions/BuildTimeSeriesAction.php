@@ -40,6 +40,8 @@ class BuildTimeSeriesAction
             $bucketDate = Carbon::createFromTimestamp($bucketEndTs);
             $buckets[$i] = [
                 'label' => $i === $bucketCount - 1 ? 'Now' : $bucketDate->format('M j'),
+                'date' => $bucketDate->toDateString(),
+                'is_now' => $i === $bucketCount - 1,
                 'views' => 0,
                 'completed_views' => 0,
                 'quiz_passed' => 0,

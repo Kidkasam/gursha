@@ -414,7 +414,7 @@ export default function AntiScrubPlayer({
 
           <div className="flex items-center gap-3 text-[11px] font-mono">
             <span className={blurCount > 0 ? 'text-amber-400 font-semibold' : 'text-slate-400'}>
-              {lang === 'am' ? `መውጣት: ${blurCount}/2` : `Blurs: ${blurCount}/2`}
+              {lang === 'am' ? `ገጽ መውጣት: ${blurCount}/2` : `Blurs: ${blurCount}/2`}
             </span>
             <span className={seekCount > 0 ? 'text-rose-400 font-semibold' : 'text-slate-400'}>
               {lang === 'am' ? `ማሳለፍ: ${seekCount}` : `Skips: ${seekCount}`}

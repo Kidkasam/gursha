@@ -288,9 +288,7 @@ export default function LandingPage() {
                 {t('landing.heroSub')}
               </p>
               <p className="text-xs sm:text-sm font-semibold font-amharic text-zinc-400">
-                {lang === 'am'
-                  ? 'ማስታወቂያዎችን በጥሞና ይመልከቱ — በቴሌብር እና በሲቢኢ ብር ወዲያውኑ ገቢ ያግኙ።'
-                  : t('landing.heroAmharicNote')}
+                {t('landing.heroAmharicNote')}
               </p>
             </div>
 
@@ -969,9 +967,7 @@ export default function LandingPage() {
               )}
             </h2>
             <p className="text-sm sm:text-base text-zinc-300 font-amharic font-medium">
-              {lang === 'am'
-                ? 'አሁኑኑ ይመዝገቡ፣ ማስታወቂያዎችን በመመልከት በየቀኑ በቴሌብር ተጨማሪ ገቢ ያግኙ።'
-                : t('landing.ctaAmharicLine')}
+              {t('landing.ctaAmharicLine')}
             </p>
             <p className="text-xs sm:text-sm text-zinc-400">
               {isAuthenticated

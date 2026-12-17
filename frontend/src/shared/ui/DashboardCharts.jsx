@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { useTranslation } from '@/shared/i18n';
+import { formatChartLabel } from '@/shared/utils';
 
 const TONE_MAP = {
   emerald: {
@@ -174,6 +176,7 @@ export function SmoothAreaTrendChart({
   defaultMetricId,
   className = '',
 }) {
+  const { lang } = useTranslation();
   const [activeId, setActiveId] = useState(defaultMetricId || seriesList[0]?.id);
   const [hoverIndex, setHoverIndex] = useState(null);
   const svgRef = useRef(null);
@@ -343,7 +346,7 @@ export function SmoothAreaTrendChart({
               }}
             >
               <span className="text-[10px] font-mono text-zinc-400 block">
-                {activePointMeta.label}
+                {formatChartLabel(activePointMeta, lang)}
               </span>
               <span className="font-mono font-bold text-white">
                 {activeSeries.unitPrefix || ''}
@@ -360,7 +363,7 @@ export function SmoothAreaTrendChart({
                 key={idx}
                 className={idx % 2 === 1 && activeSeries.points.length > 7 ? 'hidden sm:inline' : ''}
               >
-                {pt.label}
+                {formatChartLabel(pt, lang)}
               </span>
             ))}
           </div>

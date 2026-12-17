@@ -29,6 +29,7 @@ import {
 } from '@/shared/ui';
 import {
   formatDate,
+  formatMonthYear,
   formatETB,
   getHomeRouteForRole,
   getPortalLabelForRole,
@@ -144,15 +145,7 @@ export default function ProfileSettingsPage() {
 
   const joinedLabel = useMemo(() => {
     if (!user?.created_at) return t('profile.activeMember');
-    try {
-      const formatted = new Intl.DateTimeFormat(lang === 'am' ? 'am-ET' : 'en-US', {
-        month: 'short',
-        year: 'numeric',
-      }).format(new Date(user.created_at));
-      return `${t('profile.joinedPrefix')}${formatted}`;
-    } catch {
-      return formatDate(user.created_at);
-    }
+    return `${t('profile.joinedPrefix')}${formatMonthYear(user.created_at, lang)}`;
   }, [user?.created_at, lang, t]);
 
   const phoneVerified = Boolean(user?.phone_verified);

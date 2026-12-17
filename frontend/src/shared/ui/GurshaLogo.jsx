@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from '@/shared/i18n';
 
 /**
  * Custom architectural vector brand mark for Gursha (ጉርሻ).
@@ -16,6 +17,10 @@ export default function GurshaLogo({
     lg: { box: 'w-12 h-12', text: 'text-2xl sm:text-3xl', tag: 'text-[11px]' },
   };
   const cfg = sizes[size] || sizes.md;
+  const i18n = useTranslation();
+  const tagline = i18n?.t
+    ? i18n.t('common.brandTagline', 'Verified Attention · Ethiopia')
+    : 'Verified Attention · Ethiopia';
 
   return (
     <div className={`inline-flex items-center gap-3 select-none ${className}`}>
@@ -63,7 +68,7 @@ export default function GurshaLogo({
           </span>
           {showTagline && (
             <span className={`${cfg.tag} text-slate-400 font-medium mt-1 tracking-wide`}>
-              Verified Attention · Ethiopia
+              {tagline}
             </span>
           )}
         </div>

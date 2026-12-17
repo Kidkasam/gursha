@@ -78,7 +78,7 @@ export default function CampaignCard({ campaign, onWatch }) {
             <div className="flex items-center justify-between text-[10px] font-mono">
               <span className="uppercase tracking-[0.14em] text-emerald-400 flex items-center gap-1.5">
                 <IconSparkles className="w-3 h-3" />{' '}
-                {t('feed.verifiedQuest', lang === 'am' ? 'የተረጋገጠ ተልዕኮ' : 'Verified Quest')}
+                {t('feed.verifiedQuest', lang === 'am' ? 'የተረጋገጠ ማስታወቂያ' : 'Verified Quest')}
               </span>
               <span className="text-zinc-500">#{campaign.id}</span>
             </div>

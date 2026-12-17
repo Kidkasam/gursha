@@ -1,5 +1,12 @@
 export { formatETB } from './formatETB';
-export { formatDate } from './formatDate';
+export {
+  formatDate,
+  formatMonthYear,
+  formatChartLabel,
+  getEthiopianDateParts,
+  ETHIOPIAN_MONTHS_LONG,
+  ETHIOPIAN_MONTHS_SHORT,
+} from './formatDate';
 export {
   default as apiClient,
   createIdempotencyKey,

@@ -295,22 +295,22 @@ export function AttentionOrbitDiagram() {
   const checks = [
     {
       label: lang === 'am' ? 'አዲስ አበባ · ከተማ' : 'Addis · City Match',
-      detail: lang === 'am' ? 'ጂኦ-ተረጋግጧል' : 'Geo Matched',
+      detail: lang === 'am' ? 'በከተማ የተመረጠ' : 'Geo Matched',
       Icon: IconTarget,
     },
     {
-      label: lang === 'am' ? '15 ሰከንድ ጥያቄ' : '15s Recall Quiz',
+      label: lang === 'am' ? 'የ15 ሰከንድ ጥያቄ' : '15s Recall Quiz',
       detail: lang === 'am' ? 'ሰዓት-ቆጣሪ ንቁ' : 'Timed Check',
       Icon: IconClock,
     },
     {
-      label: lang === 'am' ? 'የትኩረት መቆለፊያ' : 'Tab Focus Lock',
-      detail: lang === 'am' ? 'ፀረ-ማሳለፍ' : 'Anti-Scrub',
+      label: lang === 'am' ? 'ገጽ መቀየር አይቻልም' : 'Tab Focus Lock',
+      detail: lang === 'am' ? 'ማሳለፍ አይቻልም' : 'Anti-Scrub',
       Icon: IconShieldCheck,
     },
     {
       label: lang === 'am' ? 'እውነተኛ ተመልካች' : 'Human Verified',
-      detail: lang === 'am' ? 'ሲቢል መከላከያ' : 'Device Guard',
+      detail: lang === 'am' ? '1 ስልክ 1 ሰው' : 'Device Guard',
       Icon: IconCheck,
     },
   ];
@@ -324,10 +324,10 @@ export function AttentionOrbitDiagram() {
           </div>
           <div>
             <p className="text-xs font-bold text-white leading-tight">
-              {lang === 'am' ? 'የትኩረት ማረጋገጫ ስርዓት' : 'Attention Integrity Engine'}
+              {lang === 'am' ? 'ትክክለኛ እይታ መቆጣጠሪያ' : 'Attention Integrity Engine'}
             </p>
             <p className="text-[10px] font-mono text-zinc-400">
-              {lang === 'am' ? 'ትኩረት + ማረጋገጫ + ጥያቄ' : 'Focus + Visibility + Recall'}
+              {lang === 'am' ? 'ትኩረት + እይታ + ጥያቄ' : 'Focus + Visibility + Recall'}
             </p>
           </div>
         </div>
