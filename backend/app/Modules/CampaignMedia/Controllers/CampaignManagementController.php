@@ -32,7 +32,7 @@ class CampaignManagementController extends Controller
     {
         $user = $request->user();
         $query = Campaign::query()
-            ->with('advertiser:id,name')
+            ->with(['advertiser:id,name', 'latestPendingDeposit'])
             ->withCount('adInteractions')
             ->latest('id');
 
@@ -197,6 +197,12 @@ class CampaignManagementController extends Controller
         if ($campaign->status === CampaignStatus::COMPLETED) {
             return response()->json([
                 'message' => 'Closed campaigns cannot be reopened.',
+            ], 422);
+        }
+
+        if ($campaign->status === CampaignStatus::DRAFT && $validated['status'] === CampaignStatus::ACTIVE->value) {
+            return response()->json([
+                'message' => 'Complete escrow payment or verification before activating a draft campaign.',
             ], 422);
         }
 

@@ -6,7 +6,8 @@ import React, { useEffect, useRef, useState } from 'react';
 export default function ScrollReveal({
   children,
   className = '',
-  threshold = 0.14,
+  threshold = 0.08,
+  rootMargin = '0px 0px -6% 0px',
   replayKey,
 }) {
   const ref = useRef(null);
@@ -31,12 +32,12 @@ export default function ScrollReveal({
           observer.disconnect();
         }
       },
-      { threshold }
+      { threshold, rootMargin }
     );
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [threshold]);
+  }, [threshold, rootMargin]);
 
   useEffect(() => {
     if (replayKey === undefined) return undefined;

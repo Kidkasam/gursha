@@ -676,6 +676,8 @@ export const translations = {
       customDurationLabel: 'Custom (sec)',
       durationTooLongHint: 'Required watch ({req}s) exceeds detected video length ({actual}s).',
       quizActiveBadge: 'Active',
+      payChapaBtn: 'Pay Chapa ↗',
+      verifyChapaBtn: 'Verify Payment',
       quizMarkCorrect: 'Mark Correct',
       quizCorrectSelected: 'Correct Answer',
       quizAutofillBtn: 'Use Sample Question',
@@ -869,6 +871,7 @@ export const translations = {
       rejectDepositBody: 'Reject transfer proof {ref} for {amount}. Campaign escrow will not be credited.',
       rejectDepositPlaceholder: 'e.g. FT reference not found in CBE statement',
       autoVerifyBtn: 'Auto-Verify',
+      verifyChapaBtn: 'Verify Chapa',
       depositAutoVerifiedToast: 'Deposit {ref} verified automatically and escrow activated.',
     },
     landing: {
@@ -1796,6 +1799,8 @@ export const translations = {
       customDurationLabel: 'ሌላ ሰከንድ',
       durationTooLongHint: 'የመረጡት ሰዓት ({req} ሰ) ከቪዲዮው ርዝመት ({actual} ሰ) ይበልጣል።',
       quizActiveBadge: 'ተመርጧል',
+      payChapaBtn: 'በቻፓ ክፈል ↗',
+      verifyChapaBtn: 'ክፍያ አረጋግጥ',
       quizMarkCorrect: 'ትክክለኛ መልስ አድርግ',
       quizCorrectSelected: 'ትክክለኛ መልስ',
       quizAutofillBtn: 'ናሙና ጥያቄ ሙላ',
@@ -1989,6 +1994,7 @@ export const translations = {
       rejectDepositBody: 'የ{amount} ዝውውር ማስረጃ ({ref})ን ውድቅ ያድርጉ። በጀቱ አይከፈትም።',
       rejectDepositPlaceholder: 'ምሳሌ፡ የFT ቁጥሩ አልተገኘም',
       autoVerifyBtn: 'በራሱ አረጋግጥ',
+      verifyChapaBtn: 'በቻፓ አረጋግጥ',
       depositAutoVerifiedToast: 'ክፍያ {ref} ተረጋግጦ በጀቱ ነቅቷል።',
     },
     landing: {

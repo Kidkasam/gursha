@@ -104,4 +104,22 @@ class Campaign extends Model
     {
         return $this->hasOne(AnalyticsReport::class, 'campaign_id');
     }
+
+    /**
+     * @return HasMany<CampaignDeposit, $this>
+     */
+    public function deposits(): HasMany
+    {
+        return $this->hasMany(CampaignDeposit::class, 'campaign_id');
+    }
+
+    /**
+     * @return HasOne<CampaignDeposit, $this>
+     */
+    public function latestPendingDeposit(): HasOne
+    {
+        return $this->hasOne(CampaignDeposit::class, 'campaign_id')
+            ->where('status', 'pending')
+            ->latestOfMany();
+    }
 }

@@ -269,6 +269,7 @@ function roll(el, from, to, decimals) {
  */
 export default function SpinningCounter({
   value = 0,
+  initialValue = 0,
   decimals = 2,
   prefix = '',
   suffix = '',
@@ -278,9 +279,10 @@ export default function SpinningCounter({
   replayKey = 0,
 }) {
   const numericTarget = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const numericInitial = Number.isFinite(Number(initialValue)) ? Number(initialValue) : 0;
   const reelRef = useRef(null);
   const wrapperRef = useRef(null);
-  const prevValueRef = useRef(rollOnMount && !rollWhenVisible ? 0 : numericTarget);
+  const prevValueRef = useRef(rollOnMount && !rollWhenVisible ? numericInitial : numericTarget);
   const hasPlayedVisibleRef = useRef(false);
   const prevReplayRef = useRef(replayKey);
   const cancelRef = useRef(null);
@@ -290,7 +292,7 @@ export default function SpinningCounter({
     if (!el) return undefined;
 
     if (rollWhenVisible && !hasPlayedVisibleRef.current) {
-      const str = formatNumeric(0, decimals);
+      const str = formatNumeric(numericInitial, decimals);
       buildColumns(el, str).forEach((c) => rest(c, c.digit));
 
       const observer = new IntersectionObserver(
@@ -298,12 +300,12 @@ export default function SpinningCounter({
           if (entries.some((entry) => entry.isIntersecting)) {
             hasPlayedVisibleRef.current = true;
             cancelRef.current?.();
-            cancelRef.current = roll(el, 0, numericTarget, decimals);
+            cancelRef.current = roll(el, numericInitial, numericTarget, decimals);
             prevValueRef.current = numericTarget;
             observer.disconnect();
           }
         },
-        { threshold: 0.25 }
+        { threshold: 0.2 }
       );
       if (wrapperRef.current) observer.observe(wrapperRef.current);
 
@@ -314,7 +316,7 @@ export default function SpinningCounter({
     }
 
     const forceReplay = prevReplayRef.current !== replayKey;
-    const fromVal = forceReplay ? 0 : prevValueRef.current;
+    const fromVal = forceReplay ? numericInitial : prevValueRef.current;
     const str = formatNumeric(numericTarget, decimals);
 
     if (Math.abs(numericTarget - fromVal) < 0.0001 && !forceReplay) {
@@ -336,7 +338,7 @@ export default function SpinningCounter({
       cancelAnimationFrame(commitTimer);
       cancelRef.current?.();
     };
-  }, [numericTarget, decimals, rollWhenVisible, replayKey]);
+  }, [numericTarget, numericInitial, decimals, rollWhenVisible, replayKey]);
 
   const ariaLabel = `${prefix}${formatNumeric(numericTarget, decimals)}${suffix}`;
 

@@ -59,8 +59,11 @@ return [
         'secret_key' => env('CHAPA_SECRET_KEY'),
         'public_key' => env('CHAPA_PUBLIC_KEY'),
         'webhook_secret' => env('CHAPA_WEBHOOK_SECRET'),
-        'base_url' => env('CHAPA_BASE_URL', 'https://api.chapa.co/v1'),
-        'frontend_url' => env('FRONTEND_URL', 'http://localhost:4173'),
+        'base_url' => env('CHAPA_BASE_URL')
+            ?: (str_starts_with((string) env('CHAPA_SECRET_KEY', ''), 'CHAPA_')
+                ? 'https://api.chapa.global/v1'
+                : 'https://api.chapa.co/v1'),
+        'frontend_url' => env('FRONTEND_URL', 'http://localhost:5180'),
         'telebirr_bank_code' => env('CHAPA_TELEBIRR_BANK_CODE'),
         'cbe_bank_code' => env('CHAPA_CBE_BANK_CODE'),
         'test_transfer_status' => env('CHAPA_TEST_TRANSFER_STATUS', 'success'),

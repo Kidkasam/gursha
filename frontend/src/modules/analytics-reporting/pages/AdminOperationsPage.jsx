@@ -581,28 +581,43 @@ export default function AdminOperationsPage({ section = 'tickets' }) {
                           <td className="px-4 py-3 text-right whitespace-nowrap">
                             {isPending ? (
                               <div className="inline-flex items-center gap-1.5">
-                                {dep.gateway === 'manual_bank' && (
+                                {dep.gateway === 'chapa' ? (
                                   <Button
                                     size="sm"
-                                    variant="secondary"
+                                    variant="primary"
                                     loading={busyDepositId === dep.id}
                                     disabled={busyDepositId !== null}
                                     onClick={() => handleAutoVerifyDeposit(dep)}
-                                    className="text-xs border-emerald-500/35 text-emerald-300"
+                                    className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
                                   >
-                                    {t('adminOps.autoVerifyBtn')}
+                                    {t('adminOps.verifyChapaBtn')}
                                   </Button>
+                                ) : (
+                                  <>
+                                    {dep.gateway === 'manual_bank' && (
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        loading={busyDepositId === dep.id}
+                                        disabled={busyDepositId !== null}
+                                        onClick={() => handleAutoVerifyDeposit(dep)}
+                                        className="text-xs border-emerald-500/35 text-emerald-300"
+                                      >
+                                        {t('adminOps.autoVerifyBtn')}
+                                      </Button>
+                                    )}
+                                    <Button
+                                      size="sm"
+                                      variant="primary"
+                                      loading={busyDepositId === dep.id}
+                                      disabled={busyDepositId !== null}
+                                      onClick={() => handleApproveDeposit(dep)}
+                                      className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+                                    >
+                                      {t('common.approve')}
+                                    </Button>
+                                  </>
                                 )}
-                                <Button
-                                  size="sm"
-                                  variant="primary"
-                                  loading={busyDepositId === dep.id}
-                                  disabled={busyDepositId !== null}
-                                  onClick={() => handleApproveDeposit(dep)}
-                                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
-                                >
-                                  {t('common.approve')}
-                                </Button>
                                 <Button
                                   size="sm"
                                   variant="danger"

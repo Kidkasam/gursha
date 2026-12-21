@@ -57,7 +57,7 @@ class ChapaPayoutAdapter implements PayoutGatewayInterface
         ];
 
         // Chapa Test Mode supports explicit transfer outcome simulation via optional `status`.
-        if (str_starts_with($secretKey, 'CHASECK_TEST-')) {
+        if (str_starts_with($secretKey, 'CHASECK_TEST-') || str_starts_with($secretKey, 'CHAPA_TEST_')) {
             $payload['status'] = (string) config('services.chapa.test_transfer_status', 'success');
         }
 
@@ -94,7 +94,8 @@ class ChapaPayoutAdapter implements PayoutGatewayInterface
             return (string) $configured;
         }
 
-        $banks = Cache::remember('chapa_banks_list', now()->addHours(12), function () use ($secretKey, $baseUrl): array {
+        $cacheKey = 'chapa_banks_list_' . sha1($baseUrl . '|' . substr($secretKey, 0, 12));
+        $banks = Cache::remember($cacheKey, now()->addHours(12), function () use ($secretKey, $baseUrl): array {
             try {
                 $res = $this->chapaHttp($secretKey)->get("{$baseUrl}/banks");
 
@@ -118,6 +119,15 @@ class ChapaPayoutAdapter implements PayoutGatewayInterface
                     return (string) $bank['id'];
                 }
             }
+        }
+
+        // Chapa Global test sandbox exposes a single placeholder test bank ("Link"); allow it only in test mode.
+        if (
+            str_contains(strtolower($baseUrl), 'chapa.global')
+            && str_starts_with($secretKey, 'CHAPA_TEST_')
+            && ! empty($banks[0]['id'])
+        ) {
+            return (string) $banks[0]['id'];
         }
 
         return null;

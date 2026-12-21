@@ -58,13 +58,21 @@ class ChapaCheckoutService
             'first_name' => $firstName,
             'last_name' => $lastName,
             'tx_ref' => $reference,
-            'callback_url' => $callbackUrl,
-            'return_url' => $returnUrl,
             'customization' => [
                 'title' => Str::limit("Fund Campaign #{$campaign->id}", 16, ''),
                 'description' => "Escrow deposit for {$campaign->title}",
             ],
         ];
+
+        // Chapa Global strictly enforces https:// on callback_url and return_url even in test mode;
+        // omit non-HTTPS local URLs on localhost so hosted checkout initializes and verifies manually.
+        $isGlobalChapa = str_contains(strtolower($baseUrl), 'chapa.global');
+        if (! $isGlobalChapa || str_starts_with(strtolower($callbackUrl), 'https://')) {
+            $payload['callback_url'] = $callbackUrl;
+        }
+        if (! $isGlobalChapa || str_starts_with(strtolower($returnUrl), 'https://')) {
+            $payload['return_url'] = $returnUrl;
+        }
 
         if (PhoneNumberNormalizer::isValidEthiopianLocal($localPhone)) {
             $payload['phone_number'] = $localPhone;

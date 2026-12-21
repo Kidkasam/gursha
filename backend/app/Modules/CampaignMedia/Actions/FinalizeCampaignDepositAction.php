@@ -38,7 +38,20 @@ class FinalizeCampaignDepositAction
 
             $depositMoney = Money::fromETB((float) $lockedDeposit->amount);
             $campaign = Campaign::lockForUpdate()->findOrFail($lockedDeposit->campaign_id);
-            $campaign->budget = Money::fromETB((float) $campaign->budget)->add($depositMoney)->toDecimal();
+
+            $hasPriorCompletedDeposit = $campaign->deposits()
+                ->where('status', 'completed')
+                ->where('id', '!=', $lockedDeposit->id)
+                ->exists();
+
+            // Draft campaigns already store their planned initial budget (`budget = initial, remaining_budget = 0`);
+            // avoid double-counting on initial activation while still incrementing total budget on subsequent top-ups.
+            if ($campaign->status === CampaignStatus::DRAFT && ! $hasPriorCompletedDeposit && (float) $campaign->remaining_budget <= 0) {
+                $campaign->budget = $depositMoney->toDecimal();
+            } else {
+                $campaign->budget = Money::fromETB((float) $campaign->budget)->add($depositMoney)->toDecimal();
+            }
+
             $campaign->remaining_budget = Money::fromETB((float) $campaign->remaining_budget)->add($depositMoney)->toDecimal();
 
             $wasActivated = false;

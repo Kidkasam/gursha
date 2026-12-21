@@ -151,3 +151,31 @@ test('formatDate, formatMonthYear, and formatChartLabel use Ethiopian calendar m
   assert.equal(profileCode.includes('am-ET'), false);
   assert.equal(profileCode.includes('formatMonthYear'), true);
 });
+
+test('LandingPage uses scroll-linked progress badges, TiltCard hero, ScrollReveal lines, and CSS Grid FAQ accordion', () => {
+  const landingCode = fs.readFileSync(
+    path.join(srcRoot, 'shared/pages/LandingPage.jsx'),
+    'utf8'
+  );
+  assert.equal(landingCode.includes('step1Scale'), true);
+  assert.equal(landingCode.includes('step2Scale'), true);
+  assert.equal(landingCode.includes('step3Scale'), true);
+  assert.equal(landingCode.includes('<TiltCard'), true);
+  assert.equal(landingCode.includes('t-stagger-line'), true);
+  assert.equal(landingCode.includes('t-acc-panel'), true);
+  assert.equal(landingCode.includes('scaleX: scrollYProgress'), true);
+});
+
+test('AdvertiserDashboard and AdminOperationsPage support Chapa payment verification flows cleanly', () => {
+  const advCode = fs.readFileSync(
+    path.join(srcRoot, 'modules/analytics-reporting/pages/AdvertiserDashboard.jsx'),
+    'utf8'
+  );
+  const adminOpsCode = fs.readFileSync(
+    path.join(srcRoot, 'modules/analytics-reporting/pages/AdminOperationsPage.jsx'),
+    'utf8'
+  );
+  assert.equal(advCode.includes('checkPendingChapaDeposits'), true);
+  assert.equal(advCode.includes('verifyChapaBtn'), true);
+  assert.equal(adminOpsCode.includes('verifyChapaBtn'), true);
+});

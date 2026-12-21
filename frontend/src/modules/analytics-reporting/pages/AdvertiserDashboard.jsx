@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import CsvExportButton from '../components/CsvExportButton';
 import AudienceDemographicsPanel from '../components/AudienceDemographicsPanel';
@@ -42,6 +42,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
   const navigate = useNavigate();
   const location = useLocation();
   const handledCallbackRef = useRef('');
+  const lastAutoCheckRef = useRef(new Map());
   const {
     campaigns,
     loading: campaignsLoading,
@@ -72,6 +73,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
   const [isTopUpModalOpen, setIsTopUpModalOpen] = useState(false);
   const [closeModalCampaign, setCloseModalCampaign] = useState(null);
   const [closeReason, setCloseReason] = useState('');
+  const [verifyingRef, setVerifyingRef] = useState('');
 
   useVisibilityPolling(() => {
     refetchCampaigns();
@@ -123,6 +125,85 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
         navigate(location.pathname, { replace: true });
       });
   }, [location.search, location.pathname, lang, navigate, refetchCampaigns, showToast]);
+
+  const checkPendingChapaDeposits = useCallback(async () => {
+    const pendingList = campaigns.filter(
+      (c) =>
+        c?.pending_deposit?.gateway === 'chapa' &&
+        c?.pending_deposit?.reference &&
+        !String(c?.pending_deposit?.checkout_url || '').includes('mock_checkout=1')
+    );
+
+    if (pendingList.length === 0) return;
+
+    const now = Date.now();
+    let activatedAny = false;
+
+    for (const camp of pendingList) {
+      const ref = camp.pending_deposit.reference;
+      const lastChecked = lastAutoCheckRef.current.get(ref) || 0;
+      if (now - lastChecked < 10000) continue;
+      lastAutoCheckRef.current.set(ref, now);
+
+      try {
+        await verifyCampaignDepositApi(ref);
+        activatedAny = true;
+      } catch {
+        // Still unpaid on Chapa; keep waiting silently.
+      }
+    }
+
+    if (activatedAny) {
+      showToast(
+        lang === 'am'
+          ? 'የቻፓ ክፍያ ተረጋግጦ የማስታወቂያው በጀት ነቅቷል!'
+          : 'Chapa payment verified and campaign escrow activated!',
+        'success'
+      );
+      refetchCampaigns();
+    }
+  }, [campaigns, lang, refetchCampaigns, showToast]);
+
+  // Automatically verify completed Chapa Global payments when returning from the Chapa checkout tab
+  useEffect(() => {
+    checkPendingChapaDeposits();
+  }, [checkPendingChapaDeposits]);
+
+  useEffect(() => {
+    const onFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      checkPendingChapaDeposits();
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [checkPendingChapaDeposits]);
+
+  const handleManualVerifyDeposit = async (pendingDeposit) => {
+    if (!pendingDeposit?.reference) return;
+    setVerifyingRef(pendingDeposit.reference);
+    try {
+      await verifyCampaignDepositApi(pendingDeposit.reference);
+      showToast(
+        lang === 'am'
+          ? 'የቻፓ ክፍያ ተረጋግጦ የማስታወቂያው በጀት ነቅቷል!'
+          : 'Chapa payment verified and campaign escrow activated!',
+        'success'
+      );
+      await refetchCampaigns();
+    } catch (err) {
+      showToast(
+        err?.response?.data?.message ||
+          (lang === 'am' ? 'ክፍያው በቻፓ ላይ ገና አልተጠናቀቀም።' : 'Chapa payment is not completed yet.'),
+        'info'
+      );
+    } finally {
+      setVerifyingRef('');
+    }
+  };
 
   const activeCampaign =
     campaigns.find((c) => c.id === selectedCampaignId) || campaigns[0] || null;
@@ -638,6 +719,35 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
                               onClick={(e) => e.stopPropagation()}
                             >
                               <div className="inline-flex items-center gap-1.5">
+                                {camp.pending_deposit?.gateway === 'chapa' && (
+                                  <>
+                                    {camp.pending_deposit.checkout_url && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          window.open(
+                                            camp.pending_deposit.checkout_url,
+                                            '_blank',
+                                            'noopener,noreferrer'
+                                          )
+                                        }
+                                        className="text-[11px] font-mono font-semibold text-emerald-300 hover:text-emerald-200 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/30 transition-colors"
+                                      >
+                                        {t('advertiser.payChapaBtn')}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={verifyingRef === camp.pending_deposit.reference}
+                                      onClick={() => handleManualVerifyDeposit(camp.pending_deposit)}
+                                      className="text-[11px] font-mono font-semibold text-cyan-300 hover:text-cyan-200 px-2 py-1 rounded-md bg-[#09090b] border border-cyan-500/35 disabled:opacity-50 transition-colors"
+                                    >
+                                      {verifyingRef === camp.pending_deposit.reference
+                                        ? t('common.saving')
+                                        : t('advertiser.verifyChapaBtn')}
+                                    </button>
+                                  </>
+                                )}
                                 {canToggle && (
                                   <button
                                     type="button"
