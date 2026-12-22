@@ -136,9 +136,15 @@ class AdminDepositApprovalController extends Controller
             $deposit->update(['admin_note' => trim((string) $validated['admin_note'])]);
         }
 
-        $finalized = $finalizer->execute($deposit, $deposit->gateway_reference);
+        $outcome = $finalizer->executeWithOutcome($deposit, $deposit->gateway_reference);
 
-        if (! $finalized) {
+        if ($outcome === FinalizeCampaignDepositAction::OUTCOME_HELD_FOR_MANUAL_REFUND) {
+            return response()->json([
+                'message' => 'Deposit settled after campaign closure and was held for manual refund.',
+            ], 422);
+        }
+
+        if ($outcome !== FinalizeCampaignDepositAction::OUTCOME_APPLIED) {
             return response()->json([
                 'message' => 'Deposit already completed.',
             ], 422);

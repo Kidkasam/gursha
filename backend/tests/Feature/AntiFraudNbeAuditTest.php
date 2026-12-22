@@ -571,4 +571,56 @@ class AntiFraudNbeAuditTest extends TestCase
             $heldLock->forceRelease();
         }
     }
+
+    public function test_legacy_formatted_withdrawal_rows_are_canonicalized_and_enforced_cross_account(): void
+    {
+        $legacyViewer = User::create([
+            'name' => 'Legacy Formatted Viewer',
+            'phone' => '+251911550777',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+        $secondViewer = User::create([
+            'name' => 'Second Sybil Viewer',
+            'phone' => '+251911550888',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+
+        app(CreditWalletRewardAction::class)->execute($secondViewer->id, Money::fromETB(400.00), 'EARN-LEGACY-CANON');
+
+        $dashed = WithdrawalRequest::create([
+            'user_id' => $legacyViewer->id,
+            'reference' => 'WD-LEGACY-DASH-1',
+            'amount' => 150.00,
+            'method' => PayoutMethod::TELEBIRR,
+            'account_number' => '0911-223-344',
+            'status' => WithdrawalStatus::COMPLETED,
+        ]);
+        $spacedIntl = WithdrawalRequest::create([
+            'user_id' => $legacyViewer->id,
+            'reference' => 'WD-LEGACY-INTL-2',
+            'amount' => 150.00,
+            'method' => PayoutMethod::AIRTIME,
+            'account_number' => '+251 911 888 999',
+            'status' => WithdrawalStatus::PENDING,
+        ]);
+
+        $migration = require app_path('Modules/PayoutDisbursement/Database/Migrations/2026_12_22_000007_canonicalize_withdrawal_account_numbers.php');
+        $migration->up();
+
+        $this->assertSame('0911223344', $dashed->fresh()->account_number);
+        $this->assertSame('0911888999', $spacedIntl->fresh()->account_number);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('already bound');
+        app(RequestWithdrawalAction::class)->execute(
+            $secondViewer->id,
+            Money::fromETB(120.00),
+            PayoutMethod::AIRTIME,
+            '0911223344'
+        );
+    }
 }

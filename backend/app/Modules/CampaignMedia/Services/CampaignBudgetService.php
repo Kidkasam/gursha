@@ -74,8 +74,8 @@ class CampaignBudgetService implements CampaignBudgetInterface
         // Wait until all active reserved sessions complete or release before declaring depletion.
         $hasActiveReservation = $campaign->adInteractions()
             ->where('completed', false)
-            ->get(['id', 'telemetry_flags'])
-            ->contains(fn ($row): bool => ! empty(($row->telemetry_flags ?? [])['budget_reserved']));
+            ->where('telemetry_flags->budget_reserved', true)
+            ->exists();
 
         if ($hasActiveReservation) {
             return;

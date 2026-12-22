@@ -98,15 +98,19 @@ class CampaignDepositWebhookController extends Controller
             }
 
             $gatewayRef = $payload['data']['id'] ?? $payload['transaction_id'] ?? $deposit->gateway_reference;
-            $applied = $finalizer->execute($deposit, $gatewayRef ? (string) $gatewayRef : null);
+            $outcome = $finalizer->executeWithOutcome($deposit, $gatewayRef ? (string) $gatewayRef : null);
 
-            if (! $applied) {
+            if ($outcome === FinalizeCampaignDepositAction::OUTCOME_ALREADY_COMPLETED) {
+                return response()->json(['message' => 'Deposit already finalized.'], 200);
+            }
+
+            if ($outcome === FinalizeCampaignDepositAction::OUTCOME_HELD_FOR_MANUAL_REFUND) {
                 Log::warning("Late deposit [{$reference}] settled on closed campaign #{$deposit->campaign_id} and was held for manual refund.");
 
                 return response()->json(['message' => 'Deposit recorded for manual refund because the campaign is already closed.'], 200);
             }
 
-            Log::info("Campaign #{$deposit->campaign_id} funded with {$deposit->amount} ETB via {$gateway}. Status: ACTIVE.");
+            Log::info("Campaign #{$deposit->campaign_id} funded with {$deposit->amount} ETB via {$gateway}.");
 
             return response()->json(['message' => 'Deposit processed and campaign activated.'], 200);
         }

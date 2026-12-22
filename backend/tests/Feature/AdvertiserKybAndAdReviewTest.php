@@ -339,4 +339,42 @@ class AdvertiserKybAndAdReviewTest extends TestCase
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['tin_number']);
     }
+
+    public function test_tin_unique_index_migration_preflight_reports_normalized_conflicts_without_leaking_secrets(): void
+    {
+        $migration = require app_path('Modules/AuthIdentity/Database/Migrations/2026_12_22_000006_add_unique_tin_index_to_users_table.php');
+        $migration->down();
+
+        try {
+            $u1 = User::create([
+                'name' => 'Legacy Brand A',
+                'phone' => '+251922112201',
+                'email' => 'secret-leak-check@example.com',
+                'password' => bcrypt('secret123'),
+                'role' => UserRole::ADVERTISER,
+                'company_name' => 'Brand A PLC',
+                'tin_number' => '0099112233',
+            ]);
+            $u2 = User::create([
+                'name' => 'Legacy Brand B',
+                'phone' => '+251922112202',
+                'password' => bcrypt('secret123'),
+                'role' => UserRole::ADVERTISER,
+                'company_name' => 'Brand B PLC',
+                'tin_number' => '0099-1122-33',
+            ]);
+
+            try {
+                $migration->up();
+                $this->fail('Expected RuntimeException for duplicate normalized TINs.');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString("tin 0099112233 => user ids [{$u1->id}, {$u2->id}]", $e->getMessage());
+                $this->assertStringNotContainsString('secret-leak-check@example.com', $e->getMessage());
+                $this->assertStringNotContainsString('251922112201', $e->getMessage());
+            }
+        } finally {
+            User::whereIn('phone', ['+251922112201', '+251922112202'])->delete();
+            $migration->up();
+        }
+    }
 }

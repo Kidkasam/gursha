@@ -20,16 +20,27 @@ use Illuminate\Support\Facades\DB;
  */
 class FinalizeCampaignDepositAction
 {
+    public const OUTCOME_APPLIED = 'applied';
+
+    public const OUTCOME_ALREADY_COMPLETED = 'already_completed';
+
+    public const OUTCOME_HELD_FOR_MANUAL_REFUND = 'held_for_manual_refund';
+
     public function execute(CampaignDeposit $deposit, ?string $gatewayReference = null): bool
     {
-        return DB::transaction(function () use ($deposit, $gatewayReference): bool {
+        return $this->executeWithOutcome($deposit, $gatewayReference) === self::OUTCOME_APPLIED;
+    }
+
+    public function executeWithOutcome(CampaignDeposit $deposit, ?string $gatewayReference = null): string
+    {
+        return DB::transaction(function () use ($deposit, $gatewayReference): string {
             $lockedDeposit = CampaignDeposit::query()
                 ->where('id', $deposit->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             if ($lockedDeposit->isCompleted()) {
-                return false;
+                return self::OUTCOME_ALREADY_COMPLETED;
             }
 
             $depositMoney = Money::fromETB((float) $lockedDeposit->amount);
@@ -68,7 +79,7 @@ class FinalizeCampaignDepositAction
                     ]
                 );
 
-                return false;
+                return self::OUTCOME_HELD_FOR_MANUAL_REFUND;
             }
 
             $lockedDeposit->update([
@@ -136,7 +147,7 @@ class FinalizeCampaignDepositAction
                 });
             }
 
-            return true;
+            return self::OUTCOME_APPLIED;
         });
     }
 }
