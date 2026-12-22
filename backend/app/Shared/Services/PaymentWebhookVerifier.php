@@ -37,7 +37,7 @@ class PaymentWebhookVerifier
             ?? $request->input('created_at');
 
         if ($timestamp === null || $timestamp === '') {
-            return ! app()->isProduction();
+            return app()->environment('local', 'testing');
         }
 
         $unixTime = is_numeric($timestamp) ? (int) $timestamp : strtotime((string) $timestamp);
@@ -56,38 +56,29 @@ class PaymentWebhookVerifier
             return false;
         }
 
-        if ($gateway === 'chapa') {
-            $secret = (string) config('services.chapa.webhook_secret', '');
-            if ($secret === '') {
-                return app()->environment('local', 'testing');
-            }
+        [$secret, $signature] = match ($gateway) {
+            'chapa' => [
+                (string) config('services.chapa.webhook_secret', ''),
+                $request->header('x-chapa-signature') ?? $request->header('chapa-signature'),
+            ],
+            'santimpay' => [
+                (string) (config('services.santimpay.token') ?? config('services.santimpay.private_key') ?? ''),
+                $request->header('signed-token') ?? $request->header('x-santimpay-signature'),
+            ],
+            default => ['', null],
+        };
 
-            $signature = $request->header('x-chapa-signature') ?? $request->header('chapa-signature');
-            if (empty($signature)) {
-                return false;
-            }
-
-            $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
-
-            return hash_equals($expected, (string) $signature);
+        if ($secret === '') {
+            return app()->environment('local', 'testing')
+                && (bool) config('services.webhooks.allow_unsigned_local', false);
         }
 
-        if ($gateway === 'santimpay') {
-            $secret = (string) (config('services.santimpay.token') ?? config('services.santimpay.private_key') ?? '');
-            if ($secret === '') {
-                return app()->environment('local', 'testing');
-            }
-
-            $signature = $request->header('signed-token') ?? $request->header('x-santimpay-signature');
-            if (empty($signature)) {
-                return false;
-            }
-
-            $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
-
-            return hash_equals($expected, (string) $signature);
+        if (empty($signature)) {
+            return false;
         }
 
-        return false;
+        $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
+
+        return hash_equals($expected, (string) $signature);
     }
 }

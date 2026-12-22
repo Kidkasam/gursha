@@ -87,6 +87,7 @@ return [
     'webhooks' => [
         'allowed_ips'           => env('WEBHOOK_ALLOWED_IPS') ? array_filter(array_map('trim', explode(',', env('WEBHOOK_ALLOWED_IPS')))) : [],
         'replay_window_seconds' => (int) env('WEBHOOK_REPLAY_WINDOW_SECONDS', 300),
+        'allow_unsigned_local'  => filter_var(env('WEBHOOK_ALLOW_UNSIGNED_LOCAL', false), FILTER_VALIDATE_BOOL),
     ],
 
     'verify_et' => [

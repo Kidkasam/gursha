@@ -35,7 +35,7 @@ class AdvertiserAnalyticsController extends Controller
         $user = $request->user();
 
         // BOLA check: Only the owning advertiser or system administrator can inspect campaign analytics
-        if (! $user->isAdmin() && $campaign->advertiser_id !== $user->id) {
+        if (! $user->isAdmin() && (int) $campaign->advertiser_id !== (int) $user->id) {
             return response()->json([
                 'message' => 'Unauthorized access to campaign analytics.',
             ], 403);

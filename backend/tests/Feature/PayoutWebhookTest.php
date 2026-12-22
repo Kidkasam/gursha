@@ -518,4 +518,41 @@ class PayoutWebhookTest extends TestCase
                 && str_contains($notification->badge, 'Disbursed');
         });
     }
+
+    public function test_webhook_fails_closed_on_empty_secret_even_in_local_unless_explicitly_enabled(): void
+    {
+        $payload = json_encode(['tx_ref' => 'DEP-NO-SECRET', 'status' => 'success']);
+
+        app()->detectEnvironment(fn () => 'local');
+        try {
+            config([
+                'services.chapa.webhook_secret' => '',
+                'services.webhooks.allow_unsigned_local' => false,
+            ]);
+
+            $this->call(
+                'POST',
+                '/api/campaigns/webhooks/deposit/chapa',
+                [],
+                [],
+                [],
+                ['CONTENT_TYPE' => 'application/json'],
+                (string) $payload
+            )->assertStatus(401);
+
+            config(['services.webhooks.allow_unsigned_local' => true]);
+
+            $this->call(
+                'POST',
+                '/api/campaigns/webhooks/deposit/chapa',
+                [],
+                [],
+                [],
+                ['CONTENT_TYPE' => 'application/json'],
+                (string) $payload
+            )->assertStatus(404); // Signature allowed only when explicitly opted in; proceeds to record lookup
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
+    }
 }
