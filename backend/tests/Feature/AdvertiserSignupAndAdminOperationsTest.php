@@ -250,4 +250,24 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
             ->getJson('/api/auth/me')
             ->assertStatus(401);
     }
+
+    public function test_stateless_bearer_suspended_user_is_blocked_and_token_revoked_by_middleware(): void
+    {
+        $bearerToken = $this->viewer->createToken('stateless-cli')->plainTextToken;
+
+        // Suspend directly at DB layer without going through AdminUserController token purge
+        $this->viewer->forceFill([
+            'suspended_at' => now(),
+            'suspension_reason' => 'Suspended directly for audit check',
+        ])->save();
+
+        $this->app->make('auth')->forgetGuards();
+
+        $this->withHeaders(['Authorization' => "Bearer {$bearerToken}"])
+            ->getJson('/api/auth/me')
+            ->assertStatus(403)
+            ->assertJson(['message' => 'This account has been suspended.']);
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
 }

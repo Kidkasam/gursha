@@ -362,6 +362,23 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'user_id' => $this->viewer->id,
             'question' => '@HYPERLINK("https://evil.test")',
             'selected_answer' => '=cmd|/C calc!A0',
+            'opted_in' => true,
+        ]);
+
+        $nonOptedViewer = User::create([
+            'name' => 'Non Opted Viewer',
+            'phone' => '+251911887766',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+
+        SurveyResponse::create([
+            'campaign_id' => $campaign->id,
+            'user_id' => $nonOptedViewer->id,
+            'question' => 'Should omit private viewer',
+            'selected_answer' => 'Never',
+            'opted_in' => false,
         ]);
 
         Sanctum::actingAs($this->advertiserA);
@@ -373,6 +390,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
         $this->assertStringContainsString("'=SUM(1+1) Campaign", $csv);
         $this->assertStringContainsString("'@HYPERLINK(\"\"https://evil.test\"\")", $csv);
         $this->assertStringContainsString("'=cmd|/C calc!A0", $csv);
+        $this->assertStringNotContainsString('911887766', $csv);
     }
 
     public function test_campaign_feed_returns_bounded_pagination_metadata(): void
@@ -438,5 +456,69 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.campaign_id', $campaign->id);
+    }
+
+    public function test_platform_financials_exclude_refunded_escrow_and_empty_targeting_remains_eligible(): void
+    {
+        // Funded closed campaign with 200 consumed + 800 refunded, plus unfunded DRAFT (1000)
+        Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Closed With Refund',
+            'video_url' => 'https://example.com/closed.mp4',
+            'budget' => 1000.00,
+            'remaining_budget' => 0.00,
+            'refunded_amount' => 800.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::COMPLETED,
+            'closed_at' => now(),
+        ]);
+
+        Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Unfunded Draft',
+            'video_url' => 'https://example.com/draft.mp4',
+            'budget' => 1000.00,
+            'remaining_budget' => 0.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::DRAFT,
+        ]);
+
+        $emptyTargetActive = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Empty Arrays Unrestricted',
+            'video_url' => 'https://example.com/open.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 500.00,
+            'reward_per_view' => 5.00,
+            'target_cities' => [],
+            'target_genders' => [],
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        Sanctum::actingAs($this->admin);
+        $this->getJson('/api/analytics/admin/overview?days=7')
+            ->assertOk()
+            ->assertJsonPath('data.financials.total_refunded_escrow', 800)
+            ->assertJsonPath('data.financials.consumed_ad_spend', 200)
+            ->assertJsonPath('data.financials.gross_profit', 200);
+
+        // Creating with empty targeting arrays normalizes to null AND DB empty arrays stay visible in viewer feed
+        Sanctum::actingAs($this->advertiserA);
+        $created = $this->postJson('/api/campaigns', [
+            'title' => 'Empty Array Input Campaign',
+            'video_url' => 'https://example.com/array.mp4',
+            'budget' => 100,
+            'reward_per_view' => 2.0,
+            'target_cities' => [],
+            'target_genders' => [],
+        ])->assertCreated();
+
+        $createdModel = Campaign::findOrFail((int) $created->json('data.id'));
+        $this->assertNull($createdModel->target_cities);
+        $this->assertNull($createdModel->target_genders);
+
+        Sanctum::actingAs($this->viewer);
+        $feedIds = collect($this->getJson('/api/campaigns/feed')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertContains($emptyTargetActive->id, $feedIds);
     }
 }

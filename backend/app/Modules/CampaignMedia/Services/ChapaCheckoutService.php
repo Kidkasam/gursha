@@ -11,6 +11,7 @@ use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\ValueObjects\Money;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -119,7 +120,7 @@ class ChapaCheckoutService
         ?string $proofNote = null,
         ?string $bankProvider = null
     ): CampaignDeposit {
-        $normalizedRef = trim($bankReference);
+        $normalizedRef = strtoupper(trim($bankReference));
 
         if ($normalizedRef === '' || preg_match('/^[A-Za-z0-9_-]{6,64}$/', $normalizedRef) !== 1) {
             throw new \InvalidArgumentException('A valid 6-64 character bank or Telebirr transaction reference is required.');
@@ -137,18 +138,27 @@ class ChapaCheckoutService
         $reference = 'BANK-DEP-' . $campaign->id . '-' . Str::upper(Str::random(8));
         $cleanProvider = $bankProvider !== null && trim($bankProvider) !== '' ? strtolower(trim($bankProvider)) : null;
 
-        return CampaignDeposit::create([
-            'campaign_id' => $campaign->id,
-            'advertiser_id' => $advertiser->id,
-            'reference' => $reference,
-            'amount' => $amount->amount,
-            'gateway' => 'manual_bank',
-            'bank_provider' => $cleanProvider,
-            'gateway_reference' => $normalizedRef,
-            'status' => 'pending',
-            'checkout_url' => null,
-            'proof_note' => $proofNote !== null && trim($proofNote) !== '' ? trim($proofNote) : null,
-        ]);
+        try {
+            return CampaignDeposit::create([
+                'campaign_id' => $campaign->id,
+                'advertiser_id' => $advertiser->id,
+                'reference' => $reference,
+                'amount' => $amount->amount,
+                'gateway' => 'manual_bank',
+                'bank_provider' => $cleanProvider,
+                'gateway_reference' => $normalizedRef,
+                'status' => 'pending',
+                'checkout_url' => null,
+                'proof_note' => $proofNote !== null && trim($proofNote) !== '' ? trim($proofNote) : null,
+            ]);
+        } catch (QueryException $e) {
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            if (in_array($sqlState, ['23000', '23505'], true)) {
+                throw new \InvalidArgumentException('This bank transaction reference has already been submitted.', 0, $e);
+            }
+
+            throw $e;
+        }
     }
 
     /**
@@ -177,8 +187,19 @@ class ChapaCheckoutService
         }
 
         if ($this->shouldUseMock($secretKey) || ($isMockUrl && ! app()->isProduction())) {
-            $finalizer->execute($deposit, $deposit->gateway_reference);
+            $applied = $finalizer->execute($deposit, $deposit->gateway_reference);
             $freshCampaign = $deposit->campaign()->first();
+
+            if (! $applied && ($freshCampaign?->status === CampaignStatus::COMPLETED || $freshCampaign?->closed_at !== null)) {
+                return [
+                    'verified' => false,
+                    'already_completed' => false,
+                    'status' => 'closed',
+                    'message' => 'Deposit settled after campaign closure and is held for manual refund/reassignment.',
+                    'campaign' => $freshCampaign,
+                ];
+            }
+
             $queuedForReview = $freshCampaign?->status === CampaignStatus::PENDING_REVIEW;
 
             return [
@@ -219,8 +240,19 @@ class ChapaCheckoutService
         }
 
         $gatewayRef = (string) ($data['reference'] ?? $data['id'] ?? $deposit->gateway_reference);
-        $finalizer->execute($deposit, $gatewayRef);
+        $applied = $finalizer->execute($deposit, $gatewayRef);
         $freshCampaign = $deposit->campaign()->first();
+
+        if (! $applied && ($freshCampaign?->status === CampaignStatus::COMPLETED || $freshCampaign?->closed_at !== null)) {
+            return [
+                'verified' => false,
+                'already_completed' => false,
+                'status' => 'closed',
+                'message' => 'Chapa payment settled after campaign closure and is held for manual refund/reassignment.',
+                'campaign' => $freshCampaign,
+            ];
+        }
+
         $queuedForReview = $freshCampaign?->status === CampaignStatus::PENDING_REVIEW;
 
         Log::info("Campaign #{$deposit->campaign_id} verified directly via Chapa API ({$paidAmount} ETB, Ref: {$deposit->reference}).");

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureSessionMatchesPassword;
+use App\Modules\AuthIdentity\Actions\SendPhoneOtpAction;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\AuthIdentity\Notifications\ResetPasswordNotification;
 use App\Shared\Enums\UserRole;
@@ -369,5 +370,48 @@ class PasswordRecoveryAndSupportTest extends TestCase
             app()->detectEnvironment(fn () => 'testing');
             config(['services.cloudflare.turnstile_secret_key' => $originalSecret]);
         }
+    }
+
+    public function test_password_change_preserves_current_bearer_token_while_revoking_other_tokens(): void
+    {
+        $primaryToken = $this->viewer->createToken('primary-device')->plainTextToken;
+        $otherToken = $this->viewer->createToken('other-device')->plainTextToken;
+
+        $this->withHeaders(['Authorization' => "Bearer {$primaryToken}"])
+            ->postJson('/api/auth/change-password', [
+                'current_password' => 'oldpassword123',
+                'password' => 'NewStrongPass123!',
+                'password_confirmation' => 'NewStrongPass123!',
+            ])->assertOk();
+
+        // Caller's own active bearer token stays valid; the secondary token is revoked
+        $this->app->make('auth')->forgetGuards();
+        $this->withHeaders(['Authorization' => "Bearer {$primaryToken}"])
+            ->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.id', $this->viewer->id);
+
+        $this->app->make('auth')->forgetGuards();
+        $this->withHeaders(['Authorization' => "Bearer {$otherToken}"])
+            ->getJson('/api/auth/me')
+            ->assertStatus(401);
+    }
+
+    public function test_registration_exposes_real_generated_otp_instead_of_hardcoded_placeholder(): void
+    {
+        $sendOtpMock = $this->mock(SendPhoneOtpAction::class);
+        $sendOtpMock->shouldReceive('execute')
+            ->once()
+            ->with('0911998877')
+            ->andReturn('654321');
+
+        $this->postJson('/api/auth/register', [
+            'name' => 'Dynamic OTP Viewer',
+            'phone' => '0911998877',
+            'password' => 'StrongPass123!',
+            'birth_date' => '1998-05-01',
+            'gender' => 'female',
+        ])->assertCreated()
+            ->assertJsonPath('dev_otp', '654321');
     }
 }

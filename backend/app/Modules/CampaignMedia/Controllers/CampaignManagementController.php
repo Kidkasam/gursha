@@ -11,6 +11,7 @@ use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
 use App\Modules\CampaignMedia\Actions\TopUpCampaignBudgetAction;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
+use App\Modules\CampaignMedia\Models\CampaignEscrowLedger;
 use App\Modules\CampaignMedia\Requests\CreateCampaignRequest;
 use App\Modules\CampaignMedia\Requests\TopUpCampaignBudgetRequest;
 use App\Modules\CampaignMedia\Resources\CampaignResource;
@@ -339,6 +340,27 @@ class CampaignManagementController extends Controller
                 'reviewed_at' => now(),
                 'review_note' => $note,
             ]);
+
+            if ($unspentMoney->isPositive()) {
+                CampaignEscrowLedger::firstOrCreate(
+                    ['reference' => 'REF-CAMP-' . $locked->id],
+                    [
+                        'campaign_id' => $locked->id,
+                        'advertiser_id' => $locked->advertiser_id,
+                        'type' => CampaignEscrowLedger::TYPE_REFUND,
+                        'amount' => $unspentMoney->toDecimal(),
+                        'currency' => 'ETB',
+                        'description' => "Rejected during ad review: {$note}",
+                    ]
+                );
+            }
+
+            $locked->deposits()
+                ->where('status', 'pending')
+                ->update([
+                    'status' => 'failed',
+                    'admin_note' => 'Automatically cancelled when campaign was rejected during ad review.',
+                ]);
 
             AuditLogger::record(
                 action: 'CAMPAIGN_REJECTED',

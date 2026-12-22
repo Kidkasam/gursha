@@ -127,6 +127,14 @@ class Campaign extends Model
     }
 
     /**
+     * @return HasMany<CampaignEscrowLedger, $this>
+     */
+    public function escrowLedgers(): HasMany
+    {
+        return $this->hasMany(CampaignEscrowLedger::class, 'campaign_id');
+    }
+
+    /**
      * @return HasOne<CampaignDeposit, $this>
      */
     public function latestPendingDeposit(): HasOne

@@ -384,18 +384,18 @@ export default function CampaignCreateModal({
       return;
     }
 
-    if (detectedDuration && parsedDuration > detectedDuration) {
-      setActiveTab('general');
-      setFormError(t('advertiser.durationTooLongHint', { req: parsedDuration, actual: detectedDuration }));
-      return;
-    }
+    // Align declared watch duration smoothly with probed media length when possible without blocking valid uploads
+    const effectiveDuration =
+      detectedDuration && detectedDuration >= 5 && parsedDuration > detectedDuration
+        ? detectedDuration
+        : parsedDuration;
 
     let payload = {
       title: title.trim(),
       ...(videoSourceMode === 'upload'
         ? { media_path: uploadedMedia?.media_path }
         : { video_url: videoUrl.trim() }),
-      duration_seconds: parsedDuration,
+      duration_seconds: effectiveDuration,
       budget: parsedBudget,
       reward_per_view: parsedReward,
       payment_method: paymentMethod,

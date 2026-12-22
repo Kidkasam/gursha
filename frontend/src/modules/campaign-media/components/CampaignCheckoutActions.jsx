@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Button } from '@/shared/ui';
-import { confirmCampaignDepositApi, verifyCampaignDepositApi } from '../api/campaignApi';
+import { verifyCampaignDepositApi } from '../api/campaignApi';
 import { useTranslation } from '@/shared/i18n';
 import { useToast } from '@/shared/hooks';
 
@@ -73,12 +73,7 @@ export default function CampaignCheckoutActions({
 
     setBusy(true);
     try {
-      let res;
-      if (isMock) {
-        res = await confirmCampaignDepositApi({ tx_ref: reference });
-      } else {
-        res = await verifyCampaignDepositApi(reference);
-      }
+      const res = await verifyCampaignDepositApi(reference);
 
       onActivated?.(res);
     } catch (err) {

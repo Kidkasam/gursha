@@ -68,11 +68,21 @@ export default function QuestSessionRunner({
 
   const handleQuizSubmit = useCallback(
     async (selectedOption) => {
+      const questionId = session?.question?.id;
+      if (!questionId) {
+        setIsQuizActive(false);
+        setVerificationFailed(true);
+        const msg = t('quest.missingQuestionErr');
+        setFailReason(msg);
+        showToast(msg, 'error');
+        return;
+      }
+
       try {
         await pendingTelemetryRef.current.catch(() => {});
         await completeSession({
           sessionId: session?.id || session?.session_id,
-          questionId: session?.question?.id || 1,
+          questionId,
           selectedOption,
         });
 
@@ -92,11 +102,11 @@ export default function QuestSessionRunner({
         showToast(msg, 'error');
       }
     },
-    [session, completeSession, showToast, onRewardClaimed, lang]
+    [session, completeSession, showToast, onRewardClaimed, lang, t]
   );
 
   const handleVideoCompleted = useCallback(() => {
-    if (session?.question) {
+    if (session?.question?.id) {
       setIsQuizActive(true);
       showToast(
         lang === 'am'
@@ -105,13 +115,13 @@ export default function QuestSessionRunner({
         'info'
       );
     } else {
-      showToast(
-        lang === 'am' ? 'ትክክል ነው! ሽልማትዎ እየተሰጠ ነው...' : 'Attention verified! Claiming reward...',
-        'success'
-      );
-      handleQuizSubmit('Yes, I watched it attentively');
+      setIsQuizActive(false);
+      setVerificationFailed(true);
+      const msg = t('quest.missingQuestionErr');
+      setFailReason(msg);
+      showToast(msg, 'error');
     }
-  }, [session, handleQuizSubmit, showToast, lang]);
+  }, [session, showToast, lang, t]);
 
   const handleQuizExpired = useCallback(() => {
     clearCachedSession(campaignId);
@@ -143,7 +153,7 @@ export default function QuestSessionRunner({
     }
   };
 
-  const handleSurveySubmit = async (selectedAnswer) => {
+  const handleSurveySubmit = async (selectedAnswer, optedIn = false) => {
     if (!session) return;
     setSubmittingSurvey(true);
     try {
@@ -154,6 +164,7 @@ export default function QuestSessionRunner({
           session?.survey?.question ||
           `How likely are you to recommend ${session?.campaign_title || 'this brand'}?`,
         selected_answer: selectedAnswer,
+        opted_in: Boolean(optedIn),
       });
       showToast(
         lang === 'am' ? 'ለአስተያየትዎ እናመሰግናለን! ሽልማትዎ ገብቷል።' : 'Thank you for your feedback! Reward unlocked.',

@@ -189,13 +189,38 @@ class VerifyEtReceiptService
             $statusPath = "/api/verify/{$requestId}";
         }
 
-        if ($statusPath === '') {
+        if ($statusPath === '' || str_starts_with($statusPath, '//')) {
             return null;
         }
 
-        $statusUrl = str_starts_with($statusPath, 'http://') || str_starts_with($statusPath, 'https://')
-            ? $statusPath
-            : $baseRoot . '/' . ltrim($statusPath, '/');
+        if (str_starts_with($statusPath, 'http://') || str_starts_with($statusPath, 'https://')) {
+            $baseParts = parse_url($baseRoot);
+            $statusParts = parse_url($statusPath);
+
+            if ($baseParts === false || $statusParts === false) {
+                return null;
+            }
+
+            $baseScheme = strtolower((string) ($baseParts['scheme'] ?? 'https'));
+            $statusScheme = strtolower((string) ($statusParts['scheme'] ?? ''));
+            $baseHost = strtolower((string) ($baseParts['host'] ?? ''));
+            $statusHost = strtolower((string) ($statusParts['host'] ?? ''));
+            $basePort = (int) ($baseParts['port'] ?? ($baseScheme === 'http' ? 80 : 443));
+            $statusPort = (int) ($statusParts['port'] ?? ($statusScheme === 'http' ? 80 : 443));
+
+            if ($statusScheme !== $baseScheme || $statusHost === '' || $statusHost !== $baseHost || $statusPort !== $basePort) {
+                Log::warning('Blocked off-origin verify.et statusUrl to protect API credentials.', [
+                    'status_url_host' => $statusHost,
+                    'expected_host' => $baseHost,
+                ]);
+
+                return null;
+            }
+
+            $statusUrl = $statusPath;
+        } else {
+            $statusUrl = $baseRoot . '/' . ltrim($statusPath, '/');
+        }
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $pollAfterMs = max(0, min(1500, (int) ($links['pollAfterMs'] ?? 1000)));
@@ -253,6 +278,16 @@ class VerifyEtReceiptService
                 'verified' => false,
                 'status' => $failureStatus,
                 'message' => (string) ($body['message'] ?? 'Receipt reference is not confirmed as settled yet.'),
+                'settled_amount' => null,
+            ];
+        }
+
+        $rawCurrency = $tx['currency'] ?? $verification['currency'] ?? $body['currency'] ?? null;
+        if (is_string($rawCurrency) && trim($rawCurrency) !== '' && strtoupper(trim($rawCurrency)) !== 'ETB') {
+            return [
+                'verified' => false,
+                'status' => 'currency_mismatch',
+                'message' => sprintf('Verified transfer currency [%s] does not match ETB.', strtoupper(trim($rawCurrency))),
                 'settled_amount' => null,
             ];
         }

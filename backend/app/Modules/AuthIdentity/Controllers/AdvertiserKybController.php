@@ -13,8 +13,10 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Mime\MimeTypes;
 
 class AdvertiserKybController extends Controller
 {
@@ -43,7 +45,12 @@ class AdvertiserKybController extends Controller
 
         $validated = $request->validate([
             'company_name' => ['nullable', 'string', 'min:2', 'max:120'],
-            'tin_number' => ['required', 'string', 'regex:/^\d{10}$/'],
+            'tin_number' => [
+                'required',
+                'string',
+                'regex:/^\d{10}$/',
+                Rule::unique('users', 'tin_number')->ignore($user->id),
+            ],
             'business_license' => [
                 $hasExistingDocument ? 'nullable' : 'required',
                 'file',
@@ -53,6 +60,7 @@ class AdvertiserKybController extends Controller
             ],
         ], [
             'tin_number.regex' => 'Ethiopian TIN must be a valid 10-digit tax identification number.',
+            'tin_number.unique' => 'This Ethiopian TIN is already registered to another advertiser account.',
             'business_license.required' => 'Please upload your Ethiopian business license or commercial registration (PDF, PNG, or JPG).',
         ]);
 
@@ -72,7 +80,15 @@ class AdvertiserKybController extends Controller
                 ], 422);
             }
 
-            $extension = strtolower($file->getClientOriginalExtension() ?: ($file->guessExtension() ?: 'pdf'));
+            $realPath = $file->getRealPath();
+            $contentMime = is_string($realPath) && $realPath !== ''
+                ? MimeTypes::getDefault()->guessMimeType($realPath)
+                : null;
+            $contentExts = is_string($contentMime) && $contentMime !== '' && $contentMime !== 'application/octet-stream'
+                ? MimeTypes::getDefault()->getExtensions($contentMime)
+                : [];
+
+            $extension = strtolower((string) ($contentExts[0] ?? ($file->guessExtension() ?: ($file->getClientOriginalExtension() ?: 'pdf'))));
             if (! in_array($extension, ['pdf', 'jpg', 'jpeg', 'png'], true)) {
                 $extension = 'pdf';
             }

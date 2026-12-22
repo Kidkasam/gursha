@@ -16,7 +16,12 @@ class RegisterViewerAction
         private readonly ?EmailVerificationService $emailVerificationService = null
     ) {}
 
-    public function execute(array $data): User
+    /**
+     * Register a user, dispatch initial OTP & verification email, and return both user and OTP.
+     *
+     * @return array{user: User, otp: string}
+     */
+    public function executeWithOtp(array $data): array
     {
         $requestedRole = strtolower(trim((string) ($data['role'] ?? 'viewer')));
         $role = $requestedRole === UserRole::ADVERTISER->value
@@ -45,7 +50,7 @@ class RegisterViewerAction
             'phone_verified_at' => null,
         ]);
 
-        $this->sendPhoneOtpAction->execute($user->phone);
+        $otp = $this->sendPhoneOtpAction->execute($user->phone);
 
         if (! empty($user->email)) {
             ($this->emailVerificationService ?? app(EmailVerificationService::class))
@@ -54,6 +59,14 @@ class RegisterViewerAction
 
         event(new UserRegisteredEvent($user));
 
-        return $user;
+        return [
+            'user' => $user,
+            'otp' => $otp,
+        ];
+    }
+
+    public function execute(array $data): User
+    {
+        return $this->executeWithOtp($data)['user'];
     }
 }

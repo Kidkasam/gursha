@@ -11,7 +11,12 @@ export async function fetchManagedCampaignsApi(params = {}) {
 }
 
 export async function createCampaignApi(payload) {
-  const response = await apiClient.post('/campaigns', payload);
+  const { idempotencyKey, ...body } = payload || {};
+  const response = await apiClient.post('/campaigns', body, {
+    headers: {
+      'Idempotency-Key': idempotencyKey || createIdempotencyKey(),
+    },
+  });
   return response.data;
 }
 

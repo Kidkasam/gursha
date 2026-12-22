@@ -144,7 +144,10 @@ class VerifyDeviceFingerprintAction
             }
         }
 
-        return Cache::lock('device_fp_bind:' . hash('sha256', implode('|', $hashesToCheck)), 5)->block(5, function () use (
+        $sortedLockHashes = $hashesToCheck;
+        sort($sortedLockHashes, SORT_STRING);
+
+        $bindTransaction = function () use (
             $user,
             $hashesToCheck,
             $ipAddress,
@@ -203,6 +206,14 @@ class VerifyDeviceFingerprintAction
 
                 return true;
             });
-        });
+        };
+
+        $pipeline = $bindTransaction;
+        foreach (array_reverse($sortedLockHashes) as $lockHash) {
+            $next = $pipeline;
+            $pipeline = static fn (): bool => Cache::lock('device_fp_bind:' . hash('sha256', $lockHash), 5)->block(5, $next);
+        }
+
+        return $pipeline();
     }
 }

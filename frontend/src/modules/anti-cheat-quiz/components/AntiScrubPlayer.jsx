@@ -39,14 +39,21 @@ export default function AntiScrubPlayer({
   const [videoError, setVideoError] = useState(!videoUrl);
 
   const lastTimeRef = useRef(0);
+  const accumulatedSecondsRef = useRef(0);
   const isCompletedRef = useRef(false);
+  const isPlayingRef = useRef(isPlaying);
+  const isTabVisibleRef = useRef(isTabVisible);
+  const wasPlayingBeforeBlurRef = useRef(false);
+  const prevTabVisibleRef = useRef(isTabVisible);
 
-  // Stop at the shorter of target campaign duration and actual clip length so longer uploads
-  // complete cleanly at the exact required seconds without playing or ticking past `duration`.
-  const resolvedDuration =
-    mediaDuration && duration ? Math.min(duration, mediaDuration) : duration || mediaDuration || 30;
+  isPlayingRef.current = isPlaying;
+  isTabVisibleRef.current = isTabVisible;
+
+  // Enforce the declared campaign watch duration cleanly while allowing longer clips to finish early
+  // and shorter clips to replay smoothly without triggering server speed-hack false positives.
+  const resolvedDuration = Math.max(1, duration || mediaDuration || 30);
   const displayDuration = Math.max(1, Math.round(resolvedDuration));
-  const clampedCurrentTime = Math.min(currentTime, resolvedDuration);
+  const clampedCurrentTime = Math.max(0, Math.min(currentTime, resolvedDuration));
 
   const latestMetricsRef = useRef({
     currentTime: 0,
@@ -70,7 +77,10 @@ export default function AntiScrubPlayer({
     setIsBuffering(false);
     setHasCompleted(false);
     lastTimeRef.current = 0;
+    accumulatedSecondsRef.current = 0;
     isCompletedRef.current = false;
+    wasPlayingBeforeBlurRef.current = false;
+    prevTabVisibleRef.current = isTabVisibleRef.current;
     setVideoError(!videoUrl);
     setIsPlaying(Boolean(videoUrl));
 
@@ -79,17 +89,25 @@ export default function AntiScrubPlayer({
     }
   }, [sessionId, videoUrl]);
 
-  // Enforce focus: pause automatically whenever viewer switches tabs or loses window focus
+  // Enforce focus: pause automatically whenever viewer switches tabs, and only resume if actively playing before blur
   useEffect(() => {
     if (!videoUrl || videoError || isCompletedRef.current) {
       setIsPlaying(false);
+      prevTabVisibleRef.current = isTabVisible;
       return;
     }
 
+    const wasVisible = prevTabVisibleRef.current;
+    prevTabVisibleRef.current = isTabVisible;
+
     if (!isTabVisible) {
+      if (wasVisible) {
+        wasPlayingBeforeBlurRef.current = isPlayingRef.current;
+      }
       setIsPlaying(false);
       videoRef.current?.pause();
-    } else {
+    } else if (!wasVisible && wasPlayingBeforeBlurRef.current) {
+      wasPlayingBeforeBlurRef.current = false;
       setIsPlaying(true);
     }
   }, [isTabVisible, videoUrl, videoError]);
@@ -111,7 +129,7 @@ export default function AntiScrubPlayer({
   const flushFinalTelemetry = useCallback(
     (finalSeconds) => {
       if (!sessionId || !onTelemetryUpdate || videoError || !videoUrl) return;
-      const safeWatched = Math.min(resolvedDuration, Math.max(finalSeconds, resolvedDuration));
+      const safeWatched = Math.max(0, Math.min(finalSeconds, resolvedDuration));
       onTelemetryUpdate({
         session_id: sessionId,
         duration,
@@ -178,18 +196,36 @@ export default function AntiScrubPlayer({
       return;
     }
 
-    const boundedTime = Math.min(mediaTime, resolvedDuration);
-    lastTimeRef.current = boundedTime;
-    setCurrentTime(boundedTime);
+    lastTimeRef.current = mediaTime;
+    const totalWatched = Math.max(0, Math.min(accumulatedSecondsRef.current + mediaTime, resolvedDuration));
+    setCurrentTime(totalWatched);
 
-    if (mediaTime >= resolvedDuration - 0.15) {
+    if (totalWatched >= resolvedDuration - 0.15) {
       completePlaybackWindow(resolvedDuration);
     }
   };
 
   const handleVideoEnded = () => {
     if (videoError || !videoUrl || isCompletedRef.current) return;
-    completePlaybackWindow(Math.min(resolvedDuration, Math.max(lastTimeRef.current, resolvedDuration)));
+
+    const clipLength = mediaDuration && mediaDuration > 0 ? mediaDuration : lastTimeRef.current;
+    const totalWatched = Math.max(0, Math.min(accumulatedSecondsRef.current + clipLength, resolvedDuration));
+
+    // Continue fulfilling required campaign watch seconds cleanly when the video file is shorter than declared duration
+    if (totalWatched + 0.15 < resolvedDuration && videoRef.current) {
+      accumulatedSecondsRef.current = totalWatched;
+      lastTimeRef.current = 0;
+      setCurrentTime(totalWatched);
+      videoRef.current.currentTime = 0;
+      if (isTabVisible && isPlayingRef.current) {
+        videoRef.current.play().catch(() => {
+          setIsPlaying(false);
+        });
+      }
+      return;
+    }
+
+    completePlaybackWindow(totalWatched);
   };
 
   const handleVideoError = () => {

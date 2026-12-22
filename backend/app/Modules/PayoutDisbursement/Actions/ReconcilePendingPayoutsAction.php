@@ -31,6 +31,7 @@ class ReconcilePendingPayoutsAction
 
         $stuckRequests = WithdrawalRequest::query()
             ->where('status', WithdrawalStatus::PROCESSING)
+            ->whereNull('batch_reference')
             ->where('updated_at', '<', $cutoff)
             ->limit(50)
             ->get();
@@ -44,11 +45,12 @@ class ReconcilePendingPayoutsAction
 
         foreach ($stuckRequests as $request) {
             try {
-                $status = $this->queryGatewayStatus($request);
+                ['status' => $status, 'gateway_reference' => $gatewayRef] = $this->queryGatewayOutcome($request);
 
                 if ($status === 'completed') {
-                    $completed = DB::transaction(function () use ($request): bool {
+                    $completed = DB::transaction(function () use ($request, $gatewayRef): bool {
                         $locked = WithdrawalRequest::query()
+                            ->with('user')
                             ->where('id', $request->id)
                             ->lockForUpdate()
                             ->first();
@@ -59,6 +61,8 @@ class ReconcilePendingPayoutsAction
 
                         $locked->update([
                             'status' => WithdrawalStatus::COMPLETED,
+                            'gateway_reference' => $gatewayRef ?: $locked->gateway_reference,
+                            'failure_reason' => null,
                             'processed_at' => now(),
                         ]);
 
@@ -94,13 +98,14 @@ class ReconcilePendingPayoutsAction
     }
 
     /**
-     * Query gateway directly for transaction status.
-     * Returns: 'completed' | 'failed' | 'pending'
+     * Query gateway directly for transaction status and gateway transaction reference.
+     *
+     * @return array{status: string, gateway_reference: ?string}
      */
-    protected function queryGatewayStatus(WithdrawalRequest $request): string
+    protected function queryGatewayOutcome(WithdrawalRequest $request): array
     {
         if (app()->environment('local', 'testing')) {
-            return 'pending';
+            return ['status' => 'pending', 'gateway_reference' => null];
         }
 
         if ($request->method === PayoutMethod::CBE_BIRR) {
@@ -116,14 +121,22 @@ class ReconcilePendingPayoutsAction
                 : $this->querySantimPayStatus($request);
         }
 
-        return 'pending';
+        return ['status' => 'pending', 'gateway_reference' => null];
     }
 
-    private function queryChapaStatus(WithdrawalRequest $request): string
+    protected function queryGatewayStatus(WithdrawalRequest $request): string
+    {
+        return $this->queryGatewayOutcome($request)['status'];
+    }
+
+    /**
+     * @return array{status: string, gateway_reference: ?string}
+     */
+    private function queryChapaStatus(WithdrawalRequest $request): array
     {
         $secretKey = (string) config('services.chapa.secret_key', '');
         if ($secretKey === '') {
-            return 'pending';
+            return ['status' => 'pending', 'gateway_reference' => null];
         }
 
         $baseUrl = rtrim((string) config('services.chapa.base_url', 'https://api.chapa.co/v1'), '/');
@@ -132,27 +145,32 @@ class ReconcilePendingPayoutsAction
             ->get("{$baseUrl}/transfers/verify/{$request->reference}");
 
         if (! $response->successful()) {
-            return 'pending';
+            return ['status' => 'pending', 'gateway_reference' => null];
         }
 
         $status = strtolower((string) $response->json('data.status'));
+        $gatewayRef = $response->json('data.reference') ?? $response->json('data.id');
+        $normalizedRef = is_scalar($gatewayRef) && trim((string) $gatewayRef) !== '' ? trim((string) $gatewayRef) : null;
 
         if (in_array($status, ['success', 'completed', 'paid', 'successful'], true)) {
-            return 'completed';
+            return ['status' => 'completed', 'gateway_reference' => $normalizedRef];
         }
 
         if (in_array($status, ['failed', 'rejected', 'reversed', 'cancelled'], true)) {
-            return 'failed';
+            return ['status' => 'failed', 'gateway_reference' => $normalizedRef];
         }
 
-        return 'pending';
+        return ['status' => 'pending', 'gateway_reference' => null];
     }
 
-    private function querySantimPayStatus(WithdrawalRequest $request): string
+    /**
+     * @return array{status: string, gateway_reference: ?string}
+     */
+    private function querySantimPayStatus(WithdrawalRequest $request): array
     {
         $token = (string) config('services.santimpay.token', '');
         if ($token === '') {
-            return 'pending';
+            return ['status' => 'pending', 'gateway_reference' => null];
         }
 
         $baseUrl = rtrim((string) config('services.santimpay.base_url', 'https://services.santimpay.com/api/v1'), '/');
@@ -164,19 +182,21 @@ class ReconcilePendingPayoutsAction
             ]);
 
         if (! $response->successful()) {
-            return 'pending';
+            return ['status' => 'pending', 'gateway_reference' => null];
         }
 
         $status = strtolower((string) ($response->json('status') ?? $response->json('data.status')));
+        $gatewayRef = $response->json('transactionId') ?? $response->json('data.id') ?? $response->json('data.reference');
+        $normalizedRef = is_scalar($gatewayRef) && trim((string) $gatewayRef) !== '' ? trim((string) $gatewayRef) : null;
 
         if (in_array($status, ['success', 'completed', 'paid'], true)) {
-            return 'completed';
+            return ['status' => 'completed', 'gateway_reference' => $normalizedRef];
         }
 
         if (in_array($status, ['failed', 'rejected', 'cancelled'], true)) {
-            return 'failed';
+            return ['status' => 'failed', 'gateway_reference' => $normalizedRef];
         }
 
-        return 'pending';
+        return ['status' => 'pending', 'gateway_reference' => null];
     }
 }

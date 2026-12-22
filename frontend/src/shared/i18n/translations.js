@@ -509,6 +509,8 @@ export const translations = {
       antiScrubRulesBody:
         'Keep this tab focused and do not fast-forward. When the timer finishes, answer the 15-second recall check to unlock',
       verificationFailed: 'Verification Unsuccessful',
+      missingQuestionErr:
+        'Attention question could not be loaded for this session. Please retry loading the quest.',
       returnToFeed: 'Return to Feed',
       watchAgain: 'Watch Again & Retry',
       antiScrubActive: 'ANTI-SCRUB',
@@ -536,6 +538,8 @@ export const translations = {
       timeExpiredAlert: 'Time expired! Attention check failed. Watch the stream again to claim your reward.',
       surveyKicker: 'Market Feedback · Optional',
       surveySub: 'Help Ethiopian advertisers shape upcoming promotions with quick 1-tap sentiment.',
+      surveyOptInLabel:
+        'Opt in to share my contact details with this advertiser for follow-up offers.',
       skipFeedback: 'Skip Feedback',
       completeClaim: 'Complete & Claim Reward →',
       questCompleted: 'Quest Completed',
@@ -1709,6 +1713,7 @@ export const translations = {
       antiScrubRulesBody:
         'ቪዲዮው እስኪያልቅ ከዚህ ገጽ አይውጡ፤ አያሳልፉም። ሲያልቅ የ15 ሰከንድ ጥያቄውን መልሰው ያግኙ',
       verificationFailed: 'ማረጋገጫው አልተሳካም',
+      missingQuestionErr: 'ለዚህ ማስታወቂያ የትኩረት ጥያቄው አልተጫነም። እባክዎ እንደገና ይሞክሩ።',
       returnToFeed: 'ወደ ቪዲዮዎች ተመለስ',
       watchAgain: 'እንደገና ይመልከቱ',
       antiScrubActive: 'ማሳለፍ አይቻልም',
@@ -1735,6 +1740,8 @@ export const translations = {
       timeExpiredAlert: 'ጊዜው አልቋል! ሽልማቱን ለማግኘት ቪዲዮውን እንደገና ይመልከቱ።',
       surveyKicker: 'አጭር አስተያየት (አማራጭ)',
       surveySub: 'በ1 ጠቅታ ቀላል አስተያየት በመስጠት የሀገር ውስጥ ድርጅቶችን ያግዙ።',
+      surveyOptInLabel:
+        'ይህ አስተዋዋቂ ለቀጣይ ቅናሾች ወይም ክትትል እንዲያገኘኝ ስልክ ቁጥሬን እንዲጋራ ፈቅጃለሁ።',
       skipFeedback: 'ዝለል',
       completeClaim: 'ጨርስና ሽልማት ውሰድ →',
       questCompleted: 'ተጠናቋል!',

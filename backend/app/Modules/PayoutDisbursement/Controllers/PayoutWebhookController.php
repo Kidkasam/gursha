@@ -76,6 +76,7 @@ class PayoutWebhookController extends Controller
         if (in_array($statusStr, ['success', 'completed', 'paid', 'successful'], true)) {
             $completed = DB::transaction(function () use ($withdrawal, $payload): ?WithdrawalRequest {
                 $locked = WithdrawalRequest::query()
+                    ->with('user')
                     ->where('id', $withdrawal->id)
                     ->lockForUpdate()
                     ->firstOrFail();
@@ -89,6 +90,8 @@ class PayoutWebhookController extends Controller
                     'gateway_reference' => $payload['gateway_reference'] ?? $payload['transaction_id'] ?? $locked->gateway_reference,
                     'processed_at' => now(),
                 ]);
+
+                $locked->loadMissing('user');
 
                 DB::afterCommit(static function () use ($locked): void {
                     PayoutDisbursedEvent::dispatch($locked);

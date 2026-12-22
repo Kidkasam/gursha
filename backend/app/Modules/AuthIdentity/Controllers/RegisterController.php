@@ -22,7 +22,7 @@ class RegisterController extends Controller
 
     public function __invoke(RegisterRequest $request): Response
     {
-        $user = $this->registerViewerAction->execute($request->validated());
+        ['user' => $user, 'otp' => $otp] = $this->registerViewerAction->executeWithOtp($request->validated());
         $useCookieSession = EnsureFrontendRequestsAreStateful::fromFrontend($request) && $request->hasSession();
 
         if ($useCookieSession) {
@@ -38,7 +38,7 @@ class RegisterController extends Controller
             'message' => 'Registration successful. An OTP code has been sent to your phone.',
             'data' => new UserResource($user),
             'auth_mode' => $useCookieSession ? 'cookie' : 'token',
-            'dev_otp' => app()->environment('local', 'testing') ? '123456' : null,
+            'dev_otp' => app()->environment('local', 'testing') ? $otp : null,
         ];
 
         if (! $useCookieSession) {

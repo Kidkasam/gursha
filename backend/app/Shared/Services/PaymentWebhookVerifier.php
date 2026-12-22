@@ -31,12 +31,26 @@ class PaymentWebhookVerifier
 
     public function validateReplayWindow(Request $request): bool
     {
-        $timestamp = $request->header('X-Chapa-Signature-Timestamp')
-            ?? $request->header('X-Webhook-Timestamp')
-            ?? $request->input('timestamp')
-            ?? $request->input('created_at');
+        $candidates = [
+            $request->header('X-Chapa-Signature-Timestamp'),
+            $request->header('X-Webhook-Timestamp'),
+            $request->input('timestamp'),
+            $request->input('created_at'),
+            $request->input('createdAt'),
+            $request->input('data.timestamp'),
+            $request->input('data.created_at'),
+            $request->input('data.createdAt'),
+        ];
 
-        if ($timestamp === null || $timestamp === '') {
+        $timestamp = null;
+        foreach ($candidates as $candidate) {
+            if ($candidate !== null && trim((string) $candidate) !== '') {
+                $timestamp = $candidate;
+                break;
+            }
+        }
+
+        if ($timestamp === null) {
             return app()->environment('local', 'testing');
         }
 
@@ -58,11 +72,11 @@ class PaymentWebhookVerifier
 
         [$secret, $signature] = match ($gateway) {
             'chapa' => [
-                (string) config('services.chapa.webhook_secret', ''),
+                trim((string) config('services.chapa.webhook_secret', '')),
                 $request->header('x-chapa-signature') ?? $request->header('chapa-signature'),
             ],
             'santimpay' => [
-                (string) (config('services.santimpay.token') ?? config('services.santimpay.private_key') ?? ''),
+                trim((string) config('services.santimpay.token', '')) ?: trim((string) config('services.santimpay.private_key', '')),
                 $request->header('signed-token') ?? $request->header('x-santimpay-signature'),
             ],
             default => ['', null],

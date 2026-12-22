@@ -5,11 +5,12 @@ import { useTranslation } from '@/shared/i18n';
 export default function MarketSurveyStep({ survey, campaignTitle, onSubmit, onSkip, submitting = false }) {
   const { t, lang } = useTranslation();
   const [selected, setSelected] = useState('');
+  const [optedIn, setOptedIn] = useState(false);
 
   const handleFormSubmit = (e) => {
     e?.preventDefault();
     if (selected && !submitting) {
-      onSubmit(selected);
+      onSubmit(selected, optedIn);
     }
   };
 
@@ -67,6 +68,19 @@ export default function MarketSurveyStep({ survey, campaignTitle, onSubmit, onSk
           );
         })}
       </div>
+
+      <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#080a0f] border border-white/[0.07] cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={optedIn}
+          disabled={submitting}
+          onChange={(e) => setOptedIn(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-zinc-600 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/40"
+        />
+        <span className="text-xs text-zinc-300 leading-relaxed">
+          {t('quest.surveyOptInLabel')}
+        </span>
+      </label>
 
       <div className="flex items-center gap-3 pt-1">
         {onSkip && (

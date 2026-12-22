@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia\Actions;
 
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Models\CampaignEscrowLedger;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Notifications\PlatformEventNotification;
 use App\Shared\Services\AuditLogger;
@@ -41,18 +42,44 @@ class CloseCampaignAction
                 ];
             }
 
+            $unfundedDraft = $locked->status === CampaignStatus::DRAFT
+                && (float) $locked->remaining_budget <= 0
+                && ! $locked->deposits()->where('status', 'completed')->exists();
+
             $unspentMoney = Money::fromETB(max(0.0, (float) $locked->remaining_budget));
             $alreadyRefunded = Money::fromETB(max(0.0, (float) ($locked->refunded_amount ?? 0)));
             $totalRefunded = $alreadyRefunded->add($unspentMoney)->toDecimal();
 
             $locked->update([
                 'status' => CampaignStatus::COMPLETED,
+                'budget' => $unfundedDraft ? 0.00 : $locked->budget,
                 'remaining_budget' => 0.00,
                 'refunded_amount' => $totalRefunded,
                 'completed_at' => $locked->completed_at ?? now(),
                 'closed_at' => now(),
                 'closure_reason' => trim($reason) !== '' ? trim($reason) : 'Campaign closed cleanly.',
             ]);
+
+            if ($unspentMoney->isPositive()) {
+                CampaignEscrowLedger::firstOrCreate(
+                    ['reference' => 'REF-CAMP-' . $locked->id],
+                    [
+                        'campaign_id' => $locked->id,
+                        'advertiser_id' => $locked->advertiser_id,
+                        'type' => CampaignEscrowLedger::TYPE_REFUND,
+                        'amount' => $unspentMoney->toDecimal(),
+                        'currency' => 'ETB',
+                        'description' => (string) $locked->closure_reason,
+                    ]
+                );
+            }
+
+            $locked->deposits()
+                ->where('status', 'pending')
+                ->update([
+                    'status' => 'failed',
+                    'admin_note' => 'Automatically cancelled when campaign was closed.',
+                ]);
 
             if ($request !== null) {
                 AuditLogger::record(

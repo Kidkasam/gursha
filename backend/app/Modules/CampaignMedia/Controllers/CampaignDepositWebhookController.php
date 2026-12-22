@@ -77,8 +77,34 @@ class CampaignDepositWebhookController extends Controller
         $statusStr = strtolower((string) ($payload['status'] ?? $payload['event'] ?? ''));
 
         if (in_array($statusStr, ['success', 'completed', 'paid', 'successful'], true)) {
+            $rawAmount = $payload['amount'] ?? $payload['data']['amount'] ?? $payload['totalAmount'] ?? null;
+            $rawCurrency = $payload['currency'] ?? $payload['data']['currency'] ?? null;
+            $currency = is_string($rawCurrency) ? strtoupper(trim($rawCurrency)) : '';
+
+            if ($currency !== 'ETB' || ! is_numeric($rawAmount) || ((float) $rawAmount + 0.01) < (float) $deposit->amount) {
+                Log::warning("Rejected deposit webhook [{$reference}]: expected {$deposit->amount} ETB, received amount/currency mismatch.");
+                $deposit->update([
+                    'admin_note' => sprintf(
+                        'Webhook amount/currency mismatch (expected %.2f ETB, received %s %s).',
+                        (float) $deposit->amount,
+                        is_scalar($rawAmount) ? (string) $rawAmount : 'null',
+                        $currency !== '' ? $currency : 'MISSING'
+                    ),
+                ]);
+
+                return response()->json([
+                    'message' => 'Deposit webhook rejected: paid amount or currency did not match expected ETB invoice.',
+                ], 422);
+            }
+
             $gatewayRef = $payload['data']['id'] ?? $payload['transaction_id'] ?? $deposit->gateway_reference;
-            $finalizer->execute($deposit, $gatewayRef ? (string) $gatewayRef : null);
+            $applied = $finalizer->execute($deposit, $gatewayRef ? (string) $gatewayRef : null);
+
+            if (! $applied) {
+                Log::warning("Late deposit [{$reference}] settled on closed campaign #{$deposit->campaign_id} and was held for manual refund.");
+
+                return response()->json(['message' => 'Deposit recorded for manual refund because the campaign is already closed.'], 200);
+            }
 
             Log::info("Campaign #{$deposit->campaign_id} funded with {$deposit->amount} ETB via {$gateway}. Status: ACTIVE.");
 

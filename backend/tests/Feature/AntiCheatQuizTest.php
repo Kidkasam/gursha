@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Modules\AntiCheatQuiz\Actions\VerifyAndRewardSessionAction;
+use App\Modules\AntiCheatQuiz\Events\AdVerifiedSuccessfully;
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Models\Question;
 use App\Modules\AuthIdentity\Models\User;
@@ -14,6 +16,7 @@ use App\Shared\Enums\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -447,5 +450,89 @@ class AntiCheatQuizTest extends TestCase
         $this->assertFalse((bool) $replayRes->json('quiz_passed'));
         $this->assertFalse((bool) $replayRes->json('rewarded'));
         $this->assertEquals(0.0, app(CalculateAvailableBalanceAction::class)->execute($this->viewer->id)->availableBalance->amount);
+    }
+
+    public function test_survey_opt_in_defaults_false_and_persists_explicit_opt_in(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $firstSession = (int) $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated()->json('data.id');
+
+        $this->postJson('/api/sessions/survey', [
+            'session_id' => $firstSession,
+            'campaign_id' => $this->campaign->id,
+            'question' => 'Likelihood to recommend?',
+            'selected_answer' => 'Likely',
+        ])->assertCreated()
+            ->assertJsonPath('data.opted_in', false);
+
+        AdInteraction::where('id', $firstSession)->update(['completed' => true]);
+
+        $secondCampaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Second OptIn Ad',
+            'video_url' => 'https://example.com/optin2.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 2.50,
+            'duration_seconds' => 15,
+            'status' => CampaignStatus::ACTIVE,
+            'started_at' => now(),
+        ]);
+
+        $secondSession = (int) $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $secondCampaign->id,
+        ])->assertCreated()->json('data.id');
+
+        $this->postJson('/api/sessions/survey', [
+            'session_id' => $secondSession,
+            'campaign_id' => $secondCampaign->id,
+            'question' => 'Likelihood to recommend?',
+            'selected_answer' => 'Very Likely',
+            'opted_in' => true,
+        ])->assertCreated()
+            ->assertJsonPath('data.opted_in', true);
+    }
+
+    public function test_verify_reward_requires_wallet_contract_and_defers_cache_and_event_until_commit(): void
+    {
+        $ctor = new \ReflectionMethod(VerifyAndRewardSessionAction::class, '__construct');
+        $walletParam = $ctor->getParameters()[1] ?? null;
+        $this->assertNotNull($walletParam);
+        $this->assertFalse($walletParam->allowsNull());
+
+        Event::fake([AdVerifiedSuccessfully::class]);
+
+        Sanctum::actingAs($this->viewer);
+        $sessionId = (int) $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated()->json('data.id');
+
+        $this->travel(35)->seconds();
+
+        AdInteraction::where('id', $sessionId)->update([
+            'watched_seconds' => 30.0,
+            'quiz_passed' => true,
+        ]);
+
+        $cacheKey = 'user:' . $this->viewer->id . ':completed_ads:' . today()->toDateString();
+        Cache::forget($cacheKey);
+
+        DB::beginTransaction();
+        try {
+            $verified = app(VerifyAndRewardSessionAction::class)->execute($sessionId);
+            $this->assertTrue($verified);
+
+            // Before outer transaction commits, daily cap cache & event must NOT have fired prematurely
+            $this->assertFalse(Cache::has($cacheKey));
+            Event::assertNotDispatched(AdVerifiedSuccessfully::class);
+        } finally {
+            DB::rollBack();
+        }
+
+        $this->assertFalse(Cache::has($cacheKey));
+        Event::assertNotDispatched(AdVerifiedSuccessfully::class);
     }
 }

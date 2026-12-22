@@ -42,8 +42,12 @@ class RequestWithdrawalAction
         }
 
         $destinationCandidates = $this->normalizeAccountCandidates($method, $accountNumber);
+        $canonicalAccount = $this->canonicalAccountNumber($method, $accountNumber);
+        $boundMethods = $method === PayoutMethod::CBE_BIRR
+            ? [PayoutMethod::CBE_BIRR->value]
+            : [PayoutMethod::TELEBIRR->value, PayoutMethod::AIRTIME->value];
 
-        return DB::transaction(function () use ($userId, $amount, $method, $accountNumber, $destinationCandidates, $dailyCeiling, $monthlyCeiling) {
+        return DB::transaction(function () use ($userId, $amount, $method, $canonicalAccount, $boundMethods, $destinationCandidates, $dailyCeiling, $monthlyCeiling) {
             // Lock user before computing NBE cumulative windows so concurrent withdrawals serialize
             $user = User::query()->where('id', $userId)->lockForUpdate()->firstOrFail();
 
@@ -53,9 +57,9 @@ class RequestWithdrawalAction
                 );
             }
 
-            // Prevent multiple viewer accounts from funneling cashouts into the same Telebirr/CBE/airtime destination
+            // Prevent multiple viewer accounts from funneling cashouts into the same Telebirr/airtime phone or CBE account
             $boundToOtherUser = WithdrawalRequest::query()
-                ->where('method', $method)
+                ->whereIn('method', $boundMethods)
                 ->whereIn('account_number', $destinationCandidates)
                 ->whereIn('status', [
                     WithdrawalStatus::COMPLETED,
@@ -121,16 +125,29 @@ class RequestWithdrawalAction
                 throw new InsufficientFundsException('Insufficient funds in wallet for this withdrawal.');
             }
 
-            // 5. Create pending withdrawal record
+            // 5. Create pending withdrawal record with canonical account identifier
             return WithdrawalRequest::create([
                 'user_id' => $userId,
                 'reference' => $reference,
                 'amount' => $amount->toDecimal(),
                 'method' => $method,
-                'account_number' => $accountNumber,
+                'account_number' => $canonicalAccount,
                 'status' => WithdrawalStatus::PENDING,
             ]);
         });
+    }
+
+    private function canonicalAccountNumber(PayoutMethod $method, string $accountNumber): string
+    {
+        $trimmed = trim($accountNumber);
+
+        if ($method === PayoutMethod::CBE_BIRR) {
+            return strtoupper((string) preg_replace('/\s+/', '', $trimmed));
+        }
+
+        $local = PhoneNumberNormalizer::toLocal($trimmed);
+
+        return $local !== '' ? $local : $trimmed;
     }
 
     /**

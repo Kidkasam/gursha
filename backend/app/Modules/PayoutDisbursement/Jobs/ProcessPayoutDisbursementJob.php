@@ -46,26 +46,33 @@ class ProcessPayoutDisbursementJob implements ShouldQueue
         }
 
         try {
-            $disbursed = match ($withdrawal->method) {
-                PayoutMethod::TELEBIRR => $telebirrAction->execute($withdrawal),
-                PayoutMethod::CBE_BIRR => $cbeAction->execute($withdrawal),
-                PayoutMethod::AIRTIME => $airtimeAction->execute($withdrawal),
+            $outcome = match ($withdrawal->method) {
+                PayoutMethod::TELEBIRR => $telebirrAction->executeOutcome($withdrawal),
+                PayoutMethod::CBE_BIRR => $cbeAction->executeOutcome($withdrawal),
+                PayoutMethod::AIRTIME => $airtimeAction->executeOutcome($withdrawal),
             };
 
-            if (! $disbursed) {
-                $refundAction->execute(
-                    $withdrawal->id,
-                    $withdrawal->fresh()?->failure_reason ?? 'Gateway rejected disbursement.'
-                );
+            if ($outcome->isSuccessful) {
+                return;
             }
-        } catch (Throwable $e) {
-            Log::error("Payout job exception for withdrawal #{$withdrawal->id}: " . $e->getMessage());
 
-            if ($this->attempts() >= $this->tries) {
-                $refundAction->execute($withdrawal->id, 'Exhausted retry attempts: ' . $e->getMessage());
-            } else {
-                throw $e; // Trigger job retry with backoff
+            if ($outcome->isIndeterminate) {
+                Log::warning("Payout #{$withdrawal->id} held in PROCESSING for reconciliation after indeterminate failure: " . ($outcome->errorMessage ?? 'unknown'));
+
+                return;
             }
+
+            $refundAction->execute(
+                $withdrawal->id,
+                $outcome->errorMessage ?? $withdrawal->fresh()?->failure_reason ?? 'Gateway rejected disbursement.'
+            );
+        } catch (Throwable $e) {
+            // Never auto-refund or blind-retry after dispatch attempt; hold in PROCESSING for reconciliation.
+            Log::error("Payout job exception for withdrawal #{$withdrawal->id} (held for reconciliation): " . $e->getMessage());
+
+            $withdrawal->update([
+                'failure_reason' => 'Indeterminate job exception (held for reconciliation): ' . $e->getMessage(),
+            ]);
         }
     }
 }

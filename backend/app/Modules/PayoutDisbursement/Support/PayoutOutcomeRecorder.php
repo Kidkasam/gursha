@@ -15,30 +15,40 @@ use App\Shared\Support\LifecycleNotifier;
 final class PayoutOutcomeRecorder
 {
     /**
-     * Record a gateway disbursement attempt outcome without closing failed rows prematurely
-     * so calling jobs/batches can run atomic rejection and wallet reversal.
+     * Record a gateway disbursement attempt outcome and preserve full outcome classification
+     * so callers distinguish definitive gateway rejections from indeterminate transport failures.
      */
-    public static function record(WithdrawalRequest $request, GatewayPayoutResponseDTO $response): bool
+    public static function recordOutcome(WithdrawalRequest $request, GatewayPayoutResponseDTO $response): GatewayPayoutResponseDTO
     {
         if ($response->isSuccessful) {
             $request->update([
                 'status' => WithdrawalStatus::COMPLETED,
                 'gateway_reference' => $response->gatewayReference,
+                'failure_reason' => null,
                 'processed_at' => now(),
             ]);
 
             self::notifyDisbursed($request);
 
-            return true;
+            return $response;
         }
 
-        // Preserve PROCESSING status so ProcessPayoutDisbursementJob / ProcessDailyPayoutBatchAction
-        // can atomically mark REJECTED and reverse the viewer's wallet ledger.
+        // Preserve PROCESSING status so definitive rejections can reverse the ledger while
+        // indeterminate timeouts/5xx remain held safely for reconciliation without double-pay.
+        $prefix = $response->isIndeterminate
+            ? 'Indeterminate gateway outcome (held for reconciliation): '
+            : '';
+
         $request->update([
-            'failure_reason' => $response->errorMessage,
+            'failure_reason' => $prefix . (string) $response->errorMessage,
         ]);
 
-        return false;
+        return $response;
+    }
+
+    public static function record(WithdrawalRequest $request, GatewayPayoutResponseDTO $response): bool
+    {
+        return self::recordOutcome($request, $response)->isSuccessful;
     }
 
     /**

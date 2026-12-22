@@ -89,7 +89,6 @@ export default function TelegramVerifyPanel({ phone, onVerified, compact = false
       setDeepLink(data.deep_link);
       if (data.bot_username) setBotUsername(data.bot_username);
       setStatus('waiting');
-      window.open(data.deep_link, '_blank', 'noopener,noreferrer');
     } catch (err) {
       const msg = err?.response?.data?.message || t('auth.telegramUnavailableErr');
       setStatus('error');
