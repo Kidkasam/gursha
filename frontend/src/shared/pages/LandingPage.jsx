@@ -251,7 +251,7 @@ export default function LandingPage() {
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle navigation menu"
-            className="lg:hidden p-2 text-slate-400 hover:text-white rounded-lg focus:outline-none shrink-0"
+            className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-slate-400 hover:text-white rounded-lg focus:outline-none shrink-0"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               {mobileMenuOpen ? (
@@ -278,23 +278,23 @@ export default function LandingPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease: EASE_SMOOTH_OUT }}
-              className="lg:hidden absolute inset-x-0 top-full border-b border-white/[0.08] bg-[#080a0f]/95 backdrop-blur-2xl shadow-2xl"
+              className="lg:hidden absolute inset-x-0 top-full border-b border-white/[0.08] bg-[#080a0f] shadow-2xl"
             >
               <div className="px-5 py-4 space-y-3">
-                <div className="flex flex-col space-y-2.5 text-sm font-semibold text-slate-300">
-                  <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                <div className="flex flex-col space-y-1 text-sm font-semibold text-slate-300">
+                  <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.howItWorks')}
                   </a>
-                  <a href="#payouts" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                  <a href="#payouts" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.ethiopianRails')}
                   </a>
-                  <a href="#testimonials" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                  <a href="#testimonials" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.reviews')}
                   </a>
-                  <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                  <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.faq')}
                   </a>
-                  <a href="#contact" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                  <a href="#contact" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.contact')}
                   </a>
                 </div>
@@ -304,7 +304,7 @@ export default function LandingPage() {
                       variant="primary"
                       size="md"
                       onClick={() => navigate(actorHomeRoute)}
-                      className="w-full font-bold text-xs"
+                      className="w-full min-h-[44px] font-bold text-xs"
                     >
                       {t('landing.openPortal', { portal: actorPortalLabel })}
                     </Button>
@@ -314,7 +314,7 @@ export default function LandingPage() {
                         variant="secondary"
                         size="md"
                         onClick={() => navigate('/login')}
-                        className="w-full font-bold text-xs bg-[#0e121b] border-white/[0.1] text-slate-200"
+                        className="w-full min-h-[44px] font-bold text-xs bg-[#0e121b] border-white/[0.1] text-slate-200"
                       >
                         {t('common.signIn')}
                       </Button>
@@ -322,7 +322,7 @@ export default function LandingPage() {
                         variant="primary"
                         size="md"
                         onClick={() => navigate('/register')}
-                        className="w-full font-black text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                        className="w-full min-h-[44px] font-black text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950"
                       >
                         {t('landing.startEarningCta')}
                       </Button>

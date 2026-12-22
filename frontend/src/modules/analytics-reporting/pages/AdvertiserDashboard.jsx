@@ -30,6 +30,7 @@ import {
   IconCoins,
   IconShieldCheck,
   IconCheck,
+  IconChevronDown,
   IconRefresh,
 } from '@/shared/ui';
 
@@ -520,18 +521,32 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
             <label htmlFor="advertiser-campaign-select" className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider">
               {t('advertiser.campaignLabel')}
             </label>
-            <select
-              id="advertiser-campaign-select"
-              value={activeCampaign?.id || ''}
-              onChange={(e) => selectCampaign(Number(e.target.value))}
-              className="text-xs font-medium bg-[#111113] border border-white/[0.1] rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-emerald-500 max-w-xs"
-            >
-              {campaigns.map((c) => (
-                <option key={c.id} value={c.id} className="bg-[#111113] text-white">
-                  #{c.id} · {c.title}
-                </option>
-              ))}
-            </select>
+            <div className="relative flex-1 sm:flex-none">
+              <select
+                id="advertiser-campaign-select"
+                value={activeCampaign?.id || ''}
+                onChange={(e) => selectCampaign(Number(e.target.value))}
+                style={{
+                  WebkitAppearance: 'none',
+                  MozAppearance: 'none',
+                  appearance: 'none',
+                  backgroundImage: 'none',
+                }}
+                className="w-full sm:max-w-xs min-h-[40px] sm:min-h-[36px] text-xs font-medium bg-[#111113] border border-white/[0.1] hover:border-white/[0.2] rounded-lg px-3 pr-8 py-1.5 text-white appearance-none focus:outline-none focus:border-emerald-500 cursor-pointer"
+              >
+                {campaigns.map((c) => (
+                  <option key={c.id} value={c.id} className="bg-[#111113] text-white">
+                    #{c.id} · {c.title}
+                  </option>
+                ))}
+              </select>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-zinc-400"
+              >
+                <IconChevronDown className="w-3.5 h-3.5" />
+              </span>
+            </div>
             {activeCampaign && (
               <Button
                 variant="secondary"

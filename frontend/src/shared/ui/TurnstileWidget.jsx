@@ -23,6 +23,7 @@ export default function TurnstileWidget({
   const containerRef = useRef(null);
   const widgetIdRef = useRef(null);
   const [isScriptLoaded, setIsScriptLoaded] = useState(false);
+  const [isWidgetReady, setIsWidgetReady] = useState(false);
 
   // Keep callbacks in refs to prevent parent re-renders (e.g. typing passwords) from destroying the widget
   const onVerifyRef = useRef(onVerify);
@@ -74,21 +75,26 @@ export default function TurnstileWidget({
         sitekey: siteKey,
         theme,
         callback: (token) => {
+          setIsWidgetReady(true);
           onVerifyRef.current?.(token);
         },
         'expired-callback': () => {
           onExpireRef.current?.();
         },
         'error-callback': (err) => {
+          setIsWidgetReady(false);
           onExpireRef.current?.();
           onErrorRef.current?.(err);
         },
       });
+      setIsWidgetReady(true);
     } catch (err) {
+      setIsWidgetReady(false);
       console.warn('Turnstile render warning:', err);
     }
 
     return () => {
+      setIsWidgetReady(false);
       if (widgetIdRef.current !== null && window.turnstile) {
         try {
           window.turnstile.remove(widgetIdRef.current);
@@ -116,13 +122,18 @@ export default function TurnstileWidget({
 
   return (
     <div className={`flex flex-col items-center justify-center my-2 ${className}`}>
-      <div ref={containerRef} className="min-h-[65px] flex items-center justify-center" />
-      {!isScriptLoaded && (
-        <div className="flex items-center gap-2 text-xs text-slate-400 py-3 animate-pulse">
-          <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-          <span>Loading security check...</span>
+      <div className="relative min-h-[65px] w-full max-w-[300px] rounded-lg border border-white/[0.08] bg-[#09090b] flex items-center justify-center overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 z-0 flex items-center justify-center gap-2 text-xs text-slate-400 px-3 pointer-events-none"
+        >
+          <div className="w-3.5 h-3.5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin shrink-0" />
+          <span className="truncate">
+            {isWidgetReady ? 'Cloudflare security check...' : 'Loading security check...'}
+          </span>
         </div>
-      )}
+        <div ref={containerRef} className="relative z-10 min-h-[65px] flex items-center justify-center" />
+      </div>
     </div>
   );
 }

@@ -8,13 +8,13 @@ export default function GuestLayout({ children }) {
 
   return (
     <div className="min-h-screen bg-[#09090b] flex flex-col justify-center items-center p-4 sm:p-6 relative overflow-hidden font-sans text-zinc-100">
-      {/* Top-right EN / አማ Language Switcher */}
-      <div className="fixed top-4 right-4 z-30">
+      {/* Top-right EN / አማ Language Switcher (in-flow on mobile to avoid input overlap on scroll) */}
+      <div className="w-full max-w-md flex justify-end mb-3 relative z-20 sm:fixed sm:top-4 sm:right-4 sm:w-auto sm:mb-0">
         <LanguageToggle />
       </div>
 
       {/* Restrained editorial backdrop glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[560px] h-72 bg-emerald-500/[0.05] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-[560px] h-72 bg-emerald-500/[0.05] rounded-full blur-3xl pointer-events-none" />
 
       {/* Brand Header */}
       <div className="w-full max-w-md mb-7 text-center relative z-10">

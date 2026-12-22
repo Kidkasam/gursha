@@ -113,7 +113,9 @@ export const translations = {
       reportsMobile: 'Reports',
       controlMobile: 'Control',
       payoutsMobile: 'Payouts',
+      depositsMobile: 'Deposits',
       adsMobile: 'Ads',
+      moreMobile: 'More',
       dock: {
         cashoutGate: 'Cashout Gate',
         railsSummary: 'Telebirr · CBE Birr · Airtime',
@@ -1315,7 +1317,9 @@ export const translations = {
       reportsMobile: 'ሪፖርት',
       controlMobile: 'ቁጥጥር',
       payoutsMobile: 'ክፍያዎች',
+      depositsMobile: 'ባንክ ክፍያ',
       adsMobile: 'ማስታወቂያ',
+      moreMobile: 'ተጨማሪ',
       dock: {
         cashoutGate: 'የማውጫ መጠን',
         railsSummary: 'ቴሌብር · ሲቢኢ ብር · አየር ሰዓት',

@@ -14,9 +14,9 @@ export default function Button({
     'relative inline-flex items-center justify-center font-semibold transition-all duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 focus-visible:ring-offset-1';
 
   const sizes = {
-    sm: 'px-2.5 py-1 text-xs gap-1.5 rounded-lg',
-    md: 'px-3.5 py-2 text-xs sm:text-sm gap-2 rounded-xl',
-    lg: 'px-5 py-2.5 text-sm sm:text-base gap-2.5 rounded-xl',
+    sm: 'min-h-[34px] sm:min-h-[30px] px-2.5 py-1 text-xs gap-1.5 rounded-lg',
+    md: 'min-h-[42px] sm:min-h-[38px] px-3.5 py-2 text-xs sm:text-sm gap-2 rounded-xl',
+    lg: 'min-h-[46px] px-5 py-2.5 text-sm sm:text-base gap-2.5 rounded-xl',
   };
 
   const hasCustomTextColor =

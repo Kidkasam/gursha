@@ -561,11 +561,11 @@ export default function CampaignCreateModal({
           )}
 
           {/* Section Navigation Tabs */}
-          <div className="flex border-b border-slate-800 gap-1">
+          <div className="flex border-b border-slate-800 gap-1 overflow-x-auto">
             <button
               type="button"
               onClick={() => setActiveTab('general')}
-              className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              className={`min-h-[40px] pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'general'
                   ? 'border-emerald-500 text-emerald-400'
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -577,7 +577,7 @@ export default function CampaignCreateModal({
             <button
               type="button"
               onClick={() => setActiveTab('targeting')}
-              className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              className={`min-h-[40px] pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'targeting'
                   ? 'border-emerald-500 text-emerald-400'
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -589,7 +589,7 @@ export default function CampaignCreateModal({
             <button
               type="button"
               onClick={() => setActiveTab('quiz')}
-              className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              className={`min-h-[40px] pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'quiz'
                   ? 'border-emerald-500 text-emerald-400'
                   : 'border-transparent text-slate-400 hover:text-white'
