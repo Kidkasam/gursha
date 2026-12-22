@@ -28,7 +28,7 @@ export default function SlidingTabs({
             role="tab"
             aria-selected={isSelected}
             onClick={() => onChange?.(tab.id)}
-            className={`relative z-10 px-3.5 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors duration-200 ${
+            className={`relative z-10 min-h-[40px] sm:min-h-[34px] px-3.5 py-2.5 sm:py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors duration-200 ${
               isSelected ? 'text-white' : 'text-slate-400 hover:text-slate-200'
             } ${tabClassName}`}
           >

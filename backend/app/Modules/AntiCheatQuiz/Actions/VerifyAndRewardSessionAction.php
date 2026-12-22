@@ -19,15 +19,15 @@ class VerifyAndRewardSessionAction
         protected ?WalletBalanceInterface $walletBalance = null
     ) {}
 
-    public function execute(int $sessionId): bool
+    public function execute(int $sessionId, bool $assumeQuizPassed = false): bool
     {
-        return DB::transaction(function () use ($sessionId): bool {
+        return DB::transaction(function () use ($sessionId, $assumeQuizPassed): bool {
             $session = AdInteraction::where('id', $sessionId)
                 ->lockForUpdate()
                 ->with('campaign')
                 ->firstOrFail();
 
-            if ($session->completed || ! $session->quiz_passed) {
+            if ($session->completed || (! $assumeQuizPassed && ! $session->quiz_passed)) {
                 return false;
             }
 
@@ -42,11 +42,27 @@ class VerifyAndRewardSessionAction
                 $session->save();
             };
 
-            // 1. Playback violations check
-            if (! empty($flags['seek_violation']) || ! empty($flags['excessive_blur']) || ! empty($flags['speed_hack_detected'])) {
+            $rejectAndClose = function () use ($session, $budgetReserved, $releaseHeldBudget, &$flags): void {
+                // Close rejected cheat/failure sessions atomically so quiz_passed never stays true and replay is blocked.
+                $session->quiz_passed = false;
+                $session->completed = true;
+                $session->telemetry_flags = $flags;
+
                 if ($budgetReserved) {
                     $releaseHeldBudget();
+                } else {
+                    $session->save();
                 }
+            };
+
+            // 1. Playback violations check
+            if (
+                ! empty($flags['seek_violation'])
+                || ! empty($flags['excessive_blur'])
+                || ! empty($flags['speed_hack_detected'])
+                || ! empty($flags['insufficient_watch_telemetry'])
+            ) {
+                $rejectAndClose();
 
                 return false;
             }
@@ -57,24 +73,14 @@ class VerifyAndRewardSessionAction
             $elapsedSeconds = max(0, (int) $session->created_at->diffInSeconds(now(), false));
             if ($elapsedSeconds < $requiredWatchSeconds) {
                 $flags['speed_hack_detected'] = true;
-                if ($budgetReserved) {
-                    $releaseHeldBudget();
-                } else {
-                    $session->telemetry_flags = $flags;
-                    $session->save();
-                }
+                $rejectAndClose();
 
                 return false;
             }
 
             if ((float) $session->watched_seconds < (float) $requiredWatchSeconds) {
                 $flags['insufficient_watch_telemetry'] = true;
-                if ($budgetReserved) {
-                    $releaseHeldBudget();
-                } else {
-                    $session->telemetry_flags = $flags;
-                    $session->save();
-                }
+                $rejectAndClose();
 
                 return false;
             }
@@ -87,6 +93,8 @@ class VerifyAndRewardSessionAction
                 );
 
                 if (! $deducted) {
+                    $rejectAndClose();
+
                     return false;
                 }
             }
@@ -99,13 +107,12 @@ class VerifyAndRewardSessionAction
             );
 
             if ($this->walletBalance !== null && ! $credited) {
-                if ($budgetReserved) {
-                    $releaseHeldBudget();
-                }
+                $rejectAndClose();
 
                 return false;
             }
 
+            $session->quiz_passed = true;
             $session->completed = true;
             $flags['budget_reserved'] = false;
             $flags['budget_finalized'] = true;

@@ -256,11 +256,11 @@ export function QuestBrandDeck() {
         {quests.map((q, idx) => (
           <motion.div
             key={q.brand}
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.32, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
-            className="group rounded-xl bg-[#111113] border border-white/[0.08] hover:border-emerald-500/40 p-4 shadow-xl transition-colors"
+            transition={{ duration: 0.35, delay: idx * 0.045, ease: [0.22, 1, 0.36, 1] }}
+            className="group rounded-xl bg-[#111113] border border-white/[0.08] hover:border-emerald-500/40 hover:-translate-y-0.5 p-4 shadow-xl transition-[border-color,transform] duration-200"
           >
             <div className="flex items-center justify-between gap-2 mb-3">
               <div className="h-8 w-12 rounded-lg bg-white px-1.5 py-1 flex items-center justify-center shadow-sm shrink-0">
@@ -295,22 +295,22 @@ export function AttentionOrbitDiagram() {
   const checks = [
     {
       label: lang === 'am' ? 'አዲስ አበባ · ከተማ' : 'Addis · City Match',
-      detail: lang === 'am' ? 'ጂኦ-ተረጋግጧል' : 'Geo Matched',
+      detail: lang === 'am' ? 'በከተማ የተመረጠ' : 'Geo Matched',
       Icon: IconTarget,
     },
     {
-      label: lang === 'am' ? '15 ሰከንድ ጥያቄ' : '15s Recall Quiz',
+      label: lang === 'am' ? 'የ15 ሰከንድ ጥያቄ' : '15s Recall Quiz',
       detail: lang === 'am' ? 'ሰዓት-ቆጣሪ ንቁ' : 'Timed Check',
       Icon: IconClock,
     },
     {
-      label: lang === 'am' ? 'የትኩረት መቆለፊያ' : 'Tab Focus Lock',
-      detail: lang === 'am' ? 'ፀረ-ማሳለፍ' : 'Anti-Scrub',
+      label: lang === 'am' ? 'ገጽ መቀየር አይቻልም' : 'Tab Focus Lock',
+      detail: lang === 'am' ? 'ማሳለፍ አይቻልም' : 'Anti-Scrub',
       Icon: IconShieldCheck,
     },
     {
       label: lang === 'am' ? 'እውነተኛ ተመልካች' : 'Human Verified',
-      detail: lang === 'am' ? 'ሲቢል መከላከያ' : 'Device Guard',
+      detail: lang === 'am' ? '1 ስልክ 1 ሰው' : 'Device Guard',
       Icon: IconCheck,
     },
   ];
@@ -324,24 +324,28 @@ export function AttentionOrbitDiagram() {
           </div>
           <div>
             <p className="text-xs font-bold text-white leading-tight">
-              {lang === 'am' ? 'የትኩረት ማረጋገጫ ስርዓት' : 'Attention Integrity Engine'}
+              {lang === 'am' ? 'ትክክለኛ እይታ መቆጣጠሪያ' : 'Attention Integrity Engine'}
             </p>
             <p className="text-[10px] font-mono text-zinc-400">
-              {lang === 'am' ? 'ትኩረት + ማረጋገጫ + ጥያቄ' : 'Focus + Visibility + Recall'}
+              {lang === 'am' ? 'ትኩረት + እይታ + ጥያቄ' : 'Focus + Visibility + Recall'}
             </p>
           </div>
         </div>
         <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-emerald-400">
-          <span className="w-1.5 h-1.5 rotate-45 bg-emerald-400" />
+          <span className="w-1.5 h-1.5 rotate-45 bg-emerald-400 animate-pulse" />
           {lang === 'am' ? 'ንቁ' : 'Verified'}
         </span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        {checks.map(({ label, detail, Icon }) => (
-          <div
+        {checks.map(({ label, detail, Icon }, idx) => (
+          <motion.div
             key={label}
-            className="flex items-center gap-2.5 p-3 rounded-lg bg-[#09090b] border border-white/[0.07]"
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.32, delay: idx * 0.045, ease: [0.22, 1, 0.36, 1] }}
+            className="flex items-center gap-2.5 p-3 rounded-lg bg-[#09090b] border border-white/[0.07] hover:border-emerald-500/35 hover:-translate-y-0.5 transition-[border-color,transform] duration-200"
           >
             <div className="w-7 h-7 rounded-md bg-[#111113] border border-white/[0.08] flex items-center justify-center text-emerald-400 shrink-0">
               <Icon className="w-3.5 h-3.5" />
@@ -350,7 +354,7 @@ export function AttentionOrbitDiagram() {
               <p className="text-xs font-semibold text-white truncate">{label}</p>
               <p className="text-[10px] font-mono text-zinc-400 truncate">{detail}</p>
             </div>
-          </div>
+          </motion.div>
         ))}
       </div>
     </div>
@@ -393,10 +397,14 @@ export function EthiopianPayoutFan() {
 
   return (
     <div className="w-full max-w-md mx-auto space-y-2.5">
-      {rails.map((rail) => (
-        <div
+      {rails.map((rail, idx) => (
+        <motion.div
           key={rail.name}
-          className="rounded-xl bg-[#111113] border border-white/[0.08] hover:border-white/[0.16] px-4 py-3.5 shadow-lg transition-colors flex items-center justify-between gap-3"
+          initial={{ opacity: 0, x: 14 }}
+          whileInView={{ opacity: 1, x: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.36, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
+          className="rounded-xl bg-[#111113] border border-white/[0.08] hover:border-emerald-500/35 hover:-translate-y-0.5 px-4 py-3.5 shadow-lg transition-[border-color,transform] duration-200 flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-lg bg-white p-1.5 flex items-center justify-center shrink-0">
@@ -417,7 +425,7 @@ export function EthiopianPayoutFan() {
             </span>
             <span className="font-mono text-[10px] text-zinc-500 block mt-0.5">{rail.mask}</span>
           </div>
-        </div>
+        </motion.div>
       ))}
     </div>
   );

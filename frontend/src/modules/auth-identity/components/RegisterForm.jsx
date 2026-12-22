@@ -43,6 +43,7 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     }
   });
   const [companyName, setCompanyName] = useState('');
+  const [tinNumber, setTinNumber] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -138,7 +139,10 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
         email: cleanEmail,
         role: accountRole,
         ...(accountRole === 'advertiser'
-          ? { company_name: companyName.trim() }
+          ? {
+              company_name: companyName.trim(),
+              ...(tinNumber.trim() ? { tin_number: tinNumber.replace(/[\s-]+/g, '').trim() } : {}),
+            }
           : { birth_date: birthDate, gender }),
         city,
         password,
@@ -378,6 +382,13 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
             onChange={(e) => setCompanyName(e.target.value)}
             error={fieldErrors.company_name}
             required
+          />
+          <TextInput
+            label={t('profile.tinLabel')}
+            placeholder={t('profile.tinPlaceholder')}
+            value={tinNumber}
+            onChange={(e) => setTinNumber(e.target.value)}
+            error={fieldErrors.tin_number}
           />
           <Dropdown
             label={t('profile.cityOrgField')}

@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useManagedCampaigns } from '@/modules/campaign-media';
+import {
+  fetchVideoPlaybackTokenApi,
+  reviewAdminCampaignApi,
+  useManagedCampaigns,
+} from '@/modules/campaign-media';
 import { formatETB, formatDate } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
@@ -28,14 +32,21 @@ export default function AdminCampaignsPage() {
   const [closingCamp, setClosingCamp] = useState(null);
   const [closingReason, setClosingReason] = useState('');
 
+  const [reviewCamp, setReviewCamp] = useState(null);
+  const [reviewReason, setReviewReason] = useState('');
+  const [reviewStreamUrl, setReviewStreamUrl] = useState('');
+  const [reviewVideoLoading, setReviewVideoLoading] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+
   const counts = useMemo(() => {
     const active = campaigns.filter((c) => c.status === 'active').length;
+    const pendingReview = campaigns.filter((c) => c.status === 'pending_review').length;
     const paused = campaigns.filter((c) => c.status === 'paused').length;
     const draft = campaigns.filter((c) => c.status === 'draft').length;
     const depleted = campaigns.filter(
       (c) => c.status === 'depleted' || Number(c.remaining_budget || 0) <= 0
     ).length;
-    return { active, paused, draft, depleted };
+    return { active, pending_review: pendingReview, paused, draft, depleted };
   }, [campaigns]);
 
   const filtered = useMemo(() => {
@@ -95,8 +106,50 @@ export default function AdminCampaignsPage() {
     }
   };
 
+  const handleOpenReview = async (camp) => {
+    setReviewCamp(camp);
+    setReviewReason('');
+    setReviewStreamUrl(camp?.has_uploaded_media ? '' : camp?.video_url || '');
+    setReviewVideoLoading(true);
+    try {
+      const res = await fetchVideoPlaybackTokenApi(camp.id);
+      const signed = res?.data?.stream_url || res?.data?.video_url || camp?.video_url || '';
+      setReviewStreamUrl(signed);
+    } catch {
+      setReviewStreamUrl(camp?.video_url || '');
+    } finally {
+      setReviewVideoLoading(false);
+    }
+  };
+
+  const handleSubmitReview = async (action) => {
+    if (!reviewCamp) return;
+    setReviewBusy(true);
+    try {
+      await reviewAdminCampaignApi(reviewCamp.id, {
+        action,
+        ...(action === 'reject' ? { reason: reviewReason.trim() } : {}),
+      });
+      showToast(
+        t(action === 'approve' ? 'admin.reviewAdApprovedToast' : 'admin.reviewAdRejectedToast', {
+          id: reviewCamp.id,
+        }),
+        action === 'approve' ? 'success' : 'info'
+      );
+      setReviewCamp(null);
+      setReviewReason('');
+      setReviewStreamUrl('');
+      await refetch();
+    } catch (err) {
+      showToast(err?.response?.data?.message || t('advertiser.closeCampaignErr'), 'error');
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
   const tabs = [
     { id: 'all', label: `${t('common.all')} (${campaigns.length})` },
+    { id: 'pending_review', label: `${t('admin.pendingReviewTab')} (${counts.pending_review})` },
     { id: 'active', label: `${t('common.active')} (${counts.active})` },
     { id: 'paused', label: `${t('common.paused')} (${counts.paused})` },
     { id: 'draft', label: `${t('common.draft')} (${counts.draft})` },
@@ -144,12 +197,16 @@ export default function AdminCampaignsPage() {
         />
         <KpiSparklineCard
           label={t('admin.pausedDraftReview')}
-          value={String(counts.paused + counts.draft)}
-          deltaText={`${counts.draft} ${t('common.draft').toLowerCase()}`}
-          subtext={`${counts.paused} ${t('common.paused').toLowerCase()}`}
+          value={String(counts.pending_review + counts.paused + counts.draft)}
+          deltaText={
+            counts.pending_review > 0
+              ? t('admin.pendingReviewBadgeCount', { count: counts.pending_review })
+              : `${counts.draft} ${t('common.draft').toLowerCase()}`
+          }
+          subtext={`${counts.paused} ${t('common.paused').toLowerCase()} · ${counts.draft} ${t('common.draft').toLowerCase()}`}
           tone="amber"
           icon={<IconShieldCheck className="w-4 h-4" />}
-          series={[counts.draft, counts.paused, counts.paused + counts.draft]}
+          series={[counts.draft, counts.pending_review, counts.pending_review + counts.paused + counts.draft]}
         />
         <KpiSparklineCard
           label={t('admin.totalVerifiedViews')}
@@ -216,9 +273,20 @@ export default function AdminCampaignsPage() {
                   return (
                     <tr key={camp.id} className="hover:bg-white/[0.02] transition-colors">
                       <td className="px-4 py-3.5">
-                        <p className="font-semibold text-white">{camp.title}</p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-semibold text-white">{camp.title}</p>
+                          {camp.advertiser_verified ? (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                              {t('admin.verifiedBrandTag')}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/25">
+                              {t('admin.unverifiedBrandTag')}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[10px] font-mono text-zinc-500">
-                          #{camp.id} · {camp.advertiser_name || `${t('auth.demoAdvertiser')} #${camp.advertiser_id}`} ·{' '}
+                          #{camp.id} · {camp.advertiser_company_name || camp.advertiser_name || `${t('auth.demoAdvertiser')} #${camp.advertiser_id}`} ·{' '}
                           {formatDate(camp.created_at)}
                         </p>
                       </td>
@@ -248,7 +316,7 @@ export default function AdminCampaignsPage() {
                           tone={
                             st === 'active'
                               ? 'emerald'
-                              : st === 'paused'
+                              : st === 'paused' || st === 'pending_review'
                               ? 'amber'
                               : st === 'depleted'
                               ? 'rose'
@@ -258,7 +326,17 @@ export default function AdminCampaignsPage() {
                       </td>
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
-                          {canToggle ? (
+                          {st === 'pending_review' ? (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => handleOpenReview(camp)}
+                              disabled={updatingId !== null}
+                              className="text-xs rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
+                            >
+                              {t('admin.reviewAdBtn')}
+                            </Button>
+                          ) : canToggle ? (
                             <Button
                               variant={st === 'active' ? 'secondary' : 'primary'}
                               size="sm"
@@ -337,6 +415,119 @@ export default function AdminCampaignsPage() {
               </Button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Pre-Publish Ad Content Review Modal */}
+      <Modal
+        isOpen={Boolean(reviewCamp)}
+        onClose={() => {
+          setReviewCamp(null);
+          setReviewStreamUrl('');
+          setReviewReason('');
+        }}
+        maxWidth="max-w-2xl"
+        title={t('admin.reviewAdModalTitle', { id: reviewCamp?.id || '' })}
+      >
+        {reviewCamp && (
+          <div className="space-y-4">
+            <div className="rounded-lg bg-[#09090b] border border-white/[0.08] p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div>
+                <span className="text-[10px] font-mono uppercase text-zinc-500 block">
+                  {t('adminOps.colAdvertiser')}
+                </span>
+                <span className="font-semibold text-white truncate block">
+                  {reviewCamp.advertiser_company_name || reviewCamp.advertiser_name || '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-mono uppercase text-zinc-500 block">
+                  {t('advertiser.colEscrowReserve')}
+                </span>
+                <span className="font-mono font-bold text-emerald-400">
+                  {formatETB(reviewCamp.remaining_budget ?? 0)}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-mono uppercase text-zinc-500 block">
+                  {t('advertiser.colCpv')}
+                </span>
+                <span className="font-mono font-bold text-amber-300">
+                  {formatETB(reviewCamp.reward_per_view ?? 0)}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-mono uppercase text-zinc-500 block">
+                  {lang === 'am' ? 'ርዝመት' : 'Duration'}
+                </span>
+                <span className="font-mono text-zinc-200">
+                  {reviewCamp.duration_seconds || 30}s
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-black border border-white/[0.08] overflow-hidden">
+              {reviewVideoLoading ? (
+                <p className="text-xs font-mono text-zinc-400 p-8 text-center">
+                  {t('admin.reviewAdVideoLoading')}
+                </p>
+              ) : reviewStreamUrl ? (
+                <video
+                  controls
+                  playsInline
+                  preload="metadata"
+                  src={reviewStreamUrl}
+                  className="w-full max-h-80 bg-black"
+                />
+              ) : (
+                <p className="text-xs text-zinc-500 p-6 text-center">
+                  {t('common.noData')}
+                </p>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-white/[0.08] space-y-3">
+              <TextInput
+                label={t('admin.reviewAdRejectReasonLabel')}
+                placeholder={t('admin.reviewAdRejectReasonPlaceholder')}
+                value={reviewReason}
+                onChange={(e) => setReviewReason(e.target.value)}
+              />
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setReviewCamp(null);
+                    setReviewStreamUrl('');
+                    setReviewReason('');
+                  }}
+                >
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={reviewBusy}
+                  disabled={reviewBusy || reviewReason.trim().length < 4}
+                  onClick={() => handleSubmitReview('reject')}
+                >
+                  {t('admin.reviewAdRejectBtn')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  loading={reviewBusy}
+                  disabled={reviewBusy}
+                  onClick={() => handleSubmitReview('approve')}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold"
+                >
+                  {t('admin.reviewAdApproveBtn')}
+                </Button>
+              </div>
+            </div>
+          </div>
         )}
       </Modal>
     </div>

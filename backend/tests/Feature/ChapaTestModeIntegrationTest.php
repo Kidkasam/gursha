@@ -53,6 +53,8 @@ class ChapaTestModeIntegrationTest extends TestCase
             'password' => 'password123',
             'role' => UserRole::ADVERTISER,
             'phone_verified_at' => now(),
+            'kyb_status' => 'verified',
+            'advertiser_verified_at' => now(),
         ]);
 
         $this->otherAdvertiser = User::create([
@@ -61,6 +63,8 @@ class ChapaTestModeIntegrationTest extends TestCase
             'password' => 'password123',
             'role' => UserRole::ADVERTISER,
             'phone_verified_at' => now(),
+            'kyb_status' => 'verified',
+            'advertiser_verified_at' => now(),
         ]);
 
         $this->viewer = User::create([
@@ -310,5 +314,185 @@ class ChapaTestModeIntegrationTest extends TestCase
             'tx_ref' => 'DEP-1',
             'status' => 'success',
         ])->assertStatus(404);
+    }
+
+    public function test_chapa_global_test_mode_omits_http_callbacks_and_disburses_cleanly(): void
+    {
+        config([
+            'services.chapa.secret_key' => 'CHAPA_TEST_PRIV_global-mock-123',
+            'services.chapa.base_url' => 'https://api.chapa.global/v1',
+            'services.chapa.frontend_url' => 'http://localhost:5180',
+            'services.chapa.force_http_in_tests' => true,
+        ]);
+
+        Http::fake([
+            'https://api.chapa.global/v1/transaction/initialize' => Http::response([
+                'status' => 'success',
+                'message' => 'Payment initiated successfully',
+                'data' => [
+                    'checkout_url' => 'https://checkout.chapa.global/test/payment/hosted/TEST123',
+                ],
+            ], 200),
+            'https://api.chapa.global/v1/banks' => Http::response([
+                'status' => 'success',
+                'message' => 'Banks retrieved successfully',
+                'data' => [
+                    ['id' => 901, 'name' => 'Link', 'slug' => 'link'],
+                ],
+            ], 200),
+            'https://api.chapa.global/v1/transfers' => Http::response([
+                'status' => 'success',
+                'message' => 'Transfer queued',
+                'data' => ['reference' => 'CHAPA_GLOBAL_WD_901'],
+            ], 200),
+        ]);
+
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Global Test Ad',
+            'video_url' => 'https://cdn.example.com/ad.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 0.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::DRAFT,
+            'started_at' => now(),
+        ]);
+
+        $deposit = app(ChapaCheckoutService::class)->initializeDeposit($campaign, $this->advertiser, Money::fromETB(500));
+
+        $this->assertSame('https://checkout.chapa.global/test/payment/hosted/TEST123', $deposit->checkout_url);
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://api.chapa.global/v1/transaction/initialize'
+                && ! array_key_exists('callback_url', $request->data())
+                && ! array_key_exists('return_url', $request->data());
+        });
+
+        $withdrawal = WithdrawalRequest::create([
+            'user_id' => $this->viewer->id,
+            'amount' => 150.00,
+            'method' => PayoutMethod::TELEBIRR,
+            'account_number' => '0911223344',
+            'reference' => 'WD-CHAPA-GLOBAL-1',
+            'status' => WithdrawalStatus::PROCESSING,
+        ]);
+
+        $ok = app(DisburseTelebirrPayoutAction::class)->execute($withdrawal);
+        $this->assertTrue($ok);
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://api.chapa.global/v1/transfers'
+                && ($request['bank_code'] ?? '') === '901'
+                && ($request['status'] ?? '') === 'success';
+        });
+    }
+
+    public function test_viewer_cannot_watch_unpaid_draft_and_admin_cannot_blindly_approve_unpaid_chapa_until_paid(): void
+    {
+        $admin = User::create([
+            'name' => 'Test Admin',
+            'phone' => '0933998877',
+            'password' => 'password123',
+            'role' => UserRole::ADMIN,
+            'phone_verified_at' => now(),
+        ]);
+
+        Http::fake([
+            'https://api.chapa.co/v1/transaction/initialize' => Http::response([
+                'status' => 'success',
+                'data' => ['checkout_url' => 'https://checkout.chapa.co/checkout/payment/test_unpaid_first'],
+            ], 200),
+            'https://api.chapa.co/v1/transaction/verify/*' => Http::sequence()
+                ->push([
+                    'status' => 'failed',
+                    'data' => ['status' => 'pending'],
+                ], 200)
+                ->push([
+                    'status' => 'success',
+                    'data' => [
+                        'amount' => 10250,
+                        'currency' => 'ETB',
+                        'status' => 'SUCCESS',
+                        'reference' => 'CHAPA_GLOBAL_RCPT_100',
+                    ],
+                ], 200),
+        ]);
+
+        // 1. Advertiser creates 10,000 ETB campaign (Chapa checkout initialized, not paid yet)
+        Sanctum::actingAs($this->advertiser);
+        $createRes = $this->postJson('/api/campaigns', [
+            'title' => 'Paid Gate Verification Ad',
+            'video_url' => 'https://example.com/ad-gate.mp4',
+            'budget' => 10000.00,
+            'reward_per_view' => 5.00,
+            'duration_seconds' => 15,
+            'quiz_question' => 'What color was featured?',
+            'quiz_options' => ['Emerald', 'Gold', 'Silver'],
+            'quiz_correct_option' => 'Emerald',
+        ])->assertCreated();
+
+        $campaignId = (int) $createRes->json('data.id');
+        $depositId = (int) $createRes->json('deposit_id');
+        $depositRef = (string) $createRes->json('deposit_reference');
+
+        // 2. While unpaid/draft: viewer feed hides it, video token forbids it, playback start rejects it, and manual status toggle rejects it
+        Sanctum::actingAs($this->viewer);
+        $feedIds = collect($this->getJson('/api/campaigns/feed')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertNotContains($campaignId, $feedIds);
+        $this->postJson("/api/campaigns/{$campaignId}/token")->assertStatus(403);
+        $this->withHeaders(['X-Device-Fingerprint' => 'fp_viewer_gate_01'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $campaignId])
+            ->assertStatus(404);
+
+        Sanctum::actingAs($this->advertiser);
+        $this->patchJson("/api/campaigns/{$campaignId}/status", ['status' => 'active'])->assertStatus(422);
+
+        // 3. Admin CANNOT blindly approve an unpaid Chapa deposit without Chapa confirmation
+        Sanctum::actingAs($admin);
+        $this->postJson("/api/campaigns/admin/deposits/{$depositId}/approve")->assertStatus(422);
+        $this->assertEquals(CampaignStatus::DRAFT, Campaign::findOrFail($campaignId)->status);
+
+        // 4. Once Chapa returns SUCCESS, advertiser verify activates campaign WITHOUT needing admin approval, with exact 10,000 ETB budget (not doubled!)
+        Sanctum::actingAs($this->advertiser);
+        $this->postJson("/api/campaigns/deposits/{$depositRef}/verify")
+            ->assertOk()
+            ->assertJsonPath('data.status', CampaignStatus::ACTIVE->value)
+            ->assertJsonPath('data.budget', 10000)
+            ->assertJsonPath('data.remaining_budget', 10000);
+
+        // 5. Now viewer sees campaign in feed, starts playback, watches full ad, passes quiz, and gets 5.00 ETB credited to wallet
+        Sanctum::actingAs($this->viewer);
+        $feedIdsAfter = collect($this->getJson('/api/campaigns/feed')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertContains($campaignId, $feedIdsAfter);
+
+        $sessionRes = $this->withHeaders(['X-Device-Fingerprint' => 'fp_viewer_gate_01'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $campaignId])
+            ->assertCreated();
+
+        $sessionId = (int) $sessionRes->json('data.id');
+        $questionId = (int) $sessionRes->json('data.question.id');
+
+        $this->travel(20)->seconds();
+
+        $this->withHeaders(['X-Device-Fingerprint' => 'fp_viewer_gate_01'])
+            ->postJson('/api/sessions/telemetry', [
+                'session_id' => $sessionId,
+                'duration' => 15.0,
+                'watched_duration' => 15.0,
+                'blur_count' => 0,
+                'seek_count' => 0,
+            ])->assertOk();
+
+        $this->withHeaders(['X-Device-Fingerprint' => 'fp_viewer_gate_01'])
+            ->postJson('/api/sessions/verify', [
+                'session_id' => $sessionId,
+                'question_id' => $questionId,
+                'selected_option' => 'Emerald',
+            ])->assertOk()
+            ->assertJsonPath('rewarded', true);
+
+        $this->getJson('/api/wallet')
+            ->assertOk()
+            ->assertJsonPath('balance.available_balance', 5);
     }
 }

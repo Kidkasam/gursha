@@ -37,6 +37,10 @@ class RegisterRequest extends FormRequest
         if ($this->has('role')) {
             $this->merge(['role' => strtolower(trim((string) $this->input('role')))]);
         }
+        if ($this->has('tin_number')) {
+            $tin = preg_replace('/[\s-]+/', '', trim((string) $this->input('tin_number')));
+            $this->merge(['tin_number' => $tin === '' ? null : $tin]);
+        }
     }
 
     public function rules(): array
@@ -56,6 +60,7 @@ class RegisterRequest extends FormRequest
                 'min:2',
                 'max:120',
             ],
+            'tin_number' => ['nullable', 'string', 'regex:/^\d{10}$/'],
             'city' => ['nullable', 'string', 'max:100'],
             'birth_date' => [
                 Rule::requiredIf(fn (): bool => $role === 'viewer'),

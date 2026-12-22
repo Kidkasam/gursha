@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia\Resources;
 
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -30,7 +31,28 @@ class CampaignResource extends JsonResource
             'target_genders' => $this->target_genders ?? [],
             'status' => $this->status instanceof \BackedEnum ? $this->status->value : $this->status,
             'advertiser_name' => $this->whenLoaded('advertiser', fn () => $this->advertiser?->name),
+            'advertiser_company_name' => $this->whenLoaded('advertiser', fn () => $this->advertiser?->company_name),
+            'advertiser_verified' => $this->whenLoaded('advertiser', fn () => (bool) $this->advertiser?->isAdvertiserVerified()),
+            'advertiser_kyb_status' => $this->whenLoaded('advertiser', fn () => $this->advertiser?->kyb_status ?? 'unverified'),
+            'reviewed_at' => $this->reviewed_at?->toIso8601String(),
+            'review_note' => $this->review_note,
             'views_count' => $this->whenCounted('adInteractions'),
+            'pending_deposit' => $this->whenLoaded('latestPendingDeposit', function () {
+                $pending = $this->latestPendingDeposit;
+
+                if (! $pending instanceof CampaignDeposit) {
+                    return null;
+                }
+
+                return [
+                    'id' => $pending->id,
+                    'reference' => $pending->reference,
+                    'gateway' => $pending->gateway,
+                    'status' => $pending->status,
+                    'amount' => (float) $pending->amount,
+                    'checkout_url' => $pending->checkout_url,
+                ];
+            }),
             'started_at' => $this->started_at?->toIso8601String(),
             'completed_at' => $this->completed_at?->toIso8601String(),
             'closed_at' => $this->closed_at?->toIso8601String(),

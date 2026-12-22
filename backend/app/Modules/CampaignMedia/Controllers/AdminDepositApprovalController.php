@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\CampaignMedia\Actions\AutoVerifyBankDepositAction;
 use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
+use App\Modules\CampaignMedia\Services\ChapaCheckoutService;
 use App\Shared\Notifications\PlatformEventNotification;
 use App\Shared\Services\AuditLogger;
 use App\Shared\Support\ApiPagination;
@@ -65,8 +66,12 @@ class AdminDepositApprovalController extends Controller
      * POST /api/campaigns/admin/deposits/{id}/approve
      * Verify manual bank transfer proof and credit campaign escrow atomically.
      */
-    public function approve(int $id, Request $request, FinalizeCampaignDepositAction $finalizer): JsonResponse
-    {
+    public function approve(
+        int $id,
+        Request $request,
+        FinalizeCampaignDepositAction $finalizer,
+        ChapaCheckoutService $chapaCheckout
+    ): JsonResponse {
         $validated = $request->validate([
             'admin_note' => ['nullable', 'string', 'max:255'],
         ]);
@@ -76,6 +81,54 @@ class AdminDepositApprovalController extends Controller
         if ($deposit->status !== 'pending') {
             return response()->json([
                 'message' => 'This deposit has already been finalized.',
+            ], 422);
+        }
+
+        // Never blindly approve unpaid Chapa gateway checkouts — always verify against Chapa API first.
+        if ($deposit->gateway === 'chapa') {
+            $verification = $chapaCheckout->verifyDeposit($deposit, $finalizer);
+
+            if (! $verification['verified']) {
+                return response()->json([
+                    'message' => $verification['message'] ?? 'Payment is not completed on Chapa yet.',
+                ], 422);
+            }
+
+            $fresh = $deposit->fresh(['campaign', 'advertiser']);
+
+            if (! empty($validated['admin_note'])) {
+                $fresh->update(['admin_note' => trim((string) $validated['admin_note'])]);
+            }
+
+            AuditLogger::record(
+                action: 'DEPOSIT_APPROVED',
+                targetType: CampaignDeposit::class,
+                targetId: $fresh->id,
+                payload: [
+                    'campaign_id' => $fresh->campaign_id,
+                    'amount' => (float) $fresh->amount,
+                    'gateway' => $fresh->gateway,
+                    'gateway_reference' => $fresh->gateway_reference,
+                    'admin_note' => $fresh->admin_note,
+                ],
+                request: $request
+            );
+
+            return response()->json([
+                'message' => 'Chapa deposit verified and campaign escrow credited.',
+                'data' => [
+                    'id' => $fresh->id,
+                    'status' => $fresh->status,
+                    'campaign_id' => $fresh->campaign_id,
+                    'campaign_status' => $fresh->campaign?->status?->value ?? $fresh->campaign?->status,
+                    'remaining_budget' => (float) ($fresh->campaign?->remaining_budget ?? 0),
+                ],
+            ]);
+        }
+
+        if ($deposit->gateway !== 'manual_bank') {
+            return response()->json([
+                'message' => 'Only manual bank transfer proofs can be approved manually.',
             ], 422);
         }
 
@@ -198,13 +251,74 @@ class AdminDepositApprovalController extends Controller
     public function autoVerify(
         int $id,
         Request $request,
-        AutoVerifyBankDepositAction $autoVerify
+        AutoVerifyBankDepositAction $autoVerify,
+        ChapaCheckoutService $chapaCheckout,
+        FinalizeCampaignDepositAction $finalizer
     ): JsonResponse {
         $validated = $request->validate([
             'admin_note' => ['nullable', 'string', 'max:255'],
         ]);
 
         $deposit = CampaignDeposit::findOrFail($id);
+
+        if ($deposit->gateway === 'chapa') {
+            if ($deposit->status !== 'pending') {
+                return response()->json([
+                    'message' => $deposit->isCompleted() ? 'Deposit already completed.' : 'This deposit has already been finalized.',
+                    'verified' => $deposit->isCompleted(),
+                    'status' => $deposit->status,
+                ], $deposit->isCompleted() ? 200 : 422);
+            }
+
+            $result = $chapaCheckout->verifyDeposit($deposit, $finalizer);
+
+            if (! $result['verified']) {
+                return response()->json([
+                    'message' => $result['message'],
+                    'verified' => false,
+                    'status' => $result['status'],
+                ], 422);
+            }
+
+            $fresh = $deposit->fresh(['campaign']);
+            $fresh->update([
+                'admin_note' => mb_substr(
+                    ! empty($validated['admin_note'])
+                        ? trim((string) $validated['admin_note'])
+                        : 'Verified via Chapa API',
+                    0,
+                    255
+                ),
+            ]);
+
+            AuditLogger::record(
+                action: 'DEPOSIT_AUTO_VERIFIED',
+                targetType: CampaignDeposit::class,
+                targetId: $fresh->id,
+                payload: [
+                    'campaign_id' => $fresh->campaign_id,
+                    'amount' => (float) $fresh->amount,
+                    'gateway' => $fresh->gateway,
+                    'gateway_reference' => $fresh->gateway_reference,
+                ],
+                request: $request
+            );
+
+            return response()->json([
+                'message' => $result['message'],
+                'verified' => true,
+                'status' => $result['status'],
+                'data' => [
+                    'id' => $fresh->id,
+                    'status' => $fresh->status,
+                    'campaign_id' => $fresh->campaign_id,
+                    'campaign_status' => $fresh->campaign?->status?->value ?? $fresh->campaign?->status,
+                    'remaining_budget' => (float) ($fresh->campaign?->remaining_budget ?? 0),
+                    'admin_note' => $fresh->admin_note,
+                ],
+            ]);
+        }
+
         $result = $autoVerify->execute(
             $deposit,
             isset($validated['admin_note']) ? (string) $validated['admin_note'] : null,

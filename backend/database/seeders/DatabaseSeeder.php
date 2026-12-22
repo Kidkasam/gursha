@@ -34,7 +34,7 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 2. Create Test Advertiser
+        // 2. Create Test Advertiser (pre-verified brand partner)
         $advertiser = User::updateOrCreate(
             ['phone' => '0922334455'],
             [
@@ -44,6 +44,10 @@ class DatabaseSeeder extends Seeder
                 'phone_verified_at' => now(),
                 'role' => UserRole::ADVERTISER,
                 'company_name' => 'Ethio Telecom',
+                'tin_number' => '0041289451',
+                'kyb_status' => 'verified',
+                'kyb_submitted_at' => now()->subDays(7),
+                'advertiser_verified_at' => now()->subDays(6),
                 'city' => 'Addis Ababa',
             ]
         );
@@ -67,6 +71,7 @@ class DatabaseSeeder extends Seeder
             [
                 'advertiser_id' => $advertiser->id,
                 'video_url' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+                'duration_seconds' => 15,
                 'budget' => 5000.00,
                 'remaining_budget' => 4950.00,
                 'reward_per_view' => 5.00,
@@ -104,6 +109,7 @@ class DatabaseSeeder extends Seeder
             [
                 'advertiser_id' => $advertiser->id,
                 'video_url' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+                'duration_seconds' => 60,
                 'budget' => 10000.00,
                 'remaining_budget' => 9800.00,
                 'reward_per_view' => 10.00,
@@ -141,6 +147,7 @@ class DatabaseSeeder extends Seeder
             [
                 'advertiser_id' => $advertiser->id,
                 'video_url' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+                'duration_seconds' => 30,
                 'budget' => 3000.00,
                 'remaining_budget' => 2900.00,
                 'reward_per_view' => 3.00,

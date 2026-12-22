@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import CsvExportButton from '../components/CsvExportButton';
 import AudienceDemographicsPanel from '../components/AudienceDemographicsPanel';
@@ -11,6 +11,7 @@ import {
   verifyCampaignDepositApi,
 } from '@/modules/campaign-media';
 import { useTranslation } from '@/shared/i18n';
+import { useAuth } from '@/modules/auth-identity';
 import { formatETB, formatDate } from '@/shared/utils';
 import { useToast, useVisibilityPolling } from '@/shared/hooks';
 import {
@@ -29,6 +30,7 @@ import {
   IconCoins,
   IconShieldCheck,
   IconCheck,
+  IconChevronDown,
   IconRefresh,
 } from '@/shared/ui';
 
@@ -42,6 +44,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
   const navigate = useNavigate();
   const location = useLocation();
   const handledCallbackRef = useRef('');
+  const lastAutoCheckRef = useRef(new Map());
   const {
     campaigns,
     loading: campaignsLoading,
@@ -51,7 +54,10 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
     closeCampaign,
   } = useManagedCampaigns();
   const { showToast } = useToast();
+  const { user } = useAuth();
   const { t, lang } = useTranslation();
+  const advertiserVerified = Boolean(user?.advertiser_verified);
+  const kybStatus = advertiserVerified ? 'verified' : String(user?.kyb_status || 'unverified').toLowerCase();
 
   const workspaceSections = useMemo(
     () => [
@@ -72,6 +78,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
   const [isTopUpModalOpen, setIsTopUpModalOpen] = useState(false);
   const [closeModalCampaign, setCloseModalCampaign] = useState(null);
   const [closeReason, setCloseReason] = useState('');
+  const [verifyingRef, setVerifyingRef] = useState('');
 
   useVisibilityPolling(() => {
     refetchCampaigns();
@@ -103,12 +110,15 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
     handledCallbackRef.current = ref;
 
     verifyCampaignDepositApi(ref)
-      .then(() => {
+      .then((res) => {
+        const queued = Boolean(res?.queued_for_review) || res?.data?.status === 'pending_review';
         showToast(
-          lang === 'am'
+          queued
+            ? t('advertiser.pendingReviewModalTitle')
+            : lang === 'am'
             ? 'የቻፓ ክፍያ ተረጋግጦ የማስታወቂያው በጀት ነቅቷል!'
             : 'Chapa payment verified and campaign escrow activated!',
-          'success'
+          queued ? 'info' : 'success'
         );
         refetchCampaigns();
       })
@@ -122,7 +132,96 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
       .finally(() => {
         navigate(location.pathname, { replace: true });
       });
-  }, [location.search, location.pathname, lang, navigate, refetchCampaigns, showToast]);
+  }, [location.search, location.pathname, lang, navigate, refetchCampaigns, showToast, t]);
+
+  const checkPendingChapaDeposits = useCallback(async () => {
+    const pendingList = campaigns.filter(
+      (c) =>
+        c?.pending_deposit?.gateway === 'chapa' &&
+        c?.pending_deposit?.reference &&
+        !String(c?.pending_deposit?.checkout_url || '').includes('mock_checkout=1')
+    );
+
+    if (pendingList.length === 0) return;
+
+    const now = Date.now();
+    let activatedAny = false;
+    let queuedAny = false;
+
+    for (const camp of pendingList) {
+      const ref = camp.pending_deposit.reference;
+      const lastChecked = lastAutoCheckRef.current.get(ref) || 0;
+      if (now - lastChecked < 10000) continue;
+      lastAutoCheckRef.current.set(ref, now);
+
+      try {
+        const res = await verifyCampaignDepositApi(ref);
+        if (res?.queued_for_review || res?.data?.status === 'pending_review') {
+          queuedAny = true;
+        } else {
+          activatedAny = true;
+        }
+      } catch {
+        // Still unpaid on Chapa; keep waiting silently.
+      }
+    }
+
+    if (activatedAny || queuedAny) {
+      showToast(
+        queuedAny && !activatedAny
+          ? t('advertiser.pendingReviewModalTitle')
+          : lang === 'am'
+          ? 'የቻፓ ክፍያ ተረጋግጦ የማስታወቂያው በጀት ነቅቷል!'
+          : 'Chapa payment verified and campaign escrow activated!',
+        queuedAny && !activatedAny ? 'info' : 'success'
+      );
+      refetchCampaigns();
+    }
+  }, [campaigns, lang, refetchCampaigns, showToast, t]);
+
+  // Automatically verify completed Chapa Global payments when returning from the Chapa checkout tab
+  useEffect(() => {
+    checkPendingChapaDeposits();
+  }, [checkPendingChapaDeposits]);
+
+  useEffect(() => {
+    const onFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      checkPendingChapaDeposits();
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [checkPendingChapaDeposits]);
+
+  const handleManualVerifyDeposit = async (pendingDeposit) => {
+    if (!pendingDeposit?.reference) return;
+    setVerifyingRef(pendingDeposit.reference);
+    try {
+      const res = await verifyCampaignDepositApi(pendingDeposit.reference);
+      const queued = Boolean(res?.queued_for_review) || res?.data?.status === 'pending_review';
+      showToast(
+        queued
+          ? t('advertiser.pendingReviewModalTitle')
+          : lang === 'am'
+          ? 'የቻፓ ክፍያ ተረጋግጦ የማስታወቂያው በጀት ነቅቷል!'
+          : 'Chapa payment verified and campaign escrow activated!',
+        queued ? 'info' : 'success'
+      );
+      await refetchCampaigns();
+    } catch (err) {
+      showToast(
+        err?.response?.data?.message ||
+          (lang === 'am' ? 'ክፍያው በቻፓ ላይ ገና አልተጠናቀቀም።' : 'Chapa payment is not completed yet.'),
+        'info'
+      );
+    } finally {
+      setVerifyingRef('');
+    }
+  };
 
   const activeCampaign =
     campaigns.find((c) => c.id === selectedCampaignId) || campaigns[0] || null;
@@ -422,18 +521,32 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
             <label htmlFor="advertiser-campaign-select" className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider">
               {t('advertiser.campaignLabel')}
             </label>
-            <select
-              id="advertiser-campaign-select"
-              value={activeCampaign?.id || ''}
-              onChange={(e) => selectCampaign(Number(e.target.value))}
-              className="text-xs font-medium bg-[#111113] border border-white/[0.1] rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-emerald-500 max-w-xs"
-            >
-              {campaigns.map((c) => (
-                <option key={c.id} value={c.id} className="bg-[#111113] text-white">
-                  #{c.id} · {c.title}
-                </option>
-              ))}
-            </select>
+            <div className="relative flex-1 sm:flex-none">
+              <select
+                id="advertiser-campaign-select"
+                value={activeCampaign?.id || ''}
+                onChange={(e) => selectCampaign(Number(e.target.value))}
+                style={{
+                  WebkitAppearance: 'none',
+                  MozAppearance: 'none',
+                  appearance: 'none',
+                  backgroundImage: 'none',
+                }}
+                className="w-full sm:max-w-xs min-h-[40px] sm:min-h-[36px] text-xs font-medium bg-[#111113] border border-white/[0.1] hover:border-white/[0.2] rounded-lg px-3 pr-8 py-1.5 text-white appearance-none focus:outline-none focus:border-emerald-500 cursor-pointer"
+              >
+                {campaigns.map((c) => (
+                  <option key={c.id} value={c.id} className="bg-[#111113] text-white">
+                    #{c.id} · {c.title}
+                  </option>
+                ))}
+              </select>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-zinc-400"
+              >
+                <IconChevronDown className="w-3.5 h-3.5" />
+              </span>
+            </div>
             {activeCampaign && (
               <Button
                 variant="secondary"
@@ -455,6 +568,56 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
           ======================================================== */}
       {section === 'overview' && (
         <>
+          {/* Advertiser Business KYB Verification Banner */}
+          {user && !advertiserVerified && (
+            <div
+              className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                kybStatus === 'rejected'
+                  ? 'border-rose-500/35 bg-rose-500/[0.08]'
+                  : 'border-amber-500/35 bg-amber-500/[0.08]'
+              }`}
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                    kybStatus === 'rejected'
+                      ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                      : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                  }`}
+                >
+                  <IconShieldCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white">
+                    {kybStatus === 'pending'
+                      ? t('advertiser.kybBannerPendingTitle')
+                      : kybStatus === 'rejected'
+                      ? t('advertiser.kybBannerRejectedTitle')
+                      : t('advertiser.kybBannerUnverifiedTitle')}
+                  </p>
+                  <p className="text-[11px] text-zinc-300 mt-0.5 leading-relaxed">
+                    {kybStatus === 'pending'
+                      ? t('advertiser.kybBannerPendingBody', { tin: user?.tin_number || '—' })
+                      : kybStatus === 'rejected'
+                      ? t('profile.kybRejectedNote', {
+                          reason: user?.kyb_rejection_reason || t('common.rejected'),
+                        })
+                      : t('advertiser.kybBannerUnverifiedBody')}
+                  </p>
+                </div>
+              </div>
+              <Link to="/profile" className="shrink-0">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="bg-[#09090b] border-white/[0.14] text-amber-200 hover:text-white rounded-lg text-xs"
+                >
+                  {t('advertiser.kybOpenSettingsBtn')}
+                </Button>
+              </Link>
+            </div>
+          )}
+
           {/* Row 1: 4 Live-Data Sparkline KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <KpiSparklineCard
@@ -625,7 +788,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
                                 tone={
                                   st === 'active'
                                     ? 'emerald'
-                                    : st === 'paused'
+                                    : st === 'paused' || st === 'pending_review'
                                     ? 'amber'
                                     : st === 'depleted'
                                     ? 'rose'
@@ -638,6 +801,35 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
                               onClick={(e) => e.stopPropagation()}
                             >
                               <div className="inline-flex items-center gap-1.5">
+                                {camp.pending_deposit?.gateway === 'chapa' && (
+                                  <>
+                                    {camp.pending_deposit.checkout_url && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          window.open(
+                                            camp.pending_deposit.checkout_url,
+                                            '_blank',
+                                            'noopener,noreferrer'
+                                          )
+                                        }
+                                        className="text-[11px] font-mono font-semibold text-emerald-300 hover:text-emerald-200 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/30 transition-colors"
+                                      >
+                                        {t('advertiser.payChapaBtn')}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={verifyingRef === camp.pending_deposit.reference}
+                                      onClick={() => handleManualVerifyDeposit(camp.pending_deposit)}
+                                      className="text-[11px] font-mono font-semibold text-cyan-300 hover:text-cyan-200 px-2 py-1 rounded-md bg-[#09090b] border border-cyan-500/35 disabled:opacity-50 transition-colors"
+                                    >
+                                      {verifyingRef === camp.pending_deposit.reference
+                                        ? t('common.saving')
+                                        : t('advertiser.verifyChapaBtn')}
+                                    </button>
+                                  </>
+                                )}
                                 {canToggle && (
                                   <button
                                     type="button"

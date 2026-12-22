@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Modal,
@@ -32,45 +32,63 @@ const ETHIOPIAN_CITIES = [
 
 const QUIZ_LETTERS = ['A', 'B', 'C', 'D'];
 
-function probeVideoFileDuration(file) {
-  if (typeof document === 'undefined' || typeof URL === 'undefined' || !file) {
+function probeVideoMetadataDuration(src, onCleanup = null, timeoutMs = 5000) {
+  if (typeof document === 'undefined' || !src) {
+    onCleanup?.();
     return Promise.resolve(null);
   }
+
   return new Promise((resolve) => {
-    const objectUrl = URL.createObjectURL(file);
     const videoEl = document.createElement('video');
     videoEl.preload = 'metadata';
 
-    const cleanup = () => {
+    let settled = false;
+    const finish = (secs) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      videoEl.onloadedmetadata = null;
+      videoEl.onerror = null;
       videoEl.removeAttribute('src');
       videoEl.load();
-      URL.revokeObjectURL(objectUrl);
+      onCleanup?.();
+      resolve(secs);
     };
 
-    const timer = setTimeout(() => {
-      cleanup();
-      resolve(null);
-    }, 5000);
+    const timer = setTimeout(() => finish(null), timeoutMs);
 
     videoEl.onloadedmetadata = () => {
-      clearTimeout(timer);
       const raw = Number(videoEl.duration);
-      cleanup();
       if (Number.isFinite(raw) && raw > 0) {
-        resolve(Math.max(5, Math.min(300, Math.round(raw))));
+        finish(Math.max(5, Math.min(300, Math.floor(raw))));
       } else {
-        resolve(null);
+        finish(null);
       }
     };
 
-    videoEl.onerror = () => {
-      clearTimeout(timer);
-      cleanup();
-      resolve(null);
-    };
-
-    videoEl.src = objectUrl;
+    videoEl.onerror = () => finish(null);
+    videoEl.src = src;
   });
+}
+
+function probeVideoFileDuration(file) {
+  if (typeof URL === 'undefined' || !file) {
+    return Promise.resolve(null);
+  }
+  const objectUrl = URL.createObjectURL(file);
+  return probeVideoMetadataDuration(objectUrl, () => URL.revokeObjectURL(objectUrl));
+}
+
+function probeVideoUrlDuration(rawUrl) {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return Promise.resolve(null);
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return Promise.resolve(null);
+  } catch {
+    return Promise.resolve(null);
+  }
+  return probeVideoMetadataDuration(trimmed, null, 7000);
 }
 
 export default function CampaignCreateModal({
@@ -125,8 +143,36 @@ export default function CampaignCreateModal({
 
   // Created campaign and deposit data
   const [createdData, setCreatedData] = useState(null);
+  const [activatedOutcome, setActivatedOutcome] = useState('live');
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Probe remote MP4/WebM metadata so external short clips never keep a mismatched 30s watch target
+  useEffect(() => {
+    if (!isOpen || videoSourceMode !== 'url') return;
+
+    const trimmed = videoUrl.trim();
+    if (!trimmed) {
+      setDetectedDuration(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      probeVideoUrlDuration(trimmed).then((secs) => {
+        if (cancelled) return;
+        setDetectedDuration(secs);
+        if (secs) {
+          setDurationSeconds((prev) => (Number(prev) > secs ? secs : prev));
+        }
+      });
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, videoSourceMode, videoUrl]);
 
   const resetForm = () => {
     setModalPhase('form');
@@ -159,6 +205,7 @@ export default function CampaignCreateModal({
     setQuizOptionD('');
     setQuizCorrectOption('A');
     setCreatedData(null);
+    setActivatedOutcome('live');
     setFormError('');
   };
 
@@ -427,9 +474,14 @@ export default function CampaignCreateModal({
       const res = await createCampaignApi(payload);
       setCreatedData(res);
       if (res?.verified_via_api) {
+        const queued = Boolean(res?.queued_for_review) || res?.data?.status === 'pending_review';
+        setActivatedOutcome(queued ? 'pending_review' : 'live');
         setModalPhase('live');
         onSuccess?.(res?.data);
-        showToast(t('advertiser.bankAutoVerifiedToast'), 'success');
+        showToast(
+          queued ? t('advertiser.pendingReviewModalTitle') : t('advertiser.bankAutoVerifiedToast'),
+          queued ? 'info' : 'success'
+        );
       } else {
         setModalPhase('funding');
         if (res?.requires_manual_approval) {
@@ -457,15 +509,20 @@ export default function CampaignCreateModal({
     }
   };
 
-  const handleCampaignActivated = () => {
+  const handleCampaignActivated = (verifyResponse) => {
+    const queued =
+      Boolean(verifyResponse?.queued_for_review) || verifyResponse?.data?.status === 'pending_review';
+    setActivatedOutcome(queued ? 'pending_review' : 'live');
     setModalPhase('live');
     showToast(
-      lang === 'am'
+      queued
+        ? t('advertiser.pendingReviewModalTitle')
+        : lang === 'am'
         ? 'የዋስትና በጀቱ ተሞልቶ ማስታወቂያው ነቅቷል! አሁን በተልዕኮ ገጹ ይታያል።'
         : 'Escrow funded & campaign activated! Now live in feed.',
-      'success'
+      queued ? 'info' : 'success'
     );
-    onSuccess?.(createdData?.data);
+    onSuccess?.(verifyResponse?.data || createdData?.data);
   };
 
   const parsedBudget = parseFloat(budget) || 0;
@@ -484,6 +541,8 @@ export default function CampaignCreateModal({
           ? lang === 'am'
             ? 'የማስታወቂያ የዋስትና በጀት ይሙሉ'
             : 'Fund Campaign Escrow Pool'
+          : activatedOutcome === 'pending_review'
+          ? t('advertiser.pendingReviewModalTitle')
           : lang === 'am'
           ? 'ማስታወቂያው ነቅቷል እና በቀጥታ እየታየ ነው'
           : 'Campaign Activated & Live'
@@ -502,11 +561,11 @@ export default function CampaignCreateModal({
           )}
 
           {/* Section Navigation Tabs */}
-          <div className="flex border-b border-slate-800 gap-1">
+          <div className="flex border-b border-slate-800 gap-1 overflow-x-auto">
             <button
               type="button"
               onClick={() => setActiveTab('general')}
-              className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              className={`min-h-[40px] pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'general'
                   ? 'border-emerald-500 text-emerald-400'
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -518,7 +577,7 @@ export default function CampaignCreateModal({
             <button
               type="button"
               onClick={() => setActiveTab('targeting')}
-              className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              className={`min-h-[40px] pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'targeting'
                   ? 'border-emerald-500 text-emerald-400'
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -530,7 +589,7 @@ export default function CampaignCreateModal({
             <button
               type="button"
               onClick={() => setActiveTab('quiz')}
-              className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              className={`min-h-[40px] pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'quiz'
                   ? 'border-emerald-500 text-emerald-400'
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -607,33 +666,36 @@ export default function CampaignCreateModal({
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           setVideoUrl(
                             'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'
-                          )
-                        }
+                          );
+                          setDurationSeconds(15);
+                        }}
                         className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                       >
-                        {lang === 'am' ? 'ቴሌብር (30 ሰ)' : 'Telebirr Ad (30s)'}
+                        {lang === 'am' ? 'ቴሌብር (15 ሰ)' : 'Telebirr Ad (15s)'}
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           setVideoUrl(
                             'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
-                          )
-                        }
+                          );
+                          setDurationSeconds(60);
+                        }}
                         className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                       >
                         {lang === 'am' ? 'አየር መንገድ (60 ሰ)' : 'Airlines Ad (60s)'}
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           setVideoUrl(
                             'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4'
-                          )
-                        }
+                          );
+                          setDurationSeconds(30);
+                        }}
                         className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                       >
                         {lang === 'am' ? 'ታክሲ (30 ሰ)' : 'Ride Hailing (30s)'}
@@ -1244,42 +1306,85 @@ export default function CampaignCreateModal({
       )}
 
       {/* ========================================================
-          PHASE 3: CELEBRATION / CAMPAIGN LIVE
+          PHASE 3: CELEBRATION / CAMPAIGN LIVE OR PENDING REVIEW
           ======================================================== */}
       {modalPhase === 'live' && (
         <div className="space-y-5 animate-fade-in py-3 text-center">
-          <div className="w-14 h-14 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center mx-auto">
-            <IconCheck className="w-7 h-7 stroke-[3]" />
+          <div
+            className={`w-14 h-14 rounded-xl flex items-center justify-center mx-auto ${
+              activatedOutcome === 'pending_review'
+                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                : 'bg-emerald-500 text-slate-950'
+            }`}
+          >
+            {activatedOutcome === 'pending_review' ? (
+              <IconShieldCheck className="w-7 h-7" />
+            ) : (
+              <IconCheck className="w-7 h-7 stroke-[3]" />
+            )}
           </div>
 
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-400 mb-1">
-              <IconSparkles className="w-3.5 h-3.5 text-emerald-400" />{' '}
-              {lang === 'am' ? 'በቀጥታ እየታየ ነው' : 'Live in Feed'}
+            <div
+              className={`inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] mb-1 ${
+                activatedOutcome === 'pending_review' ? 'text-amber-300' : 'text-emerald-400'
+              }`}
+            >
+              <IconSparkles
+                className={`w-3.5 h-3.5 ${
+                  activatedOutcome === 'pending_review' ? 'text-amber-300' : 'text-emerald-400'
+                }`}
+              />{' '}
+              {activatedOutcome === 'pending_review'
+                ? t('advertiser.pendingReviewBadge')
+                : lang === 'am'
+                ? 'በቀጥታ እየታየ ነው'
+                : 'Live in Feed'}
             </div>
             <h3 className="text-xl font-black text-white tracking-tight">
-              {lang === 'am' ? 'ማስታወቂያው በተሳካ ሁኔታ ነቅቷል!' : 'Campaign Successfully Activated!'}
+              {activatedOutcome === 'pending_review'
+                ? t('advertiser.pendingReviewHeading')
+                : lang === 'am'
+                ? 'ማስታወቂያው በተሳካ ሁኔታ ነቅቷል!'
+                : 'Campaign Successfully Activated!'}
             </h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              {lang === 'am'
+              {activatedOutcome === 'pending_review'
+                ? t('advertiser.pendingReviewBody', { amount: formatETB(parsedBudget) })
+                : lang === 'am'
                 ? `ማስታወቂያዎ በ ${formatETB(parsedBudget)} በጀት አሁን ለኢትዮጵያውያን ተመልካቾች ክፍት ነው።`
                 : `Your promotion is now active with an escrow pool of ${formatETB(parsedBudget)}. Ethiopian viewers can now watch and earn rewards.`}
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5 pt-3">
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => {
-                handleClose();
-                navigate('/feed');
-              }}
-              className="flex-1 font-semibold text-xs"
-            >
-              {lang === 'am' ? 'በተልዕኮ ገጹ ይመልከቱ →' : 'Watch in Ad Feed →'}
-            </Button>
+            {activatedOutcome === 'pending_review' ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  handleClose();
+                  navigate('/profile');
+                }}
+                className="flex-1 font-semibold text-xs"
+              >
+                {t('advertiser.kybOpenSettingsBtn')}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  handleClose();
+                  navigate('/feed');
+                }}
+                className="flex-1 font-semibold text-xs"
+              >
+                {lang === 'am' ? 'በተልዕኮ ገጹ ይመልከቱ →' : 'Watch in Ad Feed →'}
+              </Button>
+            )}
             <Button
               type="button"
               variant="primary"

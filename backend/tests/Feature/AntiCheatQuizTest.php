@@ -8,6 +8,7 @@ use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Models\Question;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\LedgerWallet\Actions\CalculateAvailableBalanceAction;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -404,5 +405,47 @@ class AntiCheatQuizTest extends TestCase
             'quiz_correct_option' => 'Green',
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['quiz_correct_option']);
+    }
+
+    public function test_cheat_rejected_quiz_verify_closes_session_without_persisting_quiz_passed_or_allowing_replay(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $startRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $this->campaign->id,
+        ])->assertCreated();
+
+        $sessionId = (int) $startRes->json('data.id');
+
+        // Immediate verify triggers speed_hack_detected
+        $firstVerify = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ])->assertStatus(422);
+
+        $this->assertFalse((bool) $firstVerify->json('quiz_passed'));
+        $this->assertFalse((bool) $firstVerify->json('rewarded'));
+
+        $interaction = AdInteraction::findOrFail($sessionId);
+        $this->assertFalse((bool) $interaction->quiz_passed);
+        $this->assertTrue((bool) $interaction->completed);
+        $this->assertTrue($interaction->telemetry_flags['speed_hack_detected'] ?? false);
+
+        $this->campaign->refresh();
+        $this->assertEquals(100.00, (float) $this->campaign->remaining_budget);
+
+        // Even after waiting past watch window and re-submitting telemetry/quiz verify, replay is permanently blocked
+        $this->travel(35)->seconds();
+
+        $replayRes = $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/verify', [
+            'session_id' => $sessionId,
+            'question_id' => $this->question->id,
+            'selected_option' => '5G',
+        ])->assertStatus(422);
+
+        $this->assertFalse((bool) $replayRes->json('quiz_passed'));
+        $this->assertFalse((bool) $replayRes->json('rewarded'));
+        $this->assertEquals(0.0, app(CalculateAvailableBalanceAction::class)->execute($this->viewer->id)->availableBalance->amount);
     }
 }

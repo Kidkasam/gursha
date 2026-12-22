@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Modules\AuthIdentity\Models\User;
 use App\Shared\Enums\UserRole;
 use App\Shared\Models\AuditLog;
@@ -208,5 +209,45 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
 
         $this->assertContains('SUPPORT_TICKET_UPDATED', $auditRes->json('actions'));
         $this->assertTrue(AuditLog::where('action', 'SUPPORT_TICKET_UPDATED')->exists());
+    }
+
+    public function test_suspended_user_with_cookie_session_is_evicted_without_session_digest_key(): void
+    {
+        $headers = [
+            'Origin' => 'http://localhost:5180',
+            'Referer' => 'http://localhost:5180/login',
+        ];
+
+        $this->withHeaders($headers)->get('/sanctum/csrf-cookie')->assertNoContent();
+        $this->withHeaders($headers)->postJson('/api/auth/login', [
+            'phone' => $this->viewer->phone,
+            'password' => 'secret1234',
+        ])->assertOk();
+
+        // Simulate session without gursha_pwd_digest (e.g. Redis session store after DB-only session purge)
+        $this->withHeaders($headers)
+            ->withSession([EnsureSessionMatchesPassword::SESSION_DIGEST_KEY => ''])
+            ->getJson('/api/auth/me')
+            ->assertOk();
+
+        $this->viewer->forceFill([
+            'suspended_at' => now(),
+            'suspension_reason' => 'Automated abuse',
+        ])->save();
+
+        // Clear cached guard instance across requests inside a single PHPUnit test
+        $this->app->make('auth')->forgetGuards();
+
+        $this->withHeaders($headers)
+            ->withSession([EnsureSessionMatchesPassword::SESSION_DIGEST_KEY => ''])
+            ->getJson('/api/auth/me')
+            ->assertStatus(403)
+            ->assertJson(['message' => 'This account has been suspended.']);
+
+        $this->app->make('auth')->forgetGuards();
+
+        $this->withHeaders($headers)
+            ->getJson('/api/auth/me')
+            ->assertStatus(401);
     }
 }

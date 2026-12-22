@@ -188,6 +188,91 @@ class PlatformEventNotification extends Notification implements ShouldBeEncrypte
         );
     }
 
+    public static function advertiserKybApproved(string $companyName, string $tinNumber): self
+    {
+        return new self(
+            subjectLine: "Business verified: {$companyName}",
+            badge: 'Verified Brand',
+            headline: 'Your business verification (KYB) is approved',
+            intro: "\"{$companyName}\" has passed Ethiopian business and TIN verification. New funded campaigns from your account now go live immediately upon deposit settlement.",
+            preheaderText: "{$companyName} is now a verified advertiser on Gursha.",
+            details: [
+                'Organization' => $companyName,
+                'TIN Number' => $tinNumber,
+                'Verification Status' => 'Verified Brand',
+            ],
+            ctaLabel: 'Launch a Campaign',
+            ctaPathOrUrl: '/advertiser',
+            calloutTitle: 'Instant campaign activation unlocked',
+            calloutBody: 'Your funded campaigns go directly to verified Ethiopian viewers once Chapa or bank escrow clears.',
+            referenceTag: substr(hash('sha256', "kyb-approved:{$companyName}:{$tinNumber}"), 0, 24)
+        );
+    }
+
+    public static function advertiserKybRejected(string $companyName, string $reason): self
+    {
+        return new self(
+            subjectLine: "Business verification needs attention: {$companyName}",
+            badge: 'KYB Action Needed',
+            headline: 'Your business verification could not be approved',
+            intro: "We could not verify the business documentation submitted for \"{$companyName}\". Update your TIN or upload a clearer trade license in Account Settings.",
+            preheaderText: "Action required on business verification for {$companyName}.",
+            details: [
+                'Organization' => $companyName,
+                'Reason' => $reason,
+                'Verification Status' => 'Needs Resubmission',
+            ],
+            ctaLabel: 'Update Business Verification',
+            ctaPathOrUrl: '/profile',
+            calloutTitle: 'You can still draft campaigns',
+            calloutBody: 'Any funded campaigns you submit while verification is pending or incomplete will undergo pre-publish admin review.',
+            referenceTag: substr(hash('sha256', "kyb-rejected:{$companyName}:{$reason}"), 0, 24)
+        );
+    }
+
+    public static function campaignPendingReview(string $campaignTitle, string $budgetEtb, string $rewardEtb): self
+    {
+        return new self(
+            subjectLine: "Escrow funded · Pending ad review: {$campaignTitle}",
+            badge: 'Pending Ad Review',
+            headline: 'Your campaign is funded and queued for review',
+            intro: "Escrow funding for \"{$campaignTitle}\" is secured. Because your advertiser account is not yet KYB-verified, an administrator will inspect your ad creative before publishing to viewers.",
+            preheaderText: "{$campaignTitle} ({$budgetEtb} ETB) is funded and awaiting ad review.",
+            details: [
+                'Campaign' => $campaignTitle,
+                'Funded Escrow' => "{$budgetEtb} ETB",
+                'Reward Per View' => "{$rewardEtb} ETB",
+                'Status' => 'Pending Review',
+            ],
+            ctaLabel: 'Check Campaign Status',
+            ctaPathOrUrl: '/advertiser',
+            calloutTitle: 'Speed up future launches',
+            calloutBody: 'Complete Ethiopian TIN & trade license verification in Account Settings so future funded campaigns go live automatically.',
+            referenceTag: substr(hash('sha256', "pending-review:{$campaignTitle}:{$budgetEtb}"), 0, 24)
+        );
+    }
+
+    public static function campaignRejected(string $campaignTitle, string $refundedEtb, string $reason): self
+    {
+        return new self(
+            subjectLine: "Ad creative not approved: {$campaignTitle}",
+            badge: 'Campaign Rejected',
+            headline: 'Your campaign did not pass pre-publish review',
+            intro: "\"{$campaignTitle}\" was declined during administrator moderation before going live, and your unspent escrow balance has been reconciled.",
+            preheaderText: "{$campaignTitle} declined during review; {$refundedEtb} ETB reconciled.",
+            details: [
+                'Campaign' => $campaignTitle,
+                'Reconciled Escrow' => "{$refundedEtb} ETB",
+                'Reason' => $reason,
+            ],
+            ctaLabel: 'Open Advertiser Portal',
+            ctaPathOrUrl: '/advertiser',
+            calloutTitle: 'Questions about ad policy?',
+            calloutBody: 'Contact Gursha support or revise your creative before submitting a new campaign.',
+            referenceTag: substr(hash('sha256', "campaign-rejected:{$campaignTitle}:{$reason}"), 0, 24)
+        );
+    }
+
     /**
      * @return list<string>
      */

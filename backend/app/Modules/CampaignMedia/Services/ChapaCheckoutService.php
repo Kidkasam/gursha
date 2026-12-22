@@ -9,6 +9,7 @@ use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
 use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
+use App\Shared\Enums\CampaignStatus;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -58,13 +59,21 @@ class ChapaCheckoutService
             'first_name' => $firstName,
             'last_name' => $lastName,
             'tx_ref' => $reference,
-            'callback_url' => $callbackUrl,
-            'return_url' => $returnUrl,
             'customization' => [
                 'title' => Str::limit("Fund Campaign #{$campaign->id}", 16, ''),
                 'description' => "Escrow deposit for {$campaign->title}",
             ],
         ];
+
+        // Chapa Global strictly enforces https:// on callback_url and return_url even in test mode;
+        // omit non-HTTPS local URLs on localhost so hosted checkout initializes and verifies manually.
+        $isGlobalChapa = str_contains(strtolower($baseUrl), 'chapa.global');
+        if (! $isGlobalChapa || str_starts_with(strtolower($callbackUrl), 'https://')) {
+            $payload['callback_url'] = $callbackUrl;
+        }
+        if (! $isGlobalChapa || str_starts_with(strtolower($returnUrl), 'https://')) {
+            $payload['return_url'] = $returnUrl;
+        }
 
         if (PhoneNumberNormalizer::isValidEthiopianLocal($localPhone)) {
             $payload['phone_number'] = $localPhone;
@@ -169,13 +178,17 @@ class ChapaCheckoutService
 
         if ($this->shouldUseMock($secretKey) || ($isMockUrl && ! app()->isProduction())) {
             $finalizer->execute($deposit, $deposit->gateway_reference);
+            $freshCampaign = $deposit->campaign()->first();
+            $queuedForReview = $freshCampaign?->status === CampaignStatus::PENDING_REVIEW;
 
             return [
                 'verified' => true,
                 'already_completed' => false,
                 'status' => 'completed',
-                'message' => 'Simulated deposit verified and campaign activated.',
-                'campaign' => $deposit->campaign,
+                'message' => $queuedForReview
+                    ? 'Simulated deposit verified. Campaign escrow funded and queued for admin review.'
+                    : 'Simulated deposit verified and campaign activated.',
+                'campaign' => $freshCampaign,
             ];
         }
 
@@ -207,6 +220,8 @@ class ChapaCheckoutService
 
         $gatewayRef = (string) ($data['reference'] ?? $data['id'] ?? $deposit->gateway_reference);
         $finalizer->execute($deposit, $gatewayRef);
+        $freshCampaign = $deposit->campaign()->first();
+        $queuedForReview = $freshCampaign?->status === CampaignStatus::PENDING_REVIEW;
 
         Log::info("Campaign #{$deposit->campaign_id} verified directly via Chapa API ({$paidAmount} ETB, Ref: {$deposit->reference}).");
 
@@ -214,8 +229,10 @@ class ChapaCheckoutService
             'verified' => true,
             'already_completed' => false,
             'status' => 'completed',
-            'message' => 'Chapa payment verified and campaign budget activated.',
-            'campaign' => $deposit->campaign()->first(),
+            'message' => $queuedForReview
+                ? 'Chapa payment verified. Campaign escrow funded and queued for admin review.'
+                : 'Chapa payment verified and campaign budget activated.',
+            'campaign' => $freshCampaign,
         ];
     }
 

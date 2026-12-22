@@ -6,6 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 import { formatETB } from '../src/shared/utils/formatETB.js';
 import {
+  formatDate,
+  formatMonthYear,
+  formatChartLabel,
+} from '../src/shared/utils/formatDate.js';
+import {
   normalizeRole,
   getHomeRouteForRole,
   isPathAllowedForRole,
@@ -107,4 +112,70 @@ test('FeedPage opens full-screen watch theater by default instead of half-screen
   );
   assert.equal(feedCode.includes('/watch/${campaign.id}'), true);
   assert.equal(feedCode.includes('<QuestDrawer'), false);
+});
+
+test('formatDate, formatMonthYear, and formatChartLabel use Ethiopian calendar months in Amharic', () => {
+  // Dec 17, 2026 = Tahsass 8, 2019 EC
+  assert.equal(formatDate('2026-12-17', 'am'), 'ታኅ 8, 2019');
+  assert.equal(formatDate('2026-12-17', 'am', { month: 'long' }), 'ታኅሣሥ 8, 2019');
+  assert.equal(formatMonthYear('2026-12-17', 'am'), 'ታኅ 2019');
+  assert.equal(formatMonthYear('2026-12-17', 'am', { month: 'long' }), 'ታኅሣሥ 2019');
+  assert.equal(formatDate('2026-12-17', 'en'), 'Dec 17, 2026');
+
+  // Sept 11, 2026 = Meskerem 1, 2019 EC; Nov 15, 2026 = Hidar 6, 2019 EC
+  assert.equal(formatDate('2026-09-11', 'am'), 'መስክ 1, 2019');
+  assert.equal(formatDate('2026-09-11', 'am', { month: 'long' }), 'መስከረም 1, 2019');
+  assert.equal(formatDate('2026-11-15', 'am'), 'ኅዳር 6, 2019');
+
+  // Ensure Gregorian Amharic transliterations never appear
+  assert.equal(formatDate('2026-11-17', 'am').includes('ኖቬም'), false);
+  assert.equal(formatDate('2026-12-17', 'am').includes('ዲሴም'), false);
+
+  // Chart labels in Amharic vs English
+  assert.equal(formatChartLabel({ label: 'Now', is_now: true }, 'am'), 'አሁን');
+  assert.equal(formatChartLabel({ label: 'Now', is_now: true }, 'en'), 'Now');
+  assert.equal(
+    formatChartLabel({ label: 'Dec 17', date: '2026-12-17', is_now: false }, 'am'),
+    'ታኅ 8'
+  );
+  assert.equal(
+    formatChartLabel({ label: 'Dec 17', date: '2026-12-17', is_now: false }, 'en'),
+    'Dec 17'
+  );
+
+  // ProfileSettingsPage delegates joined date to formatMonthYear instead of raw am-ET
+  const profileCode = fs.readFileSync(
+    path.join(srcRoot, 'modules/auth-identity/pages/ProfileSettingsPage.jsx'),
+    'utf8'
+  );
+  assert.equal(profileCode.includes('am-ET'), false);
+  assert.equal(profileCode.includes('formatMonthYear'), true);
+});
+
+test('LandingPage uses scroll-linked progress badges, TiltCard hero, ScrollReveal lines, and CSS Grid FAQ accordion', () => {
+  const landingCode = fs.readFileSync(
+    path.join(srcRoot, 'shared/pages/LandingPage.jsx'),
+    'utf8'
+  );
+  assert.equal(landingCode.includes('step1Scale'), true);
+  assert.equal(landingCode.includes('step2Scale'), true);
+  assert.equal(landingCode.includes('step3Scale'), true);
+  assert.equal(landingCode.includes('<TiltCard'), true);
+  assert.equal(landingCode.includes('t-stagger-line'), true);
+  assert.equal(landingCode.includes('t-acc-panel'), true);
+  assert.equal(landingCode.includes('scaleX: scrollYProgress'), true);
+});
+
+test('AdvertiserDashboard and AdminOperationsPage support Chapa payment verification flows cleanly', () => {
+  const advCode = fs.readFileSync(
+    path.join(srcRoot, 'modules/analytics-reporting/pages/AdvertiserDashboard.jsx'),
+    'utf8'
+  );
+  const adminOpsCode = fs.readFileSync(
+    path.join(srcRoot, 'modules/analytics-reporting/pages/AdminOperationsPage.jsx'),
+    'utf8'
+  );
+  assert.equal(advCode.includes('checkPendingChapaDeposits'), true);
+  assert.equal(advCode.includes('verifyChapaBtn'), true);
+  assert.equal(adminOpsCode.includes('verifyChapaBtn'), true);
 });

@@ -90,3 +90,22 @@ export async function updateAdminUserSuspensionApi(userId, payload) {
   const response = await apiClient.patch(`/auth/admin/users/${userId}/suspension`, payload);
   return response.data;
 }
+
+export async function submitAdvertiserKybApi(formData) {
+  const response = await apiClient.post('/auth/advertiser/kyb', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+}
+
+export async function fetchAdvertiserKybDocumentBlobApi(userId) {
+  const response = await apiClient.get(`/auth/advertiser/kyb/${userId}/document`, {
+    responseType: 'blob',
+  });
+  return response.data;
+}
+
+export async function reviewAdminAdvertiserKybApi(userId, payload) {
+  const response = await apiClient.patch(`/auth/admin/users/${userId}/kyb`, payload);
+  return response.data;
+}

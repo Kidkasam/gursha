@@ -16,6 +16,8 @@ import {
   IconZap,
   IconSettings,
   IconSearch,
+  IconX,
+  IconFilter,
 } from '@/shared/ui';
 import { getHomeRouteForRole, getRoleDisplayTitle, normalizeRole } from '@/shared/utils';
 import { LanguageToggle, useTranslation } from '@/shared/i18n';
@@ -35,6 +37,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
   const [tickerIndex, setTickerIndex] = useState(0);
   const [jumpQuery, setJumpQuery] = useState('');
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [mobileAdminDrawerOpen, setMobileAdminDrawerOpen] = useState(false);
   const userMenuRef = useRef(null);
   const jumpRef = useRef(null);
   const closeTimerRef = useRef(null);
@@ -622,15 +625,71 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
       </div>
 
       {/* ========================================================
-          3. ROLE-SCOPED MOBILE BOTTOM BAR
+          3. ROLE-SCOPED MOBILE BOTTOM BAR + ADMIN OPERATIONS DRAWER
           ======================================================== */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#09090b]/95 backdrop-blur-2xl border-t border-white/[0.08] h-16 px-4 flex items-center justify-around text-center select-none">
+      {isAdmin && mobileAdminDrawerOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-30 bg-black/70 backdrop-blur-xs"
+          onClick={() => setMobileAdminDrawerOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {isAdmin && mobileAdminDrawerOpen && (
+        <div
+          role="dialog"
+          aria-label={t('nav.operations')}
+          className="lg:hidden fixed bottom-16 inset-x-0 z-40 bg-[#09090b] border-t border-white/[0.1] px-4 py-4 shadow-2xl space-y-2.5"
+        >
+          <div className="flex items-center justify-between px-1 pb-1 border-b border-white/[0.06]">
+            <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400">
+              {t('nav.operations')}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMobileAdminDrawerOpen(false)}
+              aria-label={t('common.close', 'Close')}
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06]"
+            >
+              <IconX className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { to: '/admin/deposits', label: t('nav.bankDeposits'), icon: IconCoins },
+              { to: '/admin/campaigns', label: t('nav.campaignModeration'), icon: IconPlay },
+              { to: '/admin/users', label: t('nav.userDirectory'), icon: IconUser },
+              { to: '/admin/tickets', label: t('nav.supportTickets'), icon: IconShieldCheck },
+              { to: '/admin/audit-logs', label: t('nav.auditLogs'), icon: IconTarget },
+              { to: '/advertiser', label: t('nav.campaignOversight'), icon: IconBuilding },
+            ].map(({ to, label, icon: DrawerIcon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                onClick={() => setMobileAdminDrawerOpen(false)}
+                className={({ isActive }) =>
+                  `min-h-[44px] px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition ${
+                    isActive
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                      : 'border-white/[0.08] bg-white/[0.03] text-zinc-200 hover:bg-white/[0.06]'
+                  }`
+                }
+              >
+                <DrawerIcon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{label}</span>
+              </NavLink>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#09090b] border-t border-white/[0.08] h-16 px-2 flex items-center justify-around text-center select-none">
         {isViewer && (
           <>
             <NavLink
               to="/feed"
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                `min-h-[44px] px-3 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
                   isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
@@ -642,7 +701,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
             <NavLink
               to="/wallet"
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                `min-h-[44px] px-3 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
                   isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
@@ -659,7 +718,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
               to="/advertiser"
               end
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                `min-h-[44px] px-2 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
                   isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
@@ -670,7 +729,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
             <NavLink
               to="/advertiser/analytics"
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                `min-h-[44px] px-2 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
                   isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
@@ -681,7 +740,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
             <NavLink
               to="/advertiser/reports"
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                `min-h-[44px] px-2 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
                   isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
@@ -697,8 +756,9 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
             <NavLink
               to="/admin"
               end
+              onClick={() => setMobileAdminDrawerOpen(false)}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                `min-h-[44px] px-2 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
                   isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
@@ -709,8 +769,9 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
 
             <NavLink
               to="/admin/payouts"
+              onClick={() => setMobileAdminDrawerOpen(false)}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                `min-h-[44px] px-2 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
                   isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
@@ -720,23 +781,37 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
             </NavLink>
 
             <NavLink
-              to="/advertiser"
+              to="/admin/deposits"
+              onClick={() => setMobileAdminDrawerOpen(false)}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+                `min-h-[44px] px-2 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
                   isActive ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
                 }`
               }
             >
-              <IconBuilding className="w-5 h-5" />
-              <span>{t('nav.adsMobile')}</span>
+              <IconCoins className="w-5 h-5" />
+              <span>{t('nav.depositsMobile')}</span>
             </NavLink>
+
+            <button
+              type="button"
+              onClick={() => setMobileAdminDrawerOpen((prev) => !prev)}
+              aria-expanded={mobileAdminDrawerOpen}
+              className={`min-h-[44px] px-2 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
+                mobileAdminDrawerOpen ? 'text-emerald-400 scale-105' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <IconFilter className="w-5 h-5" />
+              <span>{t('nav.moreMobile')}</span>
+            </button>
           </>
         )}
 
         <NavLink
           to="/settings"
+          onClick={() => setMobileAdminDrawerOpen(false)}
           className={({ isActive }) =>
-            `flex flex-col items-center gap-1 text-[10px] font-bold transition-all ${
+            `min-h-[44px] px-2 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all ${
               isActive ? 'text-white scale-105' : 'text-zinc-400 hover:text-zinc-200'
             }`
           }

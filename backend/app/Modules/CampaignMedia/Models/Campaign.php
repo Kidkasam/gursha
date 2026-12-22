@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $started_at
  * @property Carbon|null $completed_at
  * @property Carbon|null $closed_at
+ * @property Carbon|null $reviewed_at
  * @property Carbon|null $created_at
  */
 class Campaign extends Model
@@ -56,6 +57,9 @@ class Campaign extends Model
         'completed_at',
         'closed_at',
         'closure_reason',
+        'reviewed_by',
+        'reviewed_at',
+        'review_note',
     ];
 
     protected function casts(): array
@@ -74,6 +78,7 @@ class Campaign extends Model
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'closed_at' => 'datetime',
+            'reviewed_at' => 'datetime',
         ];
     }
 
@@ -83,6 +88,14 @@ class Campaign extends Model
     public function advertiser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'advertiser_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 
     public function questions(): HasMany
@@ -103,5 +116,23 @@ class Campaign extends Model
     public function analyticsReport(): HasOne
     {
         return $this->hasOne(AnalyticsReport::class, 'campaign_id');
+    }
+
+    /**
+     * @return HasMany<CampaignDeposit, $this>
+     */
+    public function deposits(): HasMany
+    {
+        return $this->hasMany(CampaignDeposit::class, 'campaign_id');
+    }
+
+    /**
+     * @return HasOne<CampaignDeposit, $this>
+     */
+    public function latestPendingDeposit(): HasOne
+    {
+        return $this->hasOne(CampaignDeposit::class, 'campaign_id')
+            ->where('status', 'pending')
+            ->latestOfMany();
     }
 }

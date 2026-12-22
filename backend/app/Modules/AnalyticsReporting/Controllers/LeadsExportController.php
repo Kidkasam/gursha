@@ -22,7 +22,7 @@ class LeadsExportController extends Controller
         $user = $request->user();
 
         // BOLA check: Only the owning advertiser or system administrator can export private leads
-        if (! $user->isAdmin() && $campaign->advertiser_id !== $user->id) {
+        if (! $user->isAdmin() && (int) $campaign->advertiser_id !== (int) $user->id) {
             abort(403, 'Unauthorized access to campaign leads.');
         }
 

@@ -1,6 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
+import {
+  motion,
+  AnimatePresence,
+  useScroll,
+  useTransform,
+  useMotionValueEvent,
+} from 'framer-motion';
 import { useAuth } from '@/modules/auth-identity';
 import { LanguageToggle, useTranslation } from '@/shared/i18n';
 import {
@@ -12,6 +18,7 @@ import {
 import {
   Button,
   SpotlightCard,
+  TiltCard,
   SlidingTabs,
   SpinningCounter,
   LearnMoreButton,
@@ -27,6 +34,9 @@ import {
   IconChevronSym,
   IconBuilding,
 } from '@/shared/ui';
+
+const EASE_SMOOTH_OUT = [0.22, 1, 0.36, 1];
+const VIEWPORT_ONCE = { once: true, amount: 0.22 };
 
 export default function LandingPage() {
   const navigate = useNavigate();
@@ -50,16 +60,72 @@ export default function LandingPage() {
       : t(`common.roles.${actorRole}`, rawRoleTitle);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
   const [heroPhone, setHeroPhone] = useState('');
   const [testimonialFilter, setTestimonialFilter] = useState('all');
 
+  const heroRef = useRef(null);
   const storyRef = useRef(null);
+
+  const { scrollY, scrollYProgress } = useScroll();
+  useMotionValueEvent(scrollY, 'change', (latest) => {
+    const next = latest > 18;
+    setHeaderScrolled((prev) => (prev === next ? prev : next));
+  });
+
+  const { scrollYProgress: heroScrollProgress } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  });
+  const heroCardY = useTransform(heroScrollProgress, [0, 1], [0, -18]);
+  const heroGlowY = useTransform(scrollYProgress, [0, 1], [0, 96]);
+
   const { scrollYProgress: storyProgress } = useScroll({
     target: storyRef,
     offset: ['start 0.78', 'end 0.58'],
   });
   const spinePathLength = useTransform(storyProgress, [0, 1], [0.06, 1]);
+
+  // Step badges illuminate smoothly as the scroll spine passes each milestone
+  const step1Scale = useTransform(storyProgress, [0.02, 0.14, 0.28], [0.95, 1.07, 1]);
+  const step1Border = useTransform(
+    storyProgress,
+    [0.02, 0.14],
+    ['rgba(255,255,255,0.14)', 'rgba(16,185,129,0.75)']
+  );
+  const step1Color = useTransform(storyProgress, [0.02, 0.14], ['#94a3b8', '#34d399']);
+  const step1Shadow = useTransform(
+    storyProgress,
+    [0.02, 0.14],
+    ['0 10px 25px rgba(0,0,0,0.4)', '0 0 24px rgba(16,185,129,0.3)']
+  );
+
+  const step2Scale = useTransform(storyProgress, [0.36, 0.5, 0.64], [0.95, 1.07, 1]);
+  const step2Border = useTransform(
+    storyProgress,
+    [0.36, 0.5],
+    ['rgba(255,255,255,0.14)', 'rgba(16,185,129,0.75)']
+  );
+  const step2Color = useTransform(storyProgress, [0.36, 0.5], ['#94a3b8', '#34d399']);
+  const step2Shadow = useTransform(
+    storyProgress,
+    [0.36, 0.5],
+    ['0 10px 25px rgba(0,0,0,0.4)', '0 0 24px rgba(16,185,129,0.3)']
+  );
+
+  const step3Scale = useTransform(storyProgress, [0.7, 0.84, 0.96], [0.95, 1.07, 1]);
+  const step3Border = useTransform(
+    storyProgress,
+    [0.7, 0.84],
+    ['rgba(255,255,255,0.14)', 'rgba(16,185,129,0.75)']
+  );
+  const step3Color = useTransform(storyProgress, [0.7, 0.84], ['#94a3b8', '#34d399']);
+  const step3Shadow = useTransform(
+    storyProgress,
+    [0.7, 0.84],
+    ['0 10px 25px rgba(0,0,0,0.4)', '0 0 24px rgba(16,185,129,0.3)']
+  );
 
   const handleHeroQuickSignup = (e) => {
     e.preventDefault();
@@ -92,15 +158,22 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#080a0f] text-slate-100 font-sans selection:bg-emerald-500 selection:text-white relative overflow-x-clip">
       {/* Subtle architectural ambient light */}
-      <div
+      <motion.div
         aria-hidden="true"
+        style={{ y: heroGlowY }}
         className="fixed top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[520px] bg-gradient-to-b from-emerald-500/10 via-[#0066B3]/[0.05] to-transparent rounded-full blur-3xl pointer-events-none -z-10"
       />
 
       {/* ========================================================
           1. STICKY GLASSMORPHIC TOP NAVIGATION
           ======================================================== */}
-      <header className="sticky top-0 z-50 backdrop-blur-2xl bg-[#080a0f]/85 border-b border-white/[0.06] transition-all">
+      <header
+        className={`sticky top-0 z-50 backdrop-blur-2xl border-b transition-[background-color,border-color,box-shadow] duration-300 ${
+          headerScrolled
+            ? 'bg-[#080a0f]/95 border-white/[0.1] shadow-[0_12px_36px_rgba(0,0,0,0.48)]'
+            : 'bg-[#080a0f]/75 border-white/[0.05]'
+        }`}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-4">
           {/* Authentic Gursha Crest Logo */}
           <button
@@ -178,7 +251,7 @@ export default function LandingPage() {
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle navigation menu"
-            className="lg:hidden p-2 text-slate-400 hover:text-white rounded-lg focus:outline-none shrink-0"
+            className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-slate-400 hover:text-white rounded-lg focus:outline-none shrink-0"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               {mobileMenuOpen ? (
@@ -190,31 +263,38 @@ export default function LandingPage() {
           </button>
         </div>
 
+        {/* Scroll Reading Progress Hairline */}
+        <motion.div
+          aria-hidden="true"
+          style={{ scaleX: scrollYProgress }}
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r from-emerald-500/80 via-emerald-400 to-teal-300/90"
+        />
+
         {/* Mobile Nav Collapse */}
         <AnimatePresence>
           {mobileMenuOpen && (
             <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:hidden border-b border-white/[0.08] bg-[#080a0f]/95 overflow-hidden"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: EASE_SMOOTH_OUT }}
+              className="lg:hidden absolute inset-x-0 top-full border-b border-white/[0.08] bg-[#080a0f] shadow-2xl"
             >
               <div className="px-5 py-4 space-y-3">
-                <div className="flex flex-col space-y-2.5 text-sm font-semibold text-slate-300">
-                  <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                <div className="flex flex-col space-y-1 text-sm font-semibold text-slate-300">
+                  <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.howItWorks')}
                   </a>
-                  <a href="#payouts" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                  <a href="#payouts" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.ethiopianRails')}
                   </a>
-                  <a href="#testimonials" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                  <a href="#testimonials" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.reviews')}
                   </a>
-                  <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                  <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.faq')}
                   </a>
-                  <a href="#contact" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 py-1">
+                  <a href="#contact" onClick={() => setMobileMenuOpen(false)} className="hover:text-emerald-400 min-h-[44px] flex items-center py-2">
                     {t('landing.contact')}
                   </a>
                 </div>
@@ -224,7 +304,7 @@ export default function LandingPage() {
                       variant="primary"
                       size="md"
                       onClick={() => navigate(actorHomeRoute)}
-                      className="w-full font-bold text-xs"
+                      className="w-full min-h-[44px] font-bold text-xs"
                     >
                       {t('landing.openPortal', { portal: actorPortalLabel })}
                     </Button>
@@ -234,7 +314,7 @@ export default function LandingPage() {
                         variant="secondary"
                         size="md"
                         onClick={() => navigate('/login')}
-                        className="w-full font-bold text-xs bg-[#0e121b] border-white/[0.1] text-slate-200"
+                        className="w-full min-h-[44px] font-bold text-xs bg-[#0e121b] border-white/[0.1] text-slate-200"
                       >
                         {t('common.signIn')}
                       </Button>
@@ -242,7 +322,7 @@ export default function LandingPage() {
                         variant="primary"
                         size="md"
                         onClick={() => navigate('/register')}
-                        className="w-full font-black text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                        className="w-full min-h-[44px] font-black text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950"
                       >
                         {t('landing.startEarningCta')}
                       </Button>
@@ -258,16 +338,19 @@ export default function LandingPage() {
       {/* ========================================================
           2. 3-COLUMN AUTHENTIC HERO SECTION + DOCKED METRICS BAR
           ======================================================== */}
-      <section className="relative pt-8 pb-14 sm:pt-14 sm:pb-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <section
+        ref={heroRef}
+        className="relative pt-8 pb-14 sm:pt-14 sm:pb-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto"
+      >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-5 items-center">
           {/* LEFT: Copy, Editorial Staggered Title, Rating Strip */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-5 space-y-6 text-center lg:text-left"
-          >
-            <div className="inline-flex items-center gap-2.5 border-l-2 border-emerald-500 pl-3 text-xs tracking-wide text-slate-300 mx-auto lg:mx-0">
+          <div className="lg:col-span-5 space-y-6 text-center lg:text-left">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: EASE_SMOOTH_OUT }}
+              className="inline-flex items-center gap-2.5 border-l-2 border-emerald-500 pl-3 text-xs tracking-wide text-slate-300 mx-auto lg:mx-0"
+            >
               <span className="font-amharic font-semibold text-white">
                 {t('landing.heroEyebrowKicker')}
               </span>
@@ -275,9 +358,14 @@ export default function LandingPage() {
               <span className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
                 {t('landing.heroEyebrowRails')}
               </span>
-            </div>
+            </motion.div>
 
-            <div className="space-y-3.5">
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.05, ease: EASE_SMOOTH_OUT }}
+              className="space-y-3.5"
+            >
               <h1 className="font-display text-4xl sm:text-5xl xl:text-[54px] font-bold text-white tracking-[-0.028em] leading-[1.04]">
                 {t('landing.heroHeadlineStart')}{' '}
                 <span className="font-editorial italic font-normal text-[1.08em] text-emerald-400">
@@ -288,14 +376,17 @@ export default function LandingPage() {
                 {t('landing.heroSub')}
               </p>
               <p className="text-xs sm:text-sm font-semibold font-amharic text-zinc-400">
-                {lang === 'am'
-                  ? 'ማስታወቂያዎችን በጥሞና ይመልከቱ — በቴሌብር እና በሲቢኢ ብር ወዲያውኑ ገቢ ያግኙ።'
-                  : t('landing.heroAmharicNote')}
+                {t('landing.heroAmharicNote')}
               </p>
-            </div>
+            </motion.div>
 
             {/* Authentic Star Rating & Trust Row */}
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.42, delay: 0.1, ease: EASE_SMOOTH_OUT }}
+              className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1"
+            >
               <div className="flex items-center gap-1" aria-label={t('landing.starRatingAria')}>
                 {[0, 1, 2, 3, 4].map((star) => (
                   <span
@@ -310,23 +401,34 @@ export default function LandingPage() {
               </div>
               <span className="text-xs font-mono font-bold text-white">4.9 / 5</span>
               <span className="text-xs text-slate-400">{t('landing.trustedCities')}</span>
-            </div>
+            </motion.div>
 
-            <div className="pt-1 flex justify-center lg:justify-start">
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.15, ease: EASE_SMOOTH_OUT }}
+              className="pt-1 flex justify-center lg:justify-start"
+            >
               <LearnMoreButton onClick={() => scrollToSection('how-it-works')}>
                 {t('landing.seeHowBrandsFund')}
               </LearnMoreButton>
-            </div>
-          </motion.div>
+            </motion.div>
+          </div>
 
-          {/* CENTER: Framed Editorial Viewer Card with Docked Settlement Strip */}
+          {/* CENTER: Framed Editorial Viewer Card with 3D Hover Tilt & Scroll Depth */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0, y: 14, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.45, delay: 0.08, ease: EASE_SMOOTH_OUT }}
+            style={{ y: heroCardY }}
             className="lg:col-span-3 relative flex items-center justify-center py-2"
           >
-            <div className="w-full max-w-[300px] mx-auto rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden shadow-2xl">
+            <TiltCard
+              glowColor="emerald"
+              maxTilt={6}
+              className="w-full max-w-[300px] mx-auto"
+              cardClassName="border-white/[0.1] shadow-2xl overflow-hidden"
+            >
               <div className="relative bg-[#09090b]">
                 <img
                   src="/images/hero-viewer.jpg"
@@ -343,8 +445,9 @@ export default function LandingPage() {
                     <IconCheck className="w-3.5 h-3.5 stroke-[2.5]" />
                   </span>
                   <div className="leading-tight min-w-0">
-                    <span className="font-mono text-xs font-bold text-emerald-400 block tabular-nums">
-                      +5.00 {t('common.etb')}
+                    <span className="font-mono text-xs font-bold text-emerald-400 flex items-center gap-1.5 tabular-nums">
+                      <span>+5.00 {t('common.etb')}</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                     </span>
                     <span className="text-[10px] text-zinc-400 block truncate">
                       {t('landing.questCreditedBadge')}
@@ -367,14 +470,14 @@ export default function LandingPage() {
                   />
                 </div>
               </div>
-            </div>
+            </TiltCard>
           </motion.div>
 
           {/* RIGHT: Functional Quick-Start or Actor Workspace Card */}
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.45, delay: 0.14, ease: EASE_SMOOTH_OUT }}
             className="lg:col-span-4"
           >
             <SpotlightCard glowColor="emerald" className="p-6 shadow-2xl backdrop-blur-xl">
@@ -526,42 +629,81 @@ export default function LandingPage() {
         </div>
 
         {/* HERO BOTTOM DOCKED SPINNING-COUNTER METRICS STRIP */}
-        <div className="mt-10 sm:mt-12 rounded-xl bg-[#111113] border border-white/[0.08] px-5 py-6 sm:px-8 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center shadow-xl">
-          <div className="space-y-1">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={VIEWPORT_ONCE}
+          transition={{ duration: 0.42, ease: EASE_SMOOTH_OUT }}
+          className="mt-10 sm:mt-12 rounded-xl bg-[#111113] border border-white/[0.08] px-5 py-6 sm:px-8 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center shadow-xl"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.35, delay: 0, ease: EASE_SMOOTH_OUT }}
+            className="space-y-1"
+          >
             <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400 block">
               {t('landing.statDisbursed')}
             </span>
             <div className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono flex items-baseline justify-center gap-1 tabular-nums">
-              <SpinningCounter value={250000} decimals={0} suffix="+" rollOnMount />
+              <SpinningCounter value={250000} decimals={0} suffix="+" rollWhenVisible />
               <span className="text-xs font-sans font-bold text-zinc-300">{t('common.etb')}</span>
             </div>
-          </div>
+          </motion.div>
 
-          <div className="space-y-1">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.35, delay: 0.04, ease: EASE_SMOOTH_OUT }}
+            className="space-y-1"
+          >
             <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400 block">
               {t('landing.statRecall')}
             </span>
             <div className="text-2xl sm:text-3xl font-black text-white font-mono flex justify-center tabular-nums">
-              <SpinningCounter value={98.4} decimals={1} suffix="%" rollOnMount />
+              <SpinningCounter value={98.4} decimals={1} suffix="%" rollWhenVisible />
             </div>
-          </div>
+          </motion.div>
 
-          <div className="space-y-1">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.35, delay: 0.08, ease: EASE_SMOOTH_OUT }}
+            className="space-y-1"
+          >
             <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400 block">
               {t('landing.statTransfer')}
             </span>
             <div className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono flex justify-center tabular-nums">
-              <SpinningCounter value={60} decimals={0} prefix="< " suffix={t('landing.secSuffix')} rollOnMount />
+              <SpinningCounter
+                value={60}
+                decimals={0}
+                prefix="< "
+                suffix={t('landing.secSuffix')}
+                rollWhenVisible
+              />
             </div>
-          </div>
+          </motion.div>
 
-          <div className="space-y-1">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.35, delay: 0.12, ease: EASE_SMOOTH_OUT }}
+            className="space-y-1"
+          >
             <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400 block">
               {t('landing.statFraud')}
             </span>
-            <div className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">0.0%</div>
-          </div>
-        </div>
+            <div className="text-2xl sm:text-3xl font-black text-white font-mono flex items-center justify-center gap-1.5 tabular-nums">
+              <span>0.0%</span>
+              <span className="w-2 h-2 rounded-full bg-emerald-400/90 animate-pulse" />
+            </div>
+          </motion.div>
+        </motion.div>
       </section>
 
       {/* ========================================================
@@ -574,8 +716,8 @@ export default function LandingPage() {
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          viewport={VIEWPORT_ONCE}
+          transition={{ duration: 0.45, ease: EASE_SMOOTH_OUT }}
           className="text-center max-w-2xl mx-auto space-y-2 mb-16"
         >
           <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-emerald-400 block">
@@ -596,7 +738,7 @@ export default function LandingPage() {
             className="hidden lg:block pointer-events-none absolute left-1/2 -translate-x-1/2 top-8 bottom-8 w-px bg-white/[0.08] z-0"
           >
             <motion.div
-              className="w-full h-full bg-emerald-500/80 origin-top"
+              className="w-full h-full bg-gradient-to-b from-emerald-400 via-emerald-500 to-teal-300 origin-top shadow-[0_0_12px_rgba(16,185,129,0.45)]"
               style={{ scaleY: spinePathLength }}
             />
           </div>
@@ -605,10 +747,10 @@ export default function LandingPage() {
             {/* STEP 01 */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <motion.div
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.25 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                initial={{ opacity: 0, x: -14, y: 10 }}
+                whileInView={{ opacity: 1, x: 0, y: 0 }}
+                viewport={VIEWPORT_ONCE}
+                transition={{ duration: 0.45, ease: EASE_SMOOTH_OUT }}
                 className="lg:col-span-5"
               >
                 <SpotlightCard glowColor="emerald" className="p-6 sm:p-8 shadow-xl">
@@ -629,9 +771,17 @@ export default function LandingPage() {
               </motion.div>
 
               <div className="hidden lg:flex lg:col-span-2 justify-center">
-                <div className="w-10 h-10 rounded-lg bg-[#111113] border border-emerald-500/45 text-emerald-400 font-mono font-bold text-xs flex items-center justify-center shadow-lg">
+                <motion.div
+                  style={{
+                    scale: step1Scale,
+                    borderColor: step1Border,
+                    color: step1Color,
+                    boxShadow: step1Shadow,
+                  }}
+                  className="w-10 h-10 rounded-lg bg-[#111113] border font-mono font-bold text-xs flex items-center justify-center"
+                >
                   01
-                </div>
+                </motion.div>
               </div>
 
               <div className="lg:col-span-5">
@@ -646,16 +796,24 @@ export default function LandingPage() {
               </div>
 
               <div className="hidden lg:flex lg:col-span-2 justify-center order-2">
-                <div className="w-10 h-10 rounded-lg bg-[#111113] border border-white/[0.16] text-white font-mono font-bold text-xs flex items-center justify-center shadow-lg">
+                <motion.div
+                  style={{
+                    scale: step2Scale,
+                    borderColor: step2Border,
+                    color: step2Color,
+                    boxShadow: step2Shadow,
+                  }}
+                  className="w-10 h-10 rounded-lg bg-[#111113] border font-mono font-bold text-xs flex items-center justify-center"
+                >
                   02
-                </div>
+                </motion.div>
               </div>
 
               <motion.div
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.25 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                initial={{ opacity: 0, x: 14, y: 10 }}
+                whileInView={{ opacity: 1, x: 0, y: 0 }}
+                viewport={VIEWPORT_ONCE}
+                transition={{ duration: 0.45, ease: EASE_SMOOTH_OUT }}
                 className="lg:col-span-5 order-1 lg:order-3"
               >
                 <SpotlightCard glowColor="emerald" className="p-6 sm:p-8 shadow-xl">
@@ -679,10 +837,10 @@ export default function LandingPage() {
             {/* STEP 03 */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <motion.div
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.25 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                initial={{ opacity: 0, x: -14, y: 10 }}
+                whileInView={{ opacity: 1, x: 0, y: 0 }}
+                viewport={VIEWPORT_ONCE}
+                transition={{ duration: 0.45, ease: EASE_SMOOTH_OUT }}
                 className="lg:col-span-5"
               >
                 <SpotlightCard glowColor="emerald" className="p-6 sm:p-8 shadow-xl">
@@ -703,9 +861,17 @@ export default function LandingPage() {
               </motion.div>
 
               <div className="hidden lg:flex lg:col-span-2 justify-center">
-                <div className="w-10 h-10 rounded-lg bg-[#111113] border border-emerald-500/45 text-emerald-400 font-mono font-bold text-xs flex items-center justify-center shadow-lg">
+                <motion.div
+                  style={{
+                    scale: step3Scale,
+                    borderColor: step3Border,
+                    color: step3Color,
+                    boxShadow: step3Shadow,
+                  }}
+                  className="w-10 h-10 rounded-lg bg-[#111113] border font-mono font-bold text-xs flex items-center justify-center"
+                >
                   03
-                </div>
+                </motion.div>
               </div>
 
               <div className="lg:col-span-5">
@@ -724,16 +890,16 @@ export default function LandingPage() {
         className="py-20 border-t border-white/[0.06] bg-[#0a0d14]/60"
       >
         <ScrollReveal className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-2 mb-8">
-          <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#8CC63F] block">
+          <span className="t-stagger-line font-mono text-[11px] uppercase tracking-[0.18em] text-[#8CC63F]">
             {t('landing.railsEyebrow')}
           </span>
-          <h2 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-[-0.02em]">
+          <h2 className="t-stagger-line t-stagger-line--2 font-display text-3xl sm:text-4xl font-bold text-white tracking-[-0.02em]">
             {t('landing.railsTitleStart')}{' '}
             <span className="font-editorial italic font-normal text-[1.08em] text-emerald-400 block sm:inline">
               {t('landing.railsTitleItalic')}
             </span>
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto">
+          <p className="t-stagger-line t-stagger-line--3 text-xs sm:text-sm text-slate-400 max-w-xl mx-auto">
             {t('landing.railsSub')}
           </p>
         </ScrollReveal>
@@ -774,16 +940,16 @@ export default function LandingPage() {
       >
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <ScrollReveal className="space-y-2 max-w-xl">
-            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-emerald-400 block">
+            <span className="t-stagger-line font-mono text-[11px] uppercase tracking-[0.18em] text-emerald-400">
               {t('landing.testimonialsEyebrow')}
             </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-[-0.02em]">
+            <h2 className="t-stagger-line t-stagger-line--2 font-display text-3xl sm:text-4xl font-bold text-white tracking-[-0.02em]">
               {t('landing.testimonialsTitleStart')}{' '}
               <span className="font-editorial italic font-normal text-[1.06em] text-emerald-400">
                 {t('landing.testimonialsTitleItalic')}
               </span>
             </h2>
-            <p className="text-xs sm:text-sm text-slate-400">
+            <p className="t-stagger-line t-stagger-line--3 text-xs sm:text-sm text-slate-400">
               {t('landing.testimonialsSub')}
             </p>
           </ScrollReveal>
@@ -799,7 +965,13 @@ export default function LandingPage() {
           />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={VIEWPORT_ONCE}
+          transition={{ duration: 0.4, ease: EASE_SMOOTH_OUT }}
+          className="grid grid-cols-1 md:grid-cols-3 gap-6"
+        >
           <AnimatePresence mode="popLayout">
             {visibleTestimonials.map((item, idx) => (
               <motion.div
@@ -808,7 +980,7 @@ export default function LandingPage() {
                 initial={{ opacity: 0, y: 14, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.28, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.3, delay: idx * 0.04, ease: EASE_SMOOTH_OUT }}
               >
                 <SpotlightCard
                   glowColor={item.role === 'advertiser' ? 'purple' : 'emerald'}
@@ -851,7 +1023,7 @@ export default function LandingPage() {
               </motion.div>
             ))}
           </AnimatePresence>
-        </div>
+        </motion.div>
       </section>
 
       {/* ========================================================
@@ -862,16 +1034,16 @@ export default function LandingPage() {
         className="py-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto border-t border-white/[0.06]"
       >
         <ScrollReveal className="text-center space-y-2 mb-12">
-          <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-emerald-400 block">
+          <span className="t-stagger-line font-mono text-[11px] uppercase tracking-[0.18em] text-emerald-400">
             {t('landing.faqEyebrow')}
           </span>
-          <h2 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-[-0.02em]">
+          <h2 className="t-stagger-line t-stagger-line--2 font-display text-3xl sm:text-4xl font-bold text-white tracking-[-0.02em]">
             {t('landing.faqTitleStart')}{' '}
             <span className="font-editorial italic font-normal text-[1.06em] text-emerald-400">
               {t('landing.faqTitleItalic')}
             </span>
           </h2>
-          <p className="text-sm text-slate-400">
+          <p className="t-stagger-line t-stagger-line--3 text-xs sm:text-sm text-slate-400">
             {t('landing.faqSub')}
           </p>
         </ScrollReveal>
@@ -880,9 +1052,18 @@ export default function LandingPage() {
           {faqs.map((faq, idx) => {
             const isOpen = openFaqIndex === idx;
             return (
-              <div
+              <motion.div
                 key={idx}
-                className="bg-[#111113] border border-white/[0.08] hover:border-white/[0.14] rounded-xl overflow-hidden transition-colors"
+                initial={{ opacity: 0, y: 10 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={VIEWPORT_ONCE}
+                transition={{
+                  duration: 0.32,
+                  delay: Math.min(idx, 5) * 0.035,
+                  ease: EASE_SMOOTH_OUT,
+                }}
+                data-open={isOpen ? 'true' : 'false'}
+                className="t-acc bg-[#111113] border border-white/[0.08] hover:border-white/[0.14] rounded-xl overflow-hidden transition-colors"
               >
                 <button
                   type="button"
@@ -891,30 +1072,22 @@ export default function LandingPage() {
                   className="w-full p-5 text-left flex items-center justify-between text-sm sm:text-base font-bold text-white hover:text-emerald-400 transition-colors"
                 >
                   <span>{faq.q}</span>
-                  <motion.span
-                    animate={{ rotate: isOpen ? 180 : 0 }}
-                    transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                    className={`shrink-0 ml-3 ${isOpen ? 'text-emerald-400' : 'text-slate-400'}`}
+                  <span
+                    className={`t-acc-chevron shrink-0 ml-3 ${
+                      isOpen ? 'text-emerald-400' : 'text-slate-400'
+                    }`}
                   >
                     <IconChevronSym className="w-4 h-4" />
-                  </motion.span>
+                  </span>
                 </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                      className="overflow-hidden"
-                    >
-                      <div className="px-5 pb-5 text-xs sm:text-sm text-slate-300 leading-relaxed border-t border-white/[0.06] pt-3">
-                        {faq.a}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                <div className="t-acc-panel">
+                  <div className="t-acc-panel-inner">
+                    <div className="px-5 pb-5 text-xs sm:text-sm text-slate-300 leading-relaxed border-t border-white/[0.06] pt-3">
+                      {faq.a}
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
             );
           })}
         </div>
@@ -930,10 +1103,10 @@ export default function LandingPage() {
           ======================================================== */}
       <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto text-center">
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          initial={{ opacity: 0, y: 18, scale: 0.985 }}
+          whileInView={{ opacity: 1, y: 0, scale: 1 }}
+          viewport={VIEWPORT_ONCE}
+          transition={{ duration: 0.45, ease: EASE_SMOOTH_OUT }}
           className="bg-[#111113] border border-white/[0.1] border-t-2 border-t-emerald-500/60 rounded-xl p-8 sm:p-12 shadow-2xl relative overflow-hidden"
         >
           <div className="max-w-2xl mx-auto space-y-4">
@@ -969,9 +1142,7 @@ export default function LandingPage() {
               )}
             </h2>
             <p className="text-sm sm:text-base text-zinc-300 font-amharic font-medium">
-              {lang === 'am'
-                ? 'አሁኑኑ ይመዝገቡ፣ ማስታወቂያዎችን በመመልከት በየቀኑ በቴሌብር ተጨማሪ ገቢ ያግኙ።'
-                : t('landing.ctaAmharicLine')}
+              {t('landing.ctaAmharicLine')}
             </p>
             <p className="text-xs sm:text-sm text-zinc-400">
               {isAuthenticated
