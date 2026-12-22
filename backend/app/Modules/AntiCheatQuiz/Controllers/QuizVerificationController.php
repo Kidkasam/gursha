@@ -33,11 +33,19 @@ class QuizVerificationController extends Controller
 
         // Reject if session is already completed to avoid duplicate submissions
         if ($session->completed) {
+            if ($session->quiz_passed) {
+                return response()->json([
+                    'message' => 'This session has already been verified and rewarded.',
+                    'quiz_passed' => true,
+                    'rewarded' => true,
+                ], 409);
+            }
+
             return response()->json([
-                'message' => 'This session has already been verified and rewarded.',
-                'quiz_passed' => (bool) $session->quiz_passed,
-                'rewarded' => true,
-            ], 409);
+                'message' => 'This verification session is closed and ineligible for reward retry.',
+                'quiz_passed' => false,
+                'rewarded' => false,
+            ], 422);
         }
 
         $questionId = (int) $request->validated('question_id');
@@ -98,15 +106,12 @@ class QuizVerificationController extends Controller
             ], 422);
         }
 
-        $session->quiz_passed = true;
-        $session->save();
-
-        $rewarded = $rewardAction->execute($session->id);
+        $rewarded = $rewardAction->execute($session->id, true);
 
         if (! $rewarded) {
             return response()->json([
                 'message' => 'Verification failed due to playback violations or insufficient budget.',
-                'quiz_passed' => true,
+                'quiz_passed' => false,
                 'rewarded' => false,
             ], 422);
         }
