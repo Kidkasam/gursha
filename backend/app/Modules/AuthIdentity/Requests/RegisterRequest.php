@@ -60,7 +60,7 @@ class RegisterRequest extends FormRequest
                 'min:2',
                 'max:120',
             ],
-            'tin_number' => ['nullable', 'string', 'regex:/^\d{10}$/'],
+            'tin_number' => ['nullable', 'string', 'regex:/^\d{10}$/', Rule::unique('users', 'tin_number')],
             'city' => ['nullable', 'string', 'max:100'],
             'birth_date' => [
                 Rule::requiredIf(fn (): bool => $role === 'viewer'),

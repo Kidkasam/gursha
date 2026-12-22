@@ -19,7 +19,15 @@ class SurveyResponse extends Model
         'campaign_id',
         'question',
         'selected_answer',
+        'opted_in',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'opted_in' => 'boolean',
+        ];
+    }
 
     /**
      * @return BelongsTo<User, $this>

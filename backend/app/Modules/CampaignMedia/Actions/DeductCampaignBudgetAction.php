@@ -24,7 +24,7 @@ class DeductCampaignBudgetAction
 
         return DB::transaction(function () use ($campaignId, $amount): bool {
             $campaign = Campaign::lockForUpdate()->find($campaignId);
-            if (! $campaign) {
+            if (! $campaign || $campaign->status !== CampaignStatus::ACTIVE || $campaign->closed_at !== null) {
                 return false;
             }
 

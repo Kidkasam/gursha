@@ -71,15 +71,20 @@ class ChapaPayoutAdapter implements PayoutGatewayInterface
                 return GatewayPayoutResponseDTO::success(is_scalar($gatewayRef) ? (string) $gatewayRef : $reference);
             }
 
+            $status = $response->status();
             $rawMsg = $response->json('message');
-            $errorMessage = is_array($rawMsg) ? (string) json_encode($rawMsg) : ($rawMsg ?: "Chapa API error (HTTP {$response->status()})");
-            Log::error("Chapa Payout Failed [{$reference}]: {$errorMessage}");
+            $errorMessage = is_array($rawMsg) ? (string) json_encode($rawMsg) : ($rawMsg ?: "Chapa API error (HTTP {$status})");
+            Log::error("Chapa Payout Failed [{$reference}] (HTTP {$status}): {$errorMessage}");
+
+            if ($status >= 500 || in_array($status, [408, 429], true)) {
+                return GatewayPayoutResponseDTO::indeterminate((string) $errorMessage);
+            }
 
             return GatewayPayoutResponseDTO::failed((string) $errorMessage);
         } catch (Throwable $e) {
             Log::error("Chapa Payout Exception [{$reference}]: " . $e->getMessage());
 
-            return GatewayPayoutResponseDTO::failed('Chapa gateway timeout or connection error: ' . $e->getMessage());
+            return GatewayPayoutResponseDTO::indeterminate('Chapa gateway timeout or connection error: ' . $e->getMessage());
         }
     }
 

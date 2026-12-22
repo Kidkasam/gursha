@@ -11,6 +11,7 @@ use App\Shared\Enums\CampaignStatus;
 use App\Shared\Notifications\PlatformEventNotification;
 use App\Shared\Support\LifecycleNotifier;
 use App\Shared\ValueObjects\Money;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class CampaignBudgetService implements CampaignBudgetInterface
@@ -43,29 +44,55 @@ class CampaignBudgetService implements CampaignBudgetInterface
             $updatedRemaining = $remainingMoney->subtract($rewardMoney);
             $campaign->remaining_budget = $updatedRemaining->toDecimal();
 
-            $becameDepleted = false;
             if (! $updatedRemaining->isPositive()) {
                 $campaign->status = CampaignStatus::DEPLETED;
-                $becameDepleted = true;
             }
 
             $campaign->save();
 
-            if ($becameDepleted) {
-                $campaignTitle = (string) $campaign->title;
-                $totalBudgetEtb = number_format((float) $campaign->budget, 2);
-                $advertiser = $campaign->advertiser;
-
-                DB::afterCommit(static function () use ($advertiser, $campaignTitle, $totalBudgetEtb): void {
-                    LifecycleNotifier::notifyIfEmailVerified(
-                        $advertiser,
-                        PlatformEventNotification::campaignDepleted($campaignTitle, $totalBudgetEtb)
-                    );
-                });
-            }
-
             return $rewardMoney;
         });
+    }
+
+    public function notifyIfExhausted(int $campaignId): void
+    {
+        $campaign = Campaign::query()
+            ->with('advertiser')
+            ->find($campaignId);
+
+        if (! $campaign) {
+            return;
+        }
+
+        $rewardMoney = Money::fromETB((float) $campaign->reward_per_view);
+        $remainingMoney = Money::fromETB((float) $campaign->remaining_budget);
+
+        if (! $remainingMoney->isLessThan($rewardMoney)) {
+            return;
+        }
+
+        // Wait until all active reserved sessions complete or release before declaring depletion.
+        $hasActiveReservation = $campaign->adInteractions()
+            ->where('completed', false)
+            ->get(['id', 'telemetry_flags'])
+            ->contains(fn ($row): bool => ! empty(($row->telemetry_flags ?? [])['budget_reserved']));
+
+        if ($hasActiveReservation) {
+            return;
+        }
+
+        $notifyGuardKey = "campaign_depleted_notified:{$campaign->id}:" . (string) $campaign->budget;
+        if (! Cache::add($notifyGuardKey, 1, now()->addDays(7))) {
+            return;
+        }
+
+        LifecycleNotifier::notifyIfEmailVerified(
+            $campaign->advertiser,
+            PlatformEventNotification::campaignDepleted(
+                (string) $campaign->title,
+                number_format((float) $campaign->budget, 2)
+            )
+        );
     }
 
     public function releaseReservation(int $campaignId, Money $amount): void
@@ -80,7 +107,7 @@ class CampaignBudgetService implements CampaignBudgetInterface
                 ->lockForUpdate()
                 ->first();
 
-            if (! $campaign) {
+            if (! $campaign || $campaign->status === CampaignStatus::COMPLETED || $campaign->closed_at !== null) {
                 return;
             }
 

@@ -158,8 +158,17 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
         app(FinalizeCampaignDepositAction::class)->execute($depositVerified, 'CHAPA-2');
         Notification::assertSentTo($advertiserVerified, PlatformEventNotification::class, fn ($n) => $n->badge === 'Campaign Active');
 
-        // Single view consumes the entire remaining escrow and triggers Depleted alert
+        // Reserving the last view must NOT prematurely trigger Escrow Depleted while viewer session is still active
         app(CampaignBudgetInterface::class)->reserveReward($campaignVerified->id);
+        Notification::assertNotSentTo($advertiserVerified, PlatformEventNotification::class, fn ($n) => $n->badge === 'Escrow Depleted');
+
+        // Releasing a reservation reopens campaign to ACTIVE cleanly without sending depleted email
+        app(CampaignBudgetInterface::class)->releaseReservation($campaignVerified->id, Money::fromETB(5.00));
+        $this->assertEquals(CampaignStatus::ACTIVE, $campaignVerified->fresh()->status);
+
+        // Once the slot is finalized and zero open reservations remain, notifyIfExhausted sends Escrow Depleted
+        app(CampaignBudgetInterface::class)->reserveReward($campaignVerified->id);
+        app(CampaignBudgetInterface::class)->notifyIfExhausted($campaignVerified->id);
         Notification::assertSentTo($advertiserVerified, PlatformEventNotification::class, fn ($n) => $n->badge === 'Escrow Depleted');
 
         // Verified viewer receives Payout Completed and Payout Reversed alerts

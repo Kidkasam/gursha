@@ -9,6 +9,7 @@ use App\Shared\Enums\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class TelegramVerificationTest extends TestCase
@@ -199,5 +200,52 @@ class TelegramVerificationTest extends TestCase
                 'status' => 'error',
                 'phone_verified' => false,
             ]);
+    }
+
+    public function test_authenticated_caller_cannot_start_telegram_for_other_phone_and_verifies_e164_user(): void
+    {
+        $viewerA = User::create([
+            'name' => 'E164 Viewer',
+            'phone' => '+251911334455',
+            'password' => 'password123',
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => null,
+        ]);
+
+        Sanctum::actingAs($viewerA);
+
+        // Authenticated user cannot initiate Telegram verification for someone else's phone
+        $this->postJson('/api/auth/telegram/start', [
+            'phone' => '0911999999',
+        ])->assertStatus(403);
+
+        // Starting for their own normalized phone works and verifies +251-formatted DB user via webhook
+        $token = $this->postJson('/api/auth/telegram/start', [
+            'phone' => '0911334455',
+        ])->assertOk()->json('token');
+
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'test-webhook-secret'];
+        $this->postJson('/api/auth/telegram/webhook', [
+            'message' => [
+                'chat' => ['id' => 666001],
+                'from' => ['id' => 999001],
+                'text' => "/start {$token}",
+            ],
+        ], $headers)->assertOk();
+
+        $this->postJson('/api/auth/telegram/webhook', [
+            'message' => [
+                'chat' => ['id' => 666001],
+                'from' => ['id' => 999001],
+                'contact' => [
+                    'phone_number' => '+251911334455',
+                    'user_id' => 999001,
+                ],
+            ],
+        ], $headers)->assertOk();
+
+        $viewerA->refresh();
+        $this->assertNotNull($viewerA->phone_verified_at);
+        $this->assertSame(999001, $viewerA->telegram_user_id);
     }
 }

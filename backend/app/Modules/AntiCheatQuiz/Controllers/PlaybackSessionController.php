@@ -89,6 +89,7 @@ class PlaybackSessionController extends Controller
             'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
             'question' => ['required', 'string', 'max:500'],
             'selected_answer' => ['required', 'string', 'max:255'],
+            'opted_in' => ['sometimes', 'boolean'],
         ]);
 
         $session = AdInteraction::where('id', $validated['session_id'])
@@ -112,7 +113,8 @@ class PlaybackSessionController extends Controller
             (int) $user->id,
             (int) $validated['campaign_id'],
             (string) $validated['question'],
-            (string) $validated['selected_answer']
+            (string) $validated['selected_answer'],
+            (bool) ($validated['opted_in'] ?? false)
         );
 
         $flags['survey_submitted'] = true;

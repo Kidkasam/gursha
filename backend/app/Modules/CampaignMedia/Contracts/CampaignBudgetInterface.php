@@ -13,4 +13,6 @@ interface CampaignBudgetInterface
     public function reserveReward(int $campaignId): Money;
 
     public function releaseReservation(int $campaignId, Money $amount): void;
+
+    public function notifyIfExhausted(int $campaignId): void;
 }

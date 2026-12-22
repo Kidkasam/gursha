@@ -10,7 +10,8 @@ final readonly class GatewayPayoutResponseDTO
         public bool $isSuccessful,
         public ?string $gatewayReference = null,
         public ?string $errorMessage = null,
-        public ?array $rawResponse = null
+        public ?array $rawResponse = null,
+        public bool $isIndeterminate = false
     ) {}
 
     public static function success(string $gatewayReference, ?array $rawResponse = null): self
@@ -19,7 +20,8 @@ final readonly class GatewayPayoutResponseDTO
             isSuccessful: true,
             gatewayReference: $gatewayReference,
             errorMessage: null,
-            rawResponse: $rawResponse
+            rawResponse: $rawResponse,
+            isIndeterminate: false
         );
     }
 
@@ -29,7 +31,19 @@ final readonly class GatewayPayoutResponseDTO
             isSuccessful: false,
             gatewayReference: $gatewayReference,
             errorMessage: $errorMessage,
-            rawResponse: $rawResponse
+            rawResponse: $rawResponse,
+            isIndeterminate: false
+        );
+    }
+
+    public static function indeterminate(string $errorMessage, ?string $gatewayReference = null, ?array $rawResponse = null): self
+    {
+        return new self(
+            isSuccessful: false,
+            gatewayReference: $gatewayReference,
+            errorMessage: $errorMessage,
+            rawResponse: $rawResponse,
+            isIndeterminate: true
         );
     }
 }

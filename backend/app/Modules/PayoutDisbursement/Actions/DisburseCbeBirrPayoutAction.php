@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\PayoutDisbursement\Actions;
 
 use App\Modules\PayoutDisbursement\Adapters\ChapaPayoutAdapter;
+use App\Modules\PayoutDisbursement\DTOs\GatewayPayoutResponseDTO;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Modules\PayoutDisbursement\Support\PayoutOutcomeRecorder;
 use App\Shared\Enums\PayoutMethod;
@@ -16,7 +17,7 @@ class DisburseCbeBirrPayoutAction
         protected ChapaPayoutAdapter $chapa
     ) {}
 
-    public function execute(WithdrawalRequest $request): bool
+    public function executeOutcome(WithdrawalRequest $request): GatewayPayoutResponseDTO
     {
         $amount = Money::fromETB((float) $request->amount);
         $accountName = $request->user?->name ?? 'Gursha Viewer';
@@ -28,6 +29,11 @@ class DisburseCbeBirrPayoutAction
             $accountName
         );
 
-        return PayoutOutcomeRecorder::record($request, $response);
+        return PayoutOutcomeRecorder::recordOutcome($request, $response);
+    }
+
+    public function execute(WithdrawalRequest $request): bool
+    {
+        return $this->executeOutcome($request)->isSuccessful;
     }
 }

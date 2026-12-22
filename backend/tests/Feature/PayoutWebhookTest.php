@@ -10,6 +10,8 @@ use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use App\Modules\LedgerWallet\Actions\CalculateAvailableBalanceAction;
 use App\Modules\LedgerWallet\Actions\CreditWalletRewardAction;
 use App\Modules\LedgerWallet\Actions\DebitWalletForWithdrawalAction;
+use App\Modules\PayoutDisbursement\Actions\ProcessDailyPayoutBatchAction;
+use App\Modules\PayoutDisbursement\Actions\ReconcilePendingPayoutsAction;
 use App\Modules\PayoutDisbursement\Jobs\ProcessPayoutDisbursementJob;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\CampaignStatus;
@@ -17,8 +19,10 @@ use App\Shared\Enums\PayoutMethod;
 use App\Shared\Enums\UserRole;
 use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\Notifications\PlatformEventNotification;
+use App\Shared\Services\PaymentWebhookVerifier;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -241,8 +245,12 @@ class PayoutWebhookTest extends TestCase
         $payload = [
             'tx_ref' => 'DEP-CAMPAIGN-777',
             'status' => 'success',
+            'amount' => 500.00,
+            'currency' => 'ETB',
             'data' => [
                 'id' => 'chapa_dep_tx_554433',
+                'amount' => 500.00,
+                'currency' => 'ETB',
             ],
         ];
         $payloadRaw = (string) json_encode($payload);
@@ -447,29 +455,29 @@ class PayoutWebhookTest extends TestCase
         $this->assertEquals(WithdrawalStatus::REJECTED, $cbeWithdrawal->status);
         $this->assertStringContainsString('Beneficiary account validation failed', (string) $cbeWithdrawal->failure_reason);
 
-        $this->assertEquals(WithdrawalStatus::REJECTED, $airtimeWithdrawal->status);
+        // HTTP 502 is indeterminate after HTTP send: hold in PROCESSING for reconciliation without auto-refund
+        $this->assertEquals(WithdrawalStatus::PROCESSING, $airtimeWithdrawal->status);
         $this->assertStringContainsString('502', (string) $airtimeWithdrawal->failure_reason);
 
-        // Full 300.00 ETB must be restored to viewer's available ledger balance
+        // Only the definitive 422 rejection (120 ETB) is refunded; Airtime 120 ETB stays held -> 180.00 ETB available
         $balance = app(CalculateAvailableBalanceAction::class)->execute($this->user->id);
-        $this->assertEquals(300.00, $balance->availableBalance->amount);
+        $this->assertEquals(180.00, $balance->availableBalance->amount);
 
         $this->assertDatabaseHas('wallet_ledgers', [
             'user_id' => $this->user->id,
             'reference' => 'REF-WD-ASYNC-FAIL-CHAPA',
             'amount' => 120.00,
         ]);
-        $this->assertDatabaseHas('wallet_ledgers', [
+        $this->assertDatabaseMissing('wallet_ledgers', [
             'user_id' => $this->user->id,
             'reference' => 'REF-WD-ASYNC-FAIL-AIRTIME',
-            'amount' => 120.00,
         ]);
 
         Notification::assertSentTo($this->user, PlatformEventNotification::class, function ($notification) {
             return str_contains($notification->subjectLine, 'WD-ASYNC-FAIL-CHAPA')
                 && str_contains($notification->badge, 'Reversed');
         });
-        Notification::assertSentTo($this->user, PlatformEventNotification::class, function ($notification) {
+        Notification::assertNotSentTo($this->user, PlatformEventNotification::class, function ($notification) {
             return str_contains($notification->subjectLine, 'WD-ASYNC-FAIL-AIRTIME')
                 && str_contains($notification->badge, 'Reversed');
         });
@@ -551,6 +559,166 @@ class PayoutWebhookTest extends TestCase
                 ['CONTENT_TYPE' => 'application/json'],
                 (string) $payload
             )->assertStatus(404); // Signature allowed only when explicitly opted in; proceeds to record lookup
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
+    }
+
+    public function test_deposit_webhook_rejects_underpaid_amount_and_non_etb_currency(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Mismatch Webhook Campaign',
+            'video_url' => 'https://cdn.example.com/ad.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 0.00,
+            'reward_per_view' => 2.50,
+            'status' => CampaignStatus::DRAFT,
+        ]);
+
+        $deposit = CampaignDeposit::create([
+            'campaign_id' => $campaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'DEP-MISMATCH-1',
+            'amount' => 500.00,
+            'currency' => 'ETB',
+            'gateway' => 'chapa',
+            'status' => 'pending',
+        ]);
+
+        foreach ([['amount' => 450.00, 'currency' => 'ETB'], ['amount' => 500.00, 'currency' => 'USD']] as $bad) {
+            $raw = (string) json_encode([
+                'tx_ref' => 'DEP-MISMATCH-1',
+                'status' => 'success',
+                'amount' => $bad['amount'],
+                'currency' => $bad['currency'],
+            ]);
+            $sig = hash_hmac('sha256', $raw, $this->chapaSecret);
+
+            $this->call(
+                'POST',
+                '/api/campaigns/webhooks/deposit/chapa',
+                [],
+                [],
+                [],
+                ['HTTP_X_CHAPA_SIGNATURE' => $sig, 'CONTENT_TYPE' => 'application/json'],
+                $raw
+            )->assertStatus(422);
+        }
+
+        $deposit->refresh();
+        $campaign->refresh();
+        $this->assertSame('pending', $deposit->status);
+        $this->assertEquals(CampaignStatus::DRAFT, $campaign->status);
+        $this->assertEquals(0.00, (float) $campaign->remaining_budget);
+    }
+
+    public function test_daily_payout_batch_holds_indeterminate_timeout_and_skips_batch_reconcile_while_saving_gateway_ref(): void
+    {
+        app(CreditWalletRewardAction::class)->execute($this->user->id, Money::fromETB(500.00), 'EARN-BATCH-01');
+        app(DebitWalletForWithdrawalAction::class)->execute($this->user->id, Money::fromETB(150.00), 'WD-BATCH-TIMEOUT');
+
+        $indeterminateWd = WithdrawalRequest::create([
+            'user_id' => $this->user->id,
+            'reference' => 'WD-BATCH-TIMEOUT',
+            'amount' => 150.00,
+            'method' => PayoutMethod::CBE_BIRR,
+            'account_number' => '100022334455',
+            'status' => WithdrawalStatus::PENDING,
+        ]);
+
+        $offlineBatchRow = WithdrawalRequest::create([
+            'user_id' => $this->user->id,
+            'reference' => 'WD-OFFLINE-CSV-1',
+            'amount' => 100.00,
+            'method' => PayoutMethod::TELEBIRR,
+            'account_number' => '0911223344',
+            'status' => WithdrawalStatus::PROCESSING,
+            'batch_reference' => 'BATCH-20261222-01',
+        ]);
+        WithdrawalRequest::where('id', $offlineBatchRow->id)->update(['updated_at' => now()->subHour()]);
+
+        Http::fake([
+            'https://api.chapa.co/v1/transfers' => Http::response(['message' => 'Upstream gateway timeout'], 504),
+            'https://api.chapa.co/v1/transfers/verify/WD-BATCH-TIMEOUT' => Http::response([
+                'status' => 'success',
+                'data' => [
+                    'status' => 'success',
+                    'reference' => 'CHAPA_RECON_REF_99',
+                ],
+            ], 200),
+        ]);
+
+        app()->detectEnvironment(fn () => 'production');
+        try {
+            config([
+                'services.chapa.secret_key' => 'CHASECK_TEST-batch-reconcile',
+                'services.chapa.base_url' => 'https://api.chapa.co/v1',
+                'services.chapa.cbe_bank_code' => '128',
+                'services.chapa.force_http_in_tests' => true,
+            ]);
+
+            $batchStats = app(ProcessDailyPayoutBatchAction::class)->execute(10);
+            $this->assertSame(1, $batchStats['held']);
+            $this->assertSame(0, $batchStats['rejected']);
+
+            $indeterminateWd->refresh();
+            $this->assertEquals(WithdrawalStatus::PROCESSING, $indeterminateWd->status);
+            $this->assertDatabaseMissing('wallet_ledgers', ['reference' => 'REF-WD-BATCH-TIMEOUT']);
+
+            // Age the PROCESSING withdrawal so reconciliation evaluates it (while skipping offline batch row)
+            WithdrawalRequest::where('id', $indeterminateWd->id)->update(['updated_at' => now()->subMinutes(30)]);
+
+            $reconcileStats = app(ReconcilePendingPayoutsAction::class)->execute(15);
+            $this->assertSame(1, $reconcileStats['evaluated']);
+            $this->assertSame(1, $reconcileStats['completed']);
+
+            $indeterminateWd->refresh();
+            $this->assertEquals(WithdrawalStatus::COMPLETED, $indeterminateWd->status);
+            $this->assertSame('CHAPA_RECON_REF_99', $indeterminateWd->gateway_reference);
+
+            $offlineBatchRow->refresh();
+            $this->assertEquals(WithdrawalStatus::PROCESSING, $offlineBatchRow->status);
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
+    }
+
+    public function test_santimpay_webhook_verifier_falls_back_on_empty_token_and_accepts_nested_created_at(): void
+    {
+        $privateKey = 'santim_private_fallback_key';
+        $payload = (string) json_encode([
+            'txnReference' => 'WD-SANTIM-NESTED',
+            'status' => 'completed',
+            'data' => [
+                'created_at' => now()->toIso8601String(),
+            ],
+        ]);
+        $signature = hash_hmac('sha256', $payload, $privateKey);
+
+        app()->detectEnvironment(fn () => 'production');
+        try {
+            config([
+                'services.santimpay.token' => '',
+                'services.santimpay.private_key' => $privateKey,
+            ]);
+
+            $req = Request::create(
+                '/api/payouts/webhooks/santimpay',
+                'POST',
+                [],
+                [],
+                [],
+                [
+                    'CONTENT_TYPE' => 'application/json',
+                    'HTTP_SIGNED_TOKEN' => $signature,
+                ],
+                $payload
+            );
+
+            $verifier = app(PaymentWebhookVerifier::class);
+            $this->assertTrue($verifier->validateSignature('santimpay', $req));
+            $this->assertTrue($verifier->validateReplayWindow($req));
         } finally {
             app()->detectEnvironment(fn () => 'testing');
         }

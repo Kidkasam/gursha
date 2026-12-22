@@ -45,18 +45,20 @@ class FetchEligibleCampaignsAction
 
         // Apply viewer demographic targeting when demographics are present
         if ($viewerDemographics !== null) {
-            // City targeting filter
+            // City targeting filter (treat null or empty JSON array as unrestricted)
             if (! empty($viewerDemographics->city)) {
                 $query->where(function ($q) use ($viewerDemographics) {
                     $q->whereNull('target_cities')
+                        ->orWhereJsonLength('target_cities', 0)
                         ->orWhereJsonContains('target_cities', $viewerDemographics->city);
                 });
             }
 
-            // Gender targeting filter
+            // Gender targeting filter (treat null or empty JSON array as unrestricted)
             if (! empty($viewerDemographics->gender)) {
                 $query->where(function ($q) use ($viewerDemographics) {
                     $q->whereNull('target_genders')
+                        ->orWhereJsonLength('target_genders', 0)
                         ->orWhereJsonContains('target_genders', $viewerDemographics->gender);
                 });
             }

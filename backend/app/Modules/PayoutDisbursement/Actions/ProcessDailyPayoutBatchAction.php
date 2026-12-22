@@ -37,6 +37,7 @@ class ProcessDailyPayoutBatchAction
             'total' => $pending->count(),
             'disbursed' => 0,
             'rejected' => 0,
+            'held' => 0,
             'retried' => 0,
         ];
 
@@ -50,31 +51,37 @@ class ProcessDailyPayoutBatchAction
                 continue;
             }
 
+            $request->refresh();
+            $request->loadMissing('user');
+
             try {
-                $success = match ($request->method) {
-                    PayoutMethod::TELEBIRR => $this->telebirrAction->execute($request),
-                    PayoutMethod::CBE_BIRR => $this->cbeAction->execute($request),
-                    PayoutMethod::AIRTIME => $this->airtimeAction->execute($request),
+                $outcome = match ($request->method) {
+                    PayoutMethod::TELEBIRR => $this->telebirrAction->executeOutcome($request),
+                    PayoutMethod::CBE_BIRR => $this->cbeAction->executeOutcome($request),
+                    PayoutMethod::AIRTIME => $this->airtimeAction->executeOutcome($request),
                 };
 
-                if ($success) {
+                if ($outcome->isSuccessful) {
                     $stats['disbursed']++;
+                } elseif ($outcome->isIndeterminate) {
+                    Log::warning("Payout batch request #{$request->id} held in PROCESSING for reconciliation: " . ($outcome->errorMessage ?? 'indeterminate failure'));
+                    $stats['held']++;
                 } else {
                     $this->refundAction->execute(
                         $request->id,
-                        $request->fresh()?->failure_reason ?? 'Gateway rejected payout.'
+                        $outcome->errorMessage ?? $request->fresh()?->failure_reason ?? 'Gateway rejected payout.'
                     );
                     $stats['rejected']++;
                 }
             } catch (Throwable $e) {
-                Log::error("Payout batch error on request #{$request->id}: " . $e->getMessage());
+                // Keep PROCESSING intact so reconcile can inspect the gateway without double-paying or auto-refunding.
+                Log::error("Payout batch error on request #{$request->id} (held for reconciliation): " . $e->getMessage());
 
                 $request->update([
-                    'status' => WithdrawalStatus::PENDING,
-                    'failure_reason' => 'Transient error: ' . $e->getMessage(),
+                    'failure_reason' => 'Indeterminate processing error (held for reconciliation): ' . $e->getMessage(),
                 ]);
 
-                $stats['retried']++;
+                $stats['held']++;
             }
         }
 

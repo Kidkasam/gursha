@@ -15,21 +15,30 @@ class EnsureSessionMatchesPassword
 
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->hasSession()) {
-            return $next($request);
-        }
-
-        $user = $request->user('web') ?? $request->user();
+        $user = $request->user('web') ?? $request->user('sanctum') ?? $request->user();
         if (! $user) {
             return $next($request);
         }
 
         if (method_exists($user, 'isSuspended') && $user->isSuspended()) {
-            $this->evictCookieSession($request);
+            if ($request->hasSession()) {
+                $this->evictCookieSession($request);
+            }
+
+            if (method_exists($user, 'currentAccessToken') && $user->currentAccessToken()) {
+                $token = $user->currentAccessToken();
+                if (method_exists($token, 'delete')) {
+                    $token->delete();
+                }
+            }
 
             return response()->json([
                 'message' => 'This account has been suspended.',
             ], Response::HTTP_FORBIDDEN);
+        }
+
+        if (! $request->hasSession()) {
+            return $next($request);
         }
 
         $sessionDigest = $request->session()->get(self::SESSION_DIGEST_KEY);

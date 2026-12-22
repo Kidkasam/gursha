@@ -16,7 +16,7 @@ class VerifyAndRewardSessionAction
 {
     public function __construct(
         protected CampaignBudgetInterface $campaignBudget,
-        protected ?WalletBalanceInterface $walletBalance = null
+        protected WalletBalanceInterface $walletBalance
     ) {}
 
     public function execute(int $sessionId, bool $assumeQuizPassed = false): bool
@@ -99,14 +99,14 @@ class VerifyAndRewardSessionAction
                 }
             }
 
-            // 4. Credit reward to viewer wallet
-            $credited = $this->walletBalance?->credit(
+            // 4. Credit reward to viewer wallet (required contract; fail closed if uncredited)
+            $credited = $this->walletBalance->credit(
                 $session->user_id,
                 $reward,
                 "ad_reward_session_{$session->id}"
             );
 
-            if ($this->walletBalance !== null && ! $credited) {
+            if (! $credited) {
                 $rejectAndClose();
 
                 return false;
@@ -119,24 +119,31 @@ class VerifyAndRewardSessionAction
             $session->telemetry_flags = $flags;
             $session->save();
 
-            // 5. Sync user's daily completed ad count in cache
-            $today = today()->toDateString();
-            $cacheKey = "user:{$session->user_id}:completed_ads:{$today}";
-            $secondsUntilMidnight = max(1, (int) now()->diffInSeconds(now()->endOfDay()->addSecond(), false));
+            $userId = (int) $session->user_id;
+            $campaignId = (int) $session->campaign_id;
+            $committedSession = $session->fresh(['campaign']) ?? $session;
 
-            if (Cache::has($cacheKey)) {
-                Cache::increment($cacheKey);
-            } else {
-                $dailyCompleted = AdInteraction::query()
-                    ->where('user_id', $session->user_id)
-                    ->where('completed', true)
-                    ->where('quiz_passed', true)
-                    ->where('created_at', '>=', today())
-                    ->count();
-                Cache::put($cacheKey, $dailyCompleted, $secondsUntilMidnight);
-            }
+            // 5. Sync cache counter, domain event, and exhaustion check strictly after DB commit
+            DB::afterCommit(function () use ($userId, $campaignId, $committedSession): void {
+                $today = today()->toDateString();
+                $cacheKey = "user:{$userId}:completed_ads:{$today}";
+                $secondsUntilMidnight = max(1, (int) now()->diffInSeconds(now()->endOfDay()->addSecond(), false));
 
-            AdVerifiedSuccessfully::dispatch($session);
+                if (Cache::has($cacheKey)) {
+                    Cache::increment($cacheKey);
+                } else {
+                    $dailyCompleted = AdInteraction::query()
+                        ->where('user_id', $userId)
+                        ->where('completed', true)
+                        ->where('quiz_passed', true)
+                        ->where('created_at', '>=', today())
+                        ->count();
+                    Cache::put($cacheKey, $dailyCompleted, $secondsUntilMidnight);
+                }
+
+                AdVerifiedSuccessfully::dispatch($committedSession);
+                $this->campaignBudget->notifyIfExhausted($campaignId);
+            });
 
             return true;
         });

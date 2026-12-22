@@ -310,5 +310,33 @@ class AdvertiserKybAndAdReviewTest extends TestCase
 
         $instantCampaign->refresh();
         $this->assertEquals(CampaignStatus::ACTIVE, $instantCampaign->status);
+
+        // Duplicate TIN across another advertiser must be rejected on KYB submission & self-registration
+        $secondAdvertiser = User::create([
+            'name' => 'Competing Brand',
+            'phone' => '+251922990088',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::ADVERTISER,
+            'company_name' => 'Competing Brand PLC',
+            'phone_verified_at' => now(),
+        ]);
+
+        Sanctum::actingAs($secondAdvertiser);
+        $this->post('/api/auth/advertiser/kyb', [
+            'tin_number' => '0041-2894-51',
+            'business_license' => UploadedFile::fake()->createWithContent('other.pdf', '%PDF-1.4 duplicate'),
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['tin_number']);
+
+        $this->postJson('/api/auth/register', [
+            'name' => 'Dup TIN Register',
+            'phone' => '0922776655',
+            'password' => 'StrongPass123!',
+            'role' => 'advertiser',
+            'company_name' => 'Dup TIN PLC',
+            'tin_number' => '0041289451',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['tin_number']);
     }
 }

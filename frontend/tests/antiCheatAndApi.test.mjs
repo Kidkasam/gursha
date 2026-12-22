@@ -13,6 +13,7 @@ const {
 const {
   fetchCampaignFeedApi,
   fetchManagedCampaignsApi,
+  createCampaignApi,
   closeCampaignApi,
   reviewAdminCampaignApi,
 } = await import('@/modules/campaign-media/api/campaignApi.js');
@@ -185,4 +186,60 @@ test('email verification and admin user/operations API wrappers target expected 
     apiClient.post = originalPost;
     apiClient.patch = originalPatch;
   }
+});
+
+test('createCampaignApi sends an Idempotency-Key header automatically', async () => {
+  const originalPost = apiClient.post;
+  let capturedConfig = null;
+  let capturedBody = null;
+
+  apiClient.post = async (_url, body, config) => {
+    capturedBody = body;
+    capturedConfig = config;
+    return { data: { data: { id: 1 } } };
+  };
+
+  try {
+    await createCampaignApi({ title: 'Idem Ad', budget: 100 });
+    assert.equal(typeof capturedConfig?.headers?.['Idempotency-Key'], 'string');
+    assert.equal(capturedConfig.headers['Idempotency-Key'].length >= 16, true);
+    assert.equal(capturedBody.title, 'Idem Ad');
+    assert.equal(capturedBody.idempotencyKey, undefined);
+  } finally {
+    apiClient.post = originalPost;
+  }
+});
+
+test('player, quest runner, and telegram panel source satisfy anti-cheat and UX integrity invariants', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  const playerSrc = fs.readFileSync(
+    path.resolve('src/modules/anti-cheat-quiz/components/AntiScrubPlayer.jsx'),
+    'utf8'
+  );
+  assert.equal(playerSrc.includes('Math.max(0, Math.min(finalSeconds, resolvedDuration))'), true);
+  assert.equal(playerSrc.includes('Math.max(finalSeconds, resolvedDuration)'), false);
+  assert.equal(playerSrc.includes('wasPlayingBeforeBlurRef'), true);
+  assert.equal(playerSrc.includes('accumulatedSecondsRef'), true);
+
+  const runnerSrc = fs.readFileSync(
+    path.resolve('src/modules/anti-cheat-quiz/components/QuestSessionRunner.jsx'),
+    'utf8'
+  );
+  assert.equal(runnerSrc.includes('session?.question?.id || 1'), false);
+  assert.equal(runnerSrc.includes('Yes, I watched it attentively'), false);
+  assert.equal(runnerSrc.includes('opted_in: Boolean(optedIn)'), true);
+
+  const telegramSrc = fs.readFileSync(
+    path.resolve('src/modules/auth-identity/components/TelegramVerifyPanel.jsx'),
+    'utf8'
+  );
+  assert.equal(telegramSrc.includes('window.open('), false);
+
+  const createModalSrc = fs.readFileSync(
+    path.resolve('src/modules/campaign-media/components/CampaignCreateModal.jsx'),
+    'utf8'
+  );
+  assert.equal(createModalSrc.includes('effectiveDuration'), true);
 });

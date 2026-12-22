@@ -35,8 +35,14 @@ class EnsureIdempotency
             return $next($request);
         }
 
+        if (strlen($idempotencyKey) > 128 || preg_match('/^[A-Za-z0-9_.:-]{1,128}$/', $idempotencyKey) !== 1) {
+            return new JsonResponse([
+                'message' => 'Idempotency-Key header must be 1-128 URL-safe characters.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         $userId = $request->user()?->id ?? 'guest';
-        $cacheKey = "idempotency:{$userId}:{$idempotencyKey}";
+        $cacheKey = 'idempotency:' . $userId . ':' . hash('sha256', $idempotencyKey);
         $lockKey = "lock:{$cacheKey}";
         $requestHash = $this->computeRequestHash($request);
 

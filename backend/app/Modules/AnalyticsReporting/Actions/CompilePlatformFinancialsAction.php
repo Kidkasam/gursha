@@ -26,16 +26,19 @@ class CompilePlatformFinancialsAction
      */
     public function execute(int $days = 30): array
     {
-        // 1. Campaign Escrow & Ad Spend
+        // 1. Campaign Escrow & Ad Spend (exclude unfunded DRAFT campaigns and refunded unspent escrow)
         $campaignStats = Campaign::query()
+            ->where('status', '!=', CampaignStatus::DRAFT->value)
             ->selectRaw('COALESCE(SUM(budget), 0) as total_committed')
             ->selectRaw('COALESCE(SUM(remaining_budget), 0) as remaining_escrow')
+            ->selectRaw('COALESCE(SUM(refunded_amount), 0) as total_refunded')
             ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as active_count', [CampaignStatus::ACTIVE->value])
             ->first();
 
         $totalCommittedBudget = (float) ($campaignStats->total_committed ?? 0);
         $remainingEscrowBudget = (float) ($campaignStats->remaining_escrow ?? 0);
-        $consumedAdSpend = max(0.0, $totalCommittedBudget - $remainingEscrowBudget);
+        $totalRefundedBudget = (float) ($campaignStats->total_refunded ?? 0);
+        $consumedAdSpend = max(0.0, $totalCommittedBudget - $remainingEscrowBudget - $totalRefundedBudget);
         $activeCampaignsCount = (int) ($campaignStats->active_count ?? 0);
 
         // 2. Viewer Ledger & Disbursement
@@ -153,6 +156,7 @@ class CompilePlatformFinancialsAction
             'financials' => [
                 'total_committed_budget' => $totalCommittedBudget,
                 'remaining_escrow_budget' => $remainingEscrowBudget,
+                'total_refunded_escrow' => $totalRefundedBudget,
                 'consumed_ad_spend' => $consumedAdSpend,
                 'total_viewer_rewards' => $totalViewerRewards,
                 'total_disbursed' => $totalDisbursed,

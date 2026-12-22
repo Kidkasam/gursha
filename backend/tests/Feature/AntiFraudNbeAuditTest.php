@@ -17,7 +17,9 @@ use App\Shared\Enums\UserRole;
 use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\Models\AuditLog;
 use App\Shared\ValueObjects\Money;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use InvalidArgumentException;
 use Laravel\Sanctum\Sanctum;
@@ -502,5 +504,71 @@ class AntiFraudNbeAuditTest extends TestCase
         $this->withHeaders(['X-Device-Fingerprint' => 'srv_forged_client_hash_1234'])
             ->postJson('/api/sessions/start', ['campaign_id' => $campaign->id])
             ->assertStatus(422);
+    }
+
+    public function test_withdrawal_stores_canonical_account_and_blocks_cross_method_phone_sybil_and_shared_fp_lock(): void
+    {
+        $v1 = User::create([
+            'name' => 'Sybil One',
+            'phone' => '+251911550001',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+        $v2 = User::create([
+            'name' => 'Sybil Two',
+            'phone' => '+251911550002',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+
+        app(CreditWalletRewardAction::class)->execute($v1->id, Money::fromETB(400.00), 'EARN-CANON-1');
+        app(CreditWalletRewardAction::class)->execute($v2->id, Money::fromETB(400.00), 'EARN-CANON-2');
+
+        $wd1 = app(RequestWithdrawalAction::class)->execute(
+            $v1->id,
+            Money::fromETB(150.00),
+            PayoutMethod::TELEBIRR,
+            '+251 911-55-66-77'
+        );
+
+        $this->assertSame('0911556677', $wd1->account_number);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('already bound');
+        app(RequestWithdrawalAction::class)->execute(
+            $v2->id,
+            Money::fromETB(120.00),
+            PayoutMethod::AIRTIME,
+            '0911556677'
+        );
+    }
+
+    public function test_device_fingerprint_lock_synchronizes_on_client_hash_even_with_distinct_server_cookies(): void
+    {
+        $action = app(VerifyDeviceFingerprintAction::class);
+        $sharedClientHash = 'fp_shared_concurrent_client_987';
+        $sharedLockKey = 'device_fp_bind:' . hash('sha256', $sharedClientHash);
+
+        // Hold only the shared client fingerprint lock externally; VerifyDeviceFingerprintAction must contend on it
+        // rather than bypassing on a different combined cookie hash.
+        $heldLock = Cache::lock($sharedLockKey, 5);
+        $this->assertTrue($heldLock->get());
+
+        $user = User::create([
+            'name' => 'Lock Contender',
+            'phone' => '+251911550099',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+
+        try {
+            $this->expectException(LockTimeoutException::class);
+            $action->execute($user, $sharedClientHash, '127.0.0.1', 'Mozilla', null, 'srv_cookie_distinct_a');
+        } finally {
+            $heldLock->forceRelease();
+        }
     }
 }

@@ -114,8 +114,9 @@ class PasswordRecoveryController extends Controller
 
         // Keep only the current token (if token auth) and revoke other sessions
         $currentToken = method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
-        if ($currentToken && property_exists($currentToken, 'id')) {
-            $user->tokens()->where('id', '!=', $currentToken->id)->delete();
+        $currentTokenId = ($currentToken && method_exists($currentToken, 'getKey')) ? $currentToken->getKey() : null;
+        if ($currentTokenId !== null) {
+            $user->tokens()->where('id', '!=', $currentTokenId)->delete();
         } else {
             $user->tokens()->delete();
         }

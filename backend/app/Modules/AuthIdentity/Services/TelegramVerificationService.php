@@ -241,9 +241,12 @@ class TelegramVerificationService
             return;
         }
 
+        $intlPhone = PhoneNumberNormalizer::toInternational($contactPhone);
+        $phoneVariants = array_values(array_unique(array_filter([$contactPhone, $intlPhone])));
+
         // Guard 4: Strict 1-to-1 binding — one Telegram account can only verify one Gursha account.
         $duplicateAccount = User::where('telegram_user_id', $contactUserId)
-            ->where('phone', '!=', $contactPhone)
+            ->whereNotIn('phone', $phoneVariants)
             ->exists();
 
         if ($duplicateAccount) {
@@ -257,7 +260,7 @@ class TelegramVerificationService
             return;
         }
 
-        $user = User::where('phone', $contactPhone)->first();
+        $user = User::whereIn('phone', $phoneVariants)->first();
         if (! $user) {
             $this->failSessionAndNotify(
                 $token,

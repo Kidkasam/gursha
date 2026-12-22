@@ -43,10 +43,11 @@ class ExportOptInLeadsCsvAction
                 'Submitted At',
             ]);
 
-            // Stream rows in chunks to prevent memory exhaustion
+            // Stream only explicitly opted-in respondents in chunks to prevent memory exhaustion
             SurveyResponse::query()
                 ->with(['user', 'campaign'])
                 ->where('campaign_id', $campaignId)
+                ->where('opted_in', true)
                 ->orderBy('created_at', 'desc')
                 ->chunk(200, function ($responses) use ($handle) {
                     foreach ($responses as $item) {

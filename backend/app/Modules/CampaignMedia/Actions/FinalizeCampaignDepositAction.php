@@ -6,8 +6,10 @@ namespace App\Modules\CampaignMedia\Actions;
 
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
+use App\Modules\CampaignMedia\Models\CampaignEscrowLedger;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Notifications\PlatformEventNotification;
+use App\Shared\Services\AuditLogger;
 use App\Shared\Support\LifecycleNotifier;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
@@ -30,14 +32,50 @@ class FinalizeCampaignDepositAction
                 return false;
             }
 
+            $depositMoney = Money::fromETB((float) $lockedDeposit->amount);
+            $campaign = Campaign::lockForUpdate()->findOrFail($lockedDeposit->campaign_id);
+
+            // Late-settling deposits on an already-closed campaign must never reopen or mutate closed escrow.
+            if ($campaign->status === CampaignStatus::COMPLETED || $campaign->closed_at !== null) {
+                $lockedDeposit->update([
+                    'status' => 'completed',
+                    'gateway_reference' => $gatewayReference ?: $lockedDeposit->gateway_reference,
+                    'completed_at' => now(),
+                    'admin_note' => 'Settled after campaign closure; escrow held for manual refund/reassignment without mutating closed campaign budget.',
+                ]);
+
+                CampaignEscrowLedger::firstOrCreate(
+                    ['reference' => 'HOLD-DEP-' . $lockedDeposit->reference],
+                    [
+                        'campaign_id' => $campaign->id,
+                        'advertiser_id' => $campaign->advertiser_id,
+                        'campaign_deposit_id' => $lockedDeposit->id,
+                        'type' => CampaignEscrowLedger::TYPE_HOLD_FOR_MANUAL_REFUND,
+                        'amount' => $depositMoney->toDecimal(),
+                        'currency' => 'ETB',
+                        'description' => 'Late gateway settlement held for manual advertiser refund after campaign closure.',
+                    ]
+                );
+
+                AuditLogger::record(
+                    action: 'LATE_DEPOSIT_ON_CLOSED_CAMPAIGN',
+                    targetType: CampaignDeposit::class,
+                    targetId: $lockedDeposit->id,
+                    payload: [
+                        'campaign_id' => $campaign->id,
+                        'reference' => $lockedDeposit->reference,
+                        'amount' => $depositMoney->toDecimal(),
+                    ]
+                );
+
+                return false;
+            }
+
             $lockedDeposit->update([
                 'status' => 'completed',
                 'gateway_reference' => $gatewayReference ?: $lockedDeposit->gateway_reference,
                 'completed_at' => now(),
             ]);
-
-            $depositMoney = Money::fromETB((float) $lockedDeposit->amount);
-            $campaign = Campaign::lockForUpdate()->findOrFail($lockedDeposit->campaign_id);
 
             $hasPriorCompletedDeposit = $campaign->deposits()
                 ->where('status', 'completed')
@@ -53,6 +91,19 @@ class FinalizeCampaignDepositAction
             }
 
             $campaign->remaining_budget = Money::fromETB((float) $campaign->remaining_budget)->add($depositMoney)->toDecimal();
+
+            CampaignEscrowLedger::firstOrCreate(
+                ['reference' => 'DEP-' . $lockedDeposit->reference],
+                [
+                    'campaign_id' => $campaign->id,
+                    'advertiser_id' => $campaign->advertiser_id,
+                    'campaign_deposit_id' => $lockedDeposit->id,
+                    'type' => CampaignEscrowLedger::TYPE_DEPOSIT,
+                    'amount' => $depositMoney->toDecimal(),
+                    'currency' => 'ETB',
+                    'description' => "Campaign escrow funded via {$lockedDeposit->gateway}.",
+                ]
+            );
 
             $advertiser = $campaign->advertiser()->first();
             $wasActivated = false;

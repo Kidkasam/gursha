@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\Mime\MimeTypes;
 
 class CampaignMediaUploadController extends Controller
 {
@@ -51,7 +52,15 @@ class CampaignMediaUploadController extends Controller
             ], 422);
         }
 
-        $extension = strtolower($file->getClientOriginalExtension() ?: ($file->guessExtension() ?: 'mp4'));
+        $realPath = $file->getRealPath();
+        $contentMime = is_string($realPath) && $realPath !== ''
+            ? MimeTypes::getDefault()->guessMimeType($realPath)
+            : null;
+        $contentExts = is_string($contentMime) && $contentMime !== '' && $contentMime !== 'application/octet-stream'
+            ? MimeTypes::getDefault()->getExtensions($contentMime)
+            : [];
+
+        $extension = strtolower((string) ($contentExts[0] ?? ($file->guessExtension() ?: ($file->getClientOriginalExtension() ?: 'mp4'))));
         if (! in_array($extension, ['mp4', 'webm'], true)) {
             $extension = 'mp4';
         }
@@ -72,7 +81,7 @@ class CampaignMediaUploadController extends Controller
             'data' => [
                 'media_path' => $mediaPath,
                 'disk' => $disk,
-                'mime_type' => $file->getMimeType() ?: ($extension === 'webm' ? 'video/webm' : 'video/mp4'),
+                'mime_type' => ($contentMime && $contentMime !== 'application/octet-stream' ? $contentMime : $file->getMimeType()) ?: ($extension === 'webm' ? 'video/webm' : 'video/mp4'),
                 'size_bytes' => (int) $file->getSize(),
             ],
         ], 201);

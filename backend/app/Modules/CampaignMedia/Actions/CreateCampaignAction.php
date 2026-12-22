@@ -27,6 +27,9 @@ class CreateCampaignAction
             $mediaPath = ! empty($data['media_path']) ? trim((string) $data['media_path']) : null;
             $rawVideoUrl = ! empty($data['video_url']) ? trim((string) $data['video_url']) : '/api/campaigns/stream-pending';
 
+            $targetCities = ! empty($data['target_cities']) ? array_values((array) $data['target_cities']) : null;
+            $targetGenders = ! empty($data['target_genders']) ? array_values((array) $data['target_genders']) : null;
+
             // 1. Create campaign in DRAFT status with 0 remaining budget until escrow deposit is paid
             $campaign = Campaign::create([
                 'advertiser_id' => $advertiserId,
@@ -36,8 +39,8 @@ class CreateCampaignAction
                 'budget' => $initialBudget,
                 'remaining_budget' => 0.00,
                 'reward_per_view' => $data['reward_per_view'],
-                'target_cities' => $data['target_cities'] ?? null,
-                'target_genders' => $data['target_genders'] ?? null,
+                'target_cities' => $targetCities,
+                'target_genders' => $targetGenders,
                 'min_age' => $data['min_age'] ?? null,
                 'max_age' => $data['max_age'] ?? null,
                 'duration_seconds' => $data['duration_seconds'] ?? 30,

@@ -28,6 +28,14 @@ class TelegramAuthController extends Controller
             ],
         ]);
 
+        if ($authUser = $request->user('sanctum')) {
+            if (PhoneNumberNormalizer::toLocal((string) $authUser->phone) !== $phone) {
+                return response()->json([
+                    'message' => 'You can only request Telegram phone verification for your own account phone number.',
+                ], 403);
+            }
+        }
+
         $phoneRateKey = "telegram_start:{$phone}";
         if (RateLimiter::tooManyAttempts($phoneRateKey, 5)) {
             $retryAfter = RateLimiter::availableIn($phoneRateKey);

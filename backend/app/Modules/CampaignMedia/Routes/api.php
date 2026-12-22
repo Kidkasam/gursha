@@ -35,7 +35,7 @@ Route::prefix('api/campaigns')->name('api.campaigns.')->middleware('api')->group
             ->middleware('throttle:campaign-mutations')
             ->name('media.upload');
         Route::post('/', [CampaignManagementController::class, 'store'])
-            ->middleware('throttle:campaign-mutations')
+            ->middleware(['idempotent', 'throttle:campaign-mutations'])
             ->name('store');
         Route::post('/top-up', [CampaignManagementController::class, 'topUp'])
             ->middleware(['idempotent:required', 'throttle:campaign-mutations'])

@@ -5,11 +5,18 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\CampaignMedia\Actions\DeductCampaignBudgetAction;
+use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
+use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
+use App\Modules\CampaignMedia\Models\CampaignEscrowLedger;
+use App\Modules\CampaignMedia\Services\VerifyEtReceiptService;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
 use App\Shared\Notifications\PlatformEventNotification;
+use App\Shared\ValueObjects\Money;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -399,7 +406,7 @@ class CampaignMediaAndClosureTest extends TestCase
         $autoDepositId = (int) $autoRes->json('deposit_id');
         $autoDeposit = CampaignDeposit::findOrFail($autoDepositId);
         $this->assertSame('completed', $autoDeposit->status);
-        $this->assertSame('FT261215AutoRcpt1', $autoDeposit->gateway_reference);
+        $this->assertSame('FT261215AUTORCPT1', $autoDeposit->gateway_reference);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'DEPOSIT_AUTO_VERIFIED',
             'target_id' => (string) $autoDepositId,
@@ -411,7 +418,7 @@ class CampaignMediaAndClosureTest extends TestCase
                 && $request->hasHeader('x-api-key', 'verify-et-test-key')
                 && $request->hasHeader('Idempotency-Key')
                 && ($request->data()['bank'] ?? null) === 'cbe'
-                && ($request->data()['reference'] ?? null) === 'FT261215AutoRcpt1'
+                && ($request->data()['reference'] ?? null) === 'FT261215AUTORCPT1'
                 && ($request->data()['settlementAccount'] ?? null) === '1000123456789'
                 && ($request->data()['accountNumber'] ?? null) === '1000123456789';
         });
@@ -504,5 +511,205 @@ class CampaignMediaAndClosureTest extends TestCase
             'https://r2.example.com/signed/' . $mediaPath,
             (string) $startRes->json('data.stream_url')
         );
+    }
+
+    public function test_closed_campaign_cancels_pending_deposits_blocks_late_mutation_and_logs_escrow_ledger(): void
+    {
+        Notification::fake();
+
+        Sanctum::actingAs($this->advertiser);
+        $draftRes = $this->postJson('/api/campaigns', [
+            'title' => 'Closed Draft With Pending Deposit',
+            'video_url' => 'https://cdn.example.com/draft-close.mp4',
+            'budget' => 500,
+            'reward_per_view' => 5,
+            'payment_method' => 'manual_bank',
+            'bank_reference' => 'FT261222DRAFTCLOSE',
+        ])->assertCreated();
+
+        $draftCampaign = Campaign::findOrFail((int) $draftRes->json('data.id'));
+        $pendingDeposit = CampaignDeposit::findOrFail((int) $draftRes->json('deposit_id'));
+
+        $this->postJson("/api/campaigns/{$draftCampaign->id}/close", [
+            'reason' => 'No longer needed',
+        ])->assertOk();
+
+        $draftCampaign->refresh();
+        $pendingDeposit->refresh();
+        $this->assertEquals(CampaignStatus::COMPLETED, $draftCampaign->status);
+        $this->assertEquals(0.00, (float) $draftCampaign->budget);
+        $this->assertSame('failed', $pendingDeposit->status);
+
+        // Late settlement after closure must hold for manual refund without reopening or mutating budget
+        $applied = app(FinalizeCampaignDepositAction::class)->execute($pendingDeposit, 'LATE_REF_999');
+        $this->assertFalse($applied);
+        $draftCampaign->refresh();
+        $this->assertEquals(CampaignStatus::COMPLETED, $draftCampaign->status);
+        $this->assertEquals(0.00, (float) $draftCampaign->remaining_budget);
+        $this->assertDatabaseHas('campaign_escrow_ledgers', [
+            'campaign_id' => $draftCampaign->id,
+            'type' => CampaignEscrowLedger::TYPE_HOLD_FOR_MANUAL_REFUND,
+            'amount' => 500.00,
+        ]);
+
+        // Closing funded active campaign creates explicit refund ledger row and blocks releaseReservation & deductBudget
+        $funded = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Funded Closure Guard',
+            'video_url' => 'https://cdn.example.com/funded-close.mp4',
+            'budget' => 400.00,
+            'remaining_budget' => 300.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        $this->postJson("/api/campaigns/{$funded->id}/close", ['reason' => 'End early'])->assertOk();
+        $this->assertDatabaseHas('campaign_escrow_ledgers', [
+            'campaign_id' => $funded->id,
+            'type' => CampaignEscrowLedger::TYPE_REFUND,
+            'amount' => 300.00,
+        ]);
+
+        app(CampaignBudgetInterface::class)->releaseReservation($funded->id, Money::fromETB(5.00));
+        $this->assertEquals(0.00, (float) $funded->fresh()->remaining_budget);
+        $this->assertFalse(app(DeductCampaignBudgetAction::class)->execute($funded->id, Money::fromETB(5.00)));
+    }
+
+    public function test_verify_et_blocks_off_origin_status_url_and_non_etb_currency(): void
+    {
+        config([
+            'services.verify_et.enabled' => true,
+            'services.verify_et.api_key' => 'verify-et-secret-leak-check',
+            'services.verify_et.base_url' => 'https://verify.et/api/verify',
+        ]);
+
+        Http::fake([
+            'https://verify.et/api/verify*' => Http::response([
+                'data' => [
+                    'processingStatus' => 'queued',
+                ],
+                'links' => [
+                    'statusUrl' => 'https://attacker.example/steal-key',
+                    'pollAfterMs' => 0,
+                ],
+            ], 202),
+            'https://attacker.example/*' => Http::response(['data' => ['verified' => true, 'amount' => 1000]], 200),
+        ]);
+
+        $service = app(VerifyEtReceiptService::class);
+        $result = $service->verifyReceipt('FT261222SSRF01', Money::fromETB(500.00), 'cbe');
+        $this->assertFalse($result['verified']);
+
+        Http::assertNotSent(fn ($req) => str_contains($req->url(), 'attacker.example'));
+    }
+
+    public function test_verify_et_rejects_non_etb_currency_responses(): void
+    {
+        config([
+            'services.verify_et.enabled' => true,
+            'services.verify_et.api_key' => 'verify-et-secret-leak-check',
+            'services.verify_et.base_url' => 'https://verify.et/api/verify',
+        ]);
+
+        Http::fake([
+            'https://verify.et/api/verify*' => Http::response([
+                'data' => [
+                    'verified' => true,
+                    'status' => 'settled',
+                    'amount' => 500,
+                    'currency' => 'USD',
+                ],
+            ], 200),
+        ]);
+
+        $currencyRes = app(VerifyEtReceiptService::class)->verifyReceipt('FT261222USD01', Money::fromETB(500.00), 'cbe');
+        $this->assertFalse($currencyRes['verified']);
+        $this->assertSame('currency_mismatch', $currencyRes['status']);
+    }
+
+    public function test_campaign_creation_idempotency_key_limits_and_content_guessed_upload_extension(): void
+    {
+        Sanctum::actingAs($this->advertiser);
+
+        // 1. Oversized Idempotency-Key (>128 chars) is rejected safely
+        $this->withHeaders(['Idempotency-Key' => str_repeat('a', 129)])
+            ->postJson('/api/campaigns', [
+                'title' => 'Overlong Key Campaign',
+                'video_url' => 'https://cdn.example.com/ad.mp4',
+                'budget' => 100,
+                'reward_per_view' => 2.0,
+            ])->assertStatus(422);
+
+        // 2. Valid Idempotency-Key deduplicates identical campaign creates & rejects payload mutation
+        $first = $this->withHeaders(['Idempotency-Key' => 'camp-create-idem-01'])
+            ->postJson('/api/campaigns', [
+                'title' => 'Idempotent Campaign',
+                'video_url' => 'https://cdn.example.com/idem.mp4',
+                'budget' => 200,
+                'reward_per_view' => 2.0,
+            ])->assertCreated();
+
+        $second = $this->withHeaders(['Idempotency-Key' => 'camp-create-idem-01'])
+            ->postJson('/api/campaigns', [
+                'title' => 'Idempotent Campaign',
+                'video_url' => 'https://cdn.example.com/idem.mp4',
+                'budget' => 200,
+                'reward_per_view' => 2.0,
+            ])->assertCreated()
+            ->assertHeader('X-Cache-Lookup', 'HIT-IDEMPOTENT');
+
+        $this->assertSame($first->json('data.id'), $second->json('data.id'));
+
+        $this->withHeaders(['Idempotency-Key' => 'camp-create-idem-01'])
+            ->postJson('/api/campaigns', [
+                'title' => 'Different Campaign',
+                'video_url' => 'https://cdn.example.com/idem2.mp4',
+                'budget' => 200,
+                'reward_per_view' => 2.0,
+            ])->assertStatus(422);
+
+        // 3. Valid WebM container bytes disguised with `.mp4` filename resolves to `.webm` via guessExtension()
+        Storage::fake('local');
+        config(['filesystems.media_disk' => 'local']);
+        $webmBytes = (string) hex2bin('1a45dfa3a34286810142f7810142f2810442f381084282847765626d4287810442858102');
+        $disguised = UploadedFile::fake()->createWithContent('spoofed-ext.mp4', $webmBytes . str_repeat("\0", 64));
+
+        $uploadRes = $this->post('/api/campaigns/media', ['video' => $disguised], ['Accept' => 'application/json'])
+            ->assertCreated();
+        $this->assertStringEndsWith('.webm', (string) $uploadRes->json('data.media_path'));
+    }
+
+    public function test_manual_bank_deposit_enforces_case_insensitive_database_uniqueness(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'CI Bank Ref Guard',
+            'video_url' => 'https://cdn.example.com/ci.mp4',
+            'budget' => 200,
+            'remaining_budget' => 0,
+            'reward_per_view' => 2.0,
+            'status' => CampaignStatus::DRAFT,
+        ]);
+
+        CampaignDeposit::create([
+            'campaign_id' => $campaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'BANK-DEP-CI-1',
+            'amount' => 200,
+            'gateway' => 'manual_bank',
+            'gateway_reference' => 'FT261222MIXEDCASE',
+            'status' => 'pending',
+        ]);
+
+        $this->expectException(QueryException::class);
+        CampaignDeposit::create([
+            'campaign_id' => $campaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'BANK-DEP-CI-2',
+            'amount' => 200,
+            'gateway' => 'manual_bank',
+            'gateway_reference' => 'ft261222mixedcase',
+            'status' => 'pending',
+        ]);
     }
 }

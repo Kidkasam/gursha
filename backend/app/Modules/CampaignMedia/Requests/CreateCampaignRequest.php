@@ -15,6 +15,15 @@ class CreateCampaignRequest extends FormRequest
         return $this->user()?->isAdvertiser() ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        foreach (['target_cities', 'target_genders'] as $field) {
+            if ($this->has($field) && is_array($this->input($field)) && count($this->input($field)) === 0) {
+                $this->merge([$field => null]);
+            }
+        }
+    }
+
     public function rules(): array
     {
         return [

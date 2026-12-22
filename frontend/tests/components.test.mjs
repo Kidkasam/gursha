@@ -12,6 +12,7 @@ const ErrorBoundary = (await import('@/shared/ui/ErrorBoundary.jsx')).default;
 const ContactUsSection = (await import('@/shared/ui/ContactUsSection.jsx')).default;
 const CampaignCard = (await import('@/modules/campaign-media/components/CampaignCard.jsx')).default;
 const AttentionQuizCard = (await import('@/modules/anti-cheat-quiz/components/AttentionQuizCard.jsx')).default;
+const MarketSurveyStep = (await import('@/modules/anti-cheat-quiz/components/MarketSurveyStep.jsx')).default;
 const AntiScrubPlayer = (await import('@/modules/anti-cheat-quiz/components/AntiScrubPlayer.jsx')).default;
 const CampaignCreateModal = (await import('@/modules/campaign-media/components/CampaignCreateModal.jsx')).default;
 const PayoutStatusBadge = (await import('@/modules/payout-disbursement/components/PayoutStatusBadge.jsx')).default;
@@ -192,4 +193,19 @@ test('AntiScrubPlayer supports full-screen theater sizing and native fullscreen 
 
   assert.equal(theaterHtml.includes('h-[62vh]'), true);
   assert.equal(theaterHtml.includes(translations.en.quest.enterFullscreen), true);
+});
+
+test('MarketSurveyStep renders unchecked-by-default explicit opt-in consent checkbox', () => {
+  const html = renderWithLang(
+    React.createElement(MarketSurveyStep, {
+      survey: { question: 'Try again?', options: ['Yes', 'No'] },
+      campaignTitle: 'Tomoca Coffee',
+      onSubmit: () => {},
+      onSkip: () => {},
+    })
+  );
+
+  assert.equal(html.includes('type="checkbox"'), true);
+  assert.equal(html.includes('checked=""'), false);
+  assert.equal(html.includes(translations.en.quest.surveyOptInLabel), true);
 });
