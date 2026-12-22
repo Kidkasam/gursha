@@ -34,7 +34,7 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 2. Create Test Advertiser
+        // 2. Create Test Advertiser (pre-verified brand partner)
         $advertiser = User::updateOrCreate(
             ['phone' => '0922334455'],
             [
@@ -44,6 +44,10 @@ class DatabaseSeeder extends Seeder
                 'phone_verified_at' => now(),
                 'role' => UserRole::ADVERTISER,
                 'company_name' => 'Ethio Telecom',
+                'tin_number' => '0041289451',
+                'kyb_status' => 'verified',
+                'kyb_submitted_at' => now()->subDays(7),
+                'advertiser_verified_at' => now()->subDays(6),
                 'city' => 'Addis Ababa',
             ]
         );

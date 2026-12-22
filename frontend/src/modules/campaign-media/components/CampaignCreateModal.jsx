@@ -125,6 +125,7 @@ export default function CampaignCreateModal({
 
   // Created campaign and deposit data
   const [createdData, setCreatedData] = useState(null);
+  const [activatedOutcome, setActivatedOutcome] = useState('live');
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -159,6 +160,7 @@ export default function CampaignCreateModal({
     setQuizOptionD('');
     setQuizCorrectOption('A');
     setCreatedData(null);
+    setActivatedOutcome('live');
     setFormError('');
   };
 
@@ -427,9 +429,14 @@ export default function CampaignCreateModal({
       const res = await createCampaignApi(payload);
       setCreatedData(res);
       if (res?.verified_via_api) {
+        const queued = Boolean(res?.queued_for_review) || res?.data?.status === 'pending_review';
+        setActivatedOutcome(queued ? 'pending_review' : 'live');
         setModalPhase('live');
         onSuccess?.(res?.data);
-        showToast(t('advertiser.bankAutoVerifiedToast'), 'success');
+        showToast(
+          queued ? t('advertiser.pendingReviewModalTitle') : t('advertiser.bankAutoVerifiedToast'),
+          queued ? 'info' : 'success'
+        );
       } else {
         setModalPhase('funding');
         if (res?.requires_manual_approval) {
@@ -457,15 +464,20 @@ export default function CampaignCreateModal({
     }
   };
 
-  const handleCampaignActivated = () => {
+  const handleCampaignActivated = (verifyResponse) => {
+    const queued =
+      Boolean(verifyResponse?.queued_for_review) || verifyResponse?.data?.status === 'pending_review';
+    setActivatedOutcome(queued ? 'pending_review' : 'live');
     setModalPhase('live');
     showToast(
-      lang === 'am'
+      queued
+        ? t('advertiser.pendingReviewModalTitle')
+        : lang === 'am'
         ? 'የዋስትና በጀቱ ተሞልቶ ማስታወቂያው ነቅቷል! አሁን በተልዕኮ ገጹ ይታያል።'
         : 'Escrow funded & campaign activated! Now live in feed.',
-      'success'
+      queued ? 'info' : 'success'
     );
-    onSuccess?.(createdData?.data);
+    onSuccess?.(verifyResponse?.data || createdData?.data);
   };
 
   const parsedBudget = parseFloat(budget) || 0;
@@ -484,6 +496,8 @@ export default function CampaignCreateModal({
           ? lang === 'am'
             ? 'የማስታወቂያ የዋስትና በጀት ይሙሉ'
             : 'Fund Campaign Escrow Pool'
+          : activatedOutcome === 'pending_review'
+          ? t('advertiser.pendingReviewModalTitle')
           : lang === 'am'
           ? 'ማስታወቂያው ነቅቷል እና በቀጥታ እየታየ ነው'
           : 'Campaign Activated & Live'
@@ -1244,42 +1258,85 @@ export default function CampaignCreateModal({
       )}
 
       {/* ========================================================
-          PHASE 3: CELEBRATION / CAMPAIGN LIVE
+          PHASE 3: CELEBRATION / CAMPAIGN LIVE OR PENDING REVIEW
           ======================================================== */}
       {modalPhase === 'live' && (
         <div className="space-y-5 animate-fade-in py-3 text-center">
-          <div className="w-14 h-14 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center mx-auto">
-            <IconCheck className="w-7 h-7 stroke-[3]" />
+          <div
+            className={`w-14 h-14 rounded-xl flex items-center justify-center mx-auto ${
+              activatedOutcome === 'pending_review'
+                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                : 'bg-emerald-500 text-slate-950'
+            }`}
+          >
+            {activatedOutcome === 'pending_review' ? (
+              <IconShieldCheck className="w-7 h-7" />
+            ) : (
+              <IconCheck className="w-7 h-7 stroke-[3]" />
+            )}
           </div>
 
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-400 mb-1">
-              <IconSparkles className="w-3.5 h-3.5 text-emerald-400" />{' '}
-              {lang === 'am' ? 'በቀጥታ እየታየ ነው' : 'Live in Feed'}
+            <div
+              className={`inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] mb-1 ${
+                activatedOutcome === 'pending_review' ? 'text-amber-300' : 'text-emerald-400'
+              }`}
+            >
+              <IconSparkles
+                className={`w-3.5 h-3.5 ${
+                  activatedOutcome === 'pending_review' ? 'text-amber-300' : 'text-emerald-400'
+                }`}
+              />{' '}
+              {activatedOutcome === 'pending_review'
+                ? t('advertiser.pendingReviewBadge')
+                : lang === 'am'
+                ? 'በቀጥታ እየታየ ነው'
+                : 'Live in Feed'}
             </div>
             <h3 className="text-xl font-black text-white tracking-tight">
-              {lang === 'am' ? 'ማስታወቂያው በተሳካ ሁኔታ ነቅቷል!' : 'Campaign Successfully Activated!'}
+              {activatedOutcome === 'pending_review'
+                ? t('advertiser.pendingReviewHeading')
+                : lang === 'am'
+                ? 'ማስታወቂያው በተሳካ ሁኔታ ነቅቷል!'
+                : 'Campaign Successfully Activated!'}
             </h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              {lang === 'am'
+              {activatedOutcome === 'pending_review'
+                ? t('advertiser.pendingReviewBody', { amount: formatETB(parsedBudget) })
+                : lang === 'am'
                 ? `ማስታወቂያዎ በ ${formatETB(parsedBudget)} በጀት አሁን ለኢትዮጵያውያን ተመልካቾች ክፍት ነው።`
                 : `Your promotion is now active with an escrow pool of ${formatETB(parsedBudget)}. Ethiopian viewers can now watch and earn rewards.`}
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5 pt-3">
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => {
-                handleClose();
-                navigate('/feed');
-              }}
-              className="flex-1 font-semibold text-xs"
-            >
-              {lang === 'am' ? 'በተልዕኮ ገጹ ይመልከቱ →' : 'Watch in Ad Feed →'}
-            </Button>
+            {activatedOutcome === 'pending_review' ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  handleClose();
+                  navigate('/profile');
+                }}
+                className="flex-1 font-semibold text-xs"
+              >
+                {t('advertiser.kybOpenSettingsBtn')}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  handleClose();
+                  navigate('/feed');
+                }}
+                className="flex-1 font-semibold text-xs"
+              >
+                {lang === 'am' ? 'በተልዕኮ ገጹ ይመልከቱ →' : 'Watch in Ad Feed →'}
+              </Button>
+            )}
             <Button
               type="button"
               variant="primary"

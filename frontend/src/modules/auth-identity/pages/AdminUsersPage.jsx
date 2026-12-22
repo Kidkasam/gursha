@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   fetchAdminUsersApi,
+  fetchAdvertiserKybDocumentBlobApi,
+  reviewAdminAdvertiserKybApi,
   updateAdminUserRoleApi,
   updateAdminUserSuspensionApi,
 } from '../api/authApi';
@@ -30,12 +32,13 @@ export default function AdminUsersPage() {
 
   const [users, setUsers] = useState([]);
   const [meta, setMeta] = useState(null);
-  const [summary, setSummary] = useState({ total: 0, viewers: 0, advertisers: 0, admins: 0, suspended: 0 });
+  const [summary, setSummary] = useState({ total: 0, viewers: 0, advertisers: 0, admins: 0, suspended: 0, pending_kyb: 0 });
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState(null);
 
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [kybFilter, setKybFilter] = useState('all');
   const [searchInput, setSearchInput] = useState('');
   const [page, setPage] = useState(1);
 
@@ -46,12 +49,19 @@ export default function AdminUsersPage() {
   const [suspendModalUser, setSuspendModalUser] = useState(null);
   const [suspendReason, setSuspendReason] = useState('');
 
+  const [kybModalUser, setKybModalUser] = useState(null);
+  const [kybRejectReason, setKybRejectReason] = useState('');
+  const [kybDocPreviewUrl, setKybDocPreviewUrl] = useState('');
+  const [kybDocMime, setKybDocMime] = useState('');
+  const [loadingKybDoc, setLoadingKybDoc] = useState(false);
+
   const loadUsers = useCallback(async (targetPage = page) => {
     setLoading(true);
     try {
       const res = await fetchAdminUsersApi({
         role: roleFilter,
         status: statusFilter,
+        kyb: kybFilter,
         q: searchInput.trim() || undefined,
         page: targetPage,
         per_page: 25,
@@ -66,7 +76,7 @@ export default function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, roleFilter, statusFilter, searchInput, showToast, t]);
+  }, [page, roleFilter, statusFilter, kybFilter, searchInput, showToast, t]);
 
   useEffect(() => {
     loadUsers(page);
@@ -110,6 +120,61 @@ export default function AdminUsersPage() {
       );
       setSuspendModalUser(null);
       setSuspendReason('');
+      await loadUsers(page);
+    } catch (err) {
+      showToast(err?.response?.data?.message || t('adminUsers.actionFailedErr'), 'error');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const closeKybModal = () => {
+    if (kybDocPreviewUrl) {
+      URL.revokeObjectURL(kybDocPreviewUrl);
+    }
+    setKybModalUser(null);
+    setKybRejectReason('');
+    setKybDocPreviewUrl('');
+    setKybDocMime('');
+  };
+
+  const handleOpenKybModal = async (target) => {
+    if (kybDocPreviewUrl) {
+      URL.revokeObjectURL(kybDocPreviewUrl);
+    }
+    setKybModalUser(target);
+    setKybRejectReason(target?.kyb_rejection_reason || '');
+    setKybDocPreviewUrl('');
+    setKybDocMime('');
+
+    if (!target?.has_business_license) return;
+
+    setLoadingKybDoc(true);
+    try {
+      const blob = await fetchAdvertiserKybDocumentBlobApi(target.id);
+      const url = URL.createObjectURL(blob);
+      setKybDocPreviewUrl(url);
+      setKybDocMime(blob.type || '');
+    } catch {
+      setKybDocPreviewUrl('');
+    } finally {
+      setLoadingKybDoc(false);
+    }
+  };
+
+  const handleReviewKyb = async (action) => {
+    if (!kybModalUser) return;
+    setUpdatingId(kybModalUser.id);
+    try {
+      await reviewAdminAdvertiserKybApi(kybModalUser.id, {
+        action,
+        ...(action === 'reject' ? { reason: kybRejectReason.trim() } : {}),
+      });
+      showToast(
+        action === 'approve' ? t('adminUsers.kybApprovedToast') : t('adminUsers.kybRejectedToast'),
+        action === 'approve' ? 'success' : 'info'
+      );
+      closeKybModal();
       await loadUsers(page);
     } catch (err) {
       showToast(err?.response?.data?.message || t('adminUsers.actionFailedErr'), 'error');
@@ -169,6 +234,11 @@ export default function AdminUsersPage() {
         <KpiSparklineCard
           label={t('adminUsers.advertiserBrands')}
           value={String(summary.advertisers)}
+          deltaText={
+            Number(summary.pending_kyb || 0) > 0
+              ? `${summary.pending_kyb} ${t('adminUsers.pendingKybCard')}`
+              : undefined
+          }
           tone="purple"
           icon={<IconBuilding className="w-4 h-4" />}
         />
@@ -203,6 +273,22 @@ export default function AdminUsersPage() {
                 { value: 'all', label: t('adminUsers.statusAll') },
                 { value: 'active', label: t('common.active') },
                 { value: 'suspended', label: t('adminUsers.statusSuspended') },
+              ]}
+            />
+          </div>
+
+          <div className="w-40">
+            <Dropdown
+              value={kybFilter}
+              onChange={(e) => {
+                setKybFilter(e.target.value);
+                setPage(1);
+              }}
+              options={[
+                { value: 'all', label: t('adminUsers.kybFilterAll') },
+                { value: 'pending', label: t('adminUsers.kybFilterPending') },
+                { value: 'verified', label: t('adminUsers.kybFilterVerified') },
+                { value: 'rejected', label: t('adminUsers.kybFilterRejected') },
               ]}
             />
           </div>
@@ -297,7 +383,29 @@ export default function AdminUsersPage() {
                               tone={row.email_verified ? 'emerald' : 'neutral'}
                             />
                           )}
+                          {row.role === 'advertiser' && (
+                            <StatusPill
+                              status={t(
+                                `profile.kybStatus.${row.advertiser_verified ? 'verified' : row.kyb_status || 'unverified'}`,
+                                row.kyb_status || 'unverified'
+                              )}
+                              tone={
+                                row.advertiser_verified
+                                  ? 'emerald'
+                                  : row.kyb_status === 'pending'
+                                  ? 'amber'
+                                  : row.kyb_status === 'rejected'
+                                  ? 'rose'
+                                  : 'neutral'
+                              }
+                            />
+                          )}
                         </div>
+                        {row.role === 'advertiser' && row.tin_number && (
+                          <p className="text-[10px] font-mono text-zinc-400 mt-1">
+                            TIN {row.tin_number}
+                          </p>
+                        )}
                       </td>
 
                       <td className="px-4 py-3">
@@ -329,6 +437,21 @@ export default function AdminUsersPage() {
                           </span>
                         ) : (
                           <div className="inline-flex flex-wrap justify-end gap-2">
+                            {row.role === 'advertiser' && (
+                              <Button
+                                size="sm"
+                                variant={row.kyb_status === 'pending' ? 'primary' : 'secondary'}
+                                disabled={busy}
+                                onClick={() => handleOpenKybModal(row)}
+                                className={
+                                  row.kyb_status === 'pending'
+                                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px]'
+                                    : 'bg-[#09090b] border-white/[0.1] text-zinc-200 hover:text-white text-[11px]'
+                                }
+                              >
+                                {t('adminUsers.reviewKybBtn')}
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="secondary"
@@ -476,7 +599,7 @@ export default function AdminUsersPage() {
             onChange={(e) => setSuspendReason(e.target.value)}
           />
 
-          <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setSuspendModalUser(null)}>
               {t('common.cancel')}
             </Button>
@@ -489,6 +612,115 @@ export default function AdminUsersPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Advertiser KYB Review Modal */}
+      <Modal
+        isOpen={Boolean(kybModalUser)}
+        onClose={closeKybModal}
+        maxWidth="max-w-xl"
+        title={t('adminUsers.kybModalTitle', {
+          brand: kybModalUser?.company_name || kybModalUser?.name || '',
+        })}
+      >
+        {kybModalUser && (
+          <div className="space-y-4">
+            <div className="rounded-lg bg-[#09090b] border border-white/[0.08] p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block">
+                  {t('adminUsers.kybTinLabel')}
+                </span>
+                <span className="font-mono font-bold text-white text-sm">
+                  {kybModalUser.tin_number || t('profile.notSet')}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block">
+                  {t('adminUsers.kybSubmittedAt')}
+                </span>
+                <span className="font-mono text-zinc-300">
+                  {kybModalUser.kyb_submitted_at
+                    ? formatDate(kybModalUser.kyb_submitted_at)
+                    : t('profile.notSet')}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-[#09090b] border border-white/[0.08] p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-zinc-200">
+                  {t('adminUsers.kybDocumentLabel')}
+                </span>
+                {kybDocPreviewUrl && (
+                  <a
+                    href={kybDocPreviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] font-mono text-emerald-400 hover:underline"
+                  >
+                    {t('adminUsers.kybOpenDocBtn')}
+                  </a>
+                )}
+              </div>
+
+              {loadingKybDoc ? (
+                <p className="text-xs font-mono text-zinc-400 py-4">{t('common.loading')}</p>
+              ) : !kybModalUser.has_business_license || !kybDocPreviewUrl ? (
+                <p className="text-xs text-zinc-500 py-3">{t('adminUsers.kybNoDocument')}</p>
+              ) : kybDocMime.startsWith('image/') ? (
+                <img
+                  src={kybDocPreviewUrl}
+                  alt={t('adminUsers.kybDocumentLabel')}
+                  className="max-h-72 w-full object-contain rounded-lg border border-white/[0.06] bg-black"
+                />
+              ) : (
+                <iframe
+                  title={t('adminUsers.kybDocumentLabel')}
+                  src={kybDocPreviewUrl}
+                  className="w-full h-72 rounded-lg border border-white/[0.06] bg-white"
+                />
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-white/[0.08] space-y-3">
+              <TextInput
+                label={t('adminUsers.kybRejectReasonLabel')}
+                placeholder={t('adminUsers.kybRejectReasonPlaceholder')}
+                value={kybRejectReason}
+                onChange={(e) => setKybRejectReason(e.target.value)}
+              />
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button type="button" variant="secondary" onClick={closeKybModal}>
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={updatingId === kybModalUser.id}
+                  disabled={updatingId !== null || kybRejectReason.trim().length < 4}
+                  onClick={() => handleReviewKyb('reject')}
+                >
+                  {t('adminUsers.kybRejectBtn')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  loading={updatingId === kybModalUser.id}
+                  disabled={
+                    updatingId !== null ||
+                    !kybModalUser.tin_number ||
+                    !kybModalUser.has_business_license
+                  }
+                  onClick={() => handleReviewKyb('approve')}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold"
+                >
+                  {t('adminUsers.kybApproveBtn')}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

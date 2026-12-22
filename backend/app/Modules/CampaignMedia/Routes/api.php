@@ -47,6 +47,10 @@ Route::prefix('api/campaigns')->name('api.campaigns.')->middleware('api')->group
             ->whereNumber('id')
             ->middleware('throttle:campaign-mutations')
             ->name('updateStatus');
+        Route::post('/{id}/review', [CampaignManagementController::class, 'review'])
+            ->whereNumber('id')
+            ->middleware(['admin', 'throttle:campaign-mutations'])
+            ->name('review');
         Route::post('/{id}/close', [CampaignManagementController::class, 'close'])
             ->whereNumber('id')
             ->middleware('throttle:campaign-mutations')

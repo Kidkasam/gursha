@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\AuthIdentity\Controllers\AdminUserController;
+use App\Modules\AuthIdentity\Controllers\AdvertiserKybController;
 use App\Modules\AuthIdentity\Controllers\EmailVerificationController;
 use App\Modules\AuthIdentity\Controllers\LoginController;
 use App\Modules\AuthIdentity\Controllers\PasswordRecoveryController;
@@ -58,6 +59,8 @@ Route::prefix('api/auth')->name('api.auth.')->middleware('api')->group(function 
         })->name('logout');
 
         Route::put('/demographics', [ProfileDemographicsController::class, 'update'])->name('demographics.update');
+        Route::post('/advertiser/kyb', [AdvertiserKybController::class, 'submit'])->middleware('throttle:campaign-mutations')->name('advertiser.kyb.submit');
+        Route::get('/advertiser/kyb/{id}/document', [AdvertiserKybController::class, 'showDocument'])->whereNumber('id')->name('advertiser.kyb.document');
         Route::post('/email/verification-notification', [EmailVerificationController::class, 'send'])->middleware('throttle:auth-forgot-password')->name('email.send');
         Route::post('/change-password', [PasswordRecoveryController::class, 'changePassword'])->middleware('throttle:auth-change-password')->name('password.change');
 
@@ -65,6 +68,7 @@ Route::prefix('api/auth')->name('api.auth.')->middleware('api')->group(function 
             Route::get('/', [AdminUserController::class, 'index'])->name('index');
             Route::patch('/{id}/role', [AdminUserController::class, 'updateRole'])->name('role');
             Route::patch('/{id}/suspension', [AdminUserController::class, 'updateSuspension'])->name('suspension');
+            Route::patch('/{id}/kyb', [AdminUserController::class, 'reviewKyb'])->whereNumber('id')->name('kyb');
         });
     });
 });

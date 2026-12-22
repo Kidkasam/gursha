@@ -102,6 +102,8 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
             'password' => bcrypt('secret1234'),
             'role' => UserRole::ADVERTISER,
             'phone_verified_at' => now(),
+            'kyb_status' => 'verified',
+            'advertiser_verified_at' => now(),
         ]);
 
         $advertiserUnverified = User::create([

@@ -11,6 +11,7 @@ import {
   verifyCampaignDepositApi,
 } from '@/modules/campaign-media';
 import { useTranslation } from '@/shared/i18n';
+import { useAuth } from '@/modules/auth-identity';
 import { formatETB, formatDate } from '@/shared/utils';
 import { useToast, useVisibilityPolling } from '@/shared/hooks';
 import {
@@ -52,7 +53,10 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
     closeCampaign,
   } = useManagedCampaigns();
   const { showToast } = useToast();
+  const { user } = useAuth();
   const { t, lang } = useTranslation();
+  const advertiserVerified = Boolean(user?.advertiser_verified);
+  const kybStatus = advertiserVerified ? 'verified' : String(user?.kyb_status || 'unverified').toLowerCase();
 
   const workspaceSections = useMemo(
     () => [
@@ -105,12 +109,15 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
     handledCallbackRef.current = ref;
 
     verifyCampaignDepositApi(ref)
-      .then(() => {
+      .then((res) => {
+        const queued = Boolean(res?.queued_for_review) || res?.data?.status === 'pending_review';
         showToast(
-          lang === 'am'
+          queued
+            ? t('advertiser.pendingReviewModalTitle')
+            : lang === 'am'
             ? 'የቻፓ ክፍያ ተረጋግጦ የማስታወቂያው በጀት ነቅቷል!'
             : 'Chapa payment verified and campaign escrow activated!',
-          'success'
+          queued ? 'info' : 'success'
         );
         refetchCampaigns();
       })
@@ -124,7 +131,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
       .finally(() => {
         navigate(location.pathname, { replace: true });
       });
-  }, [location.search, location.pathname, lang, navigate, refetchCampaigns, showToast]);
+  }, [location.search, location.pathname, lang, navigate, refetchCampaigns, showToast, t]);
 
   const checkPendingChapaDeposits = useCallback(async () => {
     const pendingList = campaigns.filter(
@@ -138,6 +145,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
 
     const now = Date.now();
     let activatedAny = false;
+    let queuedAny = false;
 
     for (const camp of pendingList) {
       const ref = camp.pending_deposit.reference;
@@ -146,23 +154,29 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
       lastAutoCheckRef.current.set(ref, now);
 
       try {
-        await verifyCampaignDepositApi(ref);
-        activatedAny = true;
+        const res = await verifyCampaignDepositApi(ref);
+        if (res?.queued_for_review || res?.data?.status === 'pending_review') {
+          queuedAny = true;
+        } else {
+          activatedAny = true;
+        }
       } catch {
         // Still unpaid on Chapa; keep waiting silently.
       }
     }
 
-    if (activatedAny) {
+    if (activatedAny || queuedAny) {
       showToast(
-        lang === 'am'
+        queuedAny && !activatedAny
+          ? t('advertiser.pendingReviewModalTitle')
+          : lang === 'am'
           ? 'የቻፓ ክፍያ ተረጋግጦ የማስታወቂያው በጀት ነቅቷል!'
           : 'Chapa payment verified and campaign escrow activated!',
-        'success'
+        queuedAny && !activatedAny ? 'info' : 'success'
       );
       refetchCampaigns();
     }
-  }, [campaigns, lang, refetchCampaigns, showToast]);
+  }, [campaigns, lang, refetchCampaigns, showToast, t]);
 
   // Automatically verify completed Chapa Global payments when returning from the Chapa checkout tab
   useEffect(() => {
@@ -186,12 +200,15 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
     if (!pendingDeposit?.reference) return;
     setVerifyingRef(pendingDeposit.reference);
     try {
-      await verifyCampaignDepositApi(pendingDeposit.reference);
+      const res = await verifyCampaignDepositApi(pendingDeposit.reference);
+      const queued = Boolean(res?.queued_for_review) || res?.data?.status === 'pending_review';
       showToast(
-        lang === 'am'
+        queued
+          ? t('advertiser.pendingReviewModalTitle')
+          : lang === 'am'
           ? 'የቻፓ ክፍያ ተረጋግጦ የማስታወቂያው በጀት ነቅቷል!'
           : 'Chapa payment verified and campaign escrow activated!',
-        'success'
+        queued ? 'info' : 'success'
       );
       await refetchCampaigns();
     } catch (err) {
@@ -536,6 +553,56 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
           ======================================================== */}
       {section === 'overview' && (
         <>
+          {/* Advertiser Business KYB Verification Banner */}
+          {user && !advertiserVerified && (
+            <div
+              className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                kybStatus === 'rejected'
+                  ? 'border-rose-500/35 bg-rose-500/[0.08]'
+                  : 'border-amber-500/35 bg-amber-500/[0.08]'
+              }`}
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                    kybStatus === 'rejected'
+                      ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                      : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                  }`}
+                >
+                  <IconShieldCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white">
+                    {kybStatus === 'pending'
+                      ? t('advertiser.kybBannerPendingTitle')
+                      : kybStatus === 'rejected'
+                      ? t('advertiser.kybBannerRejectedTitle')
+                      : t('advertiser.kybBannerUnverifiedTitle')}
+                  </p>
+                  <p className="text-[11px] text-zinc-300 mt-0.5 leading-relaxed">
+                    {kybStatus === 'pending'
+                      ? t('advertiser.kybBannerPendingBody', { tin: user?.tin_number || '—' })
+                      : kybStatus === 'rejected'
+                      ? t('profile.kybRejectedNote', {
+                          reason: user?.kyb_rejection_reason || t('common.rejected'),
+                        })
+                      : t('advertiser.kybBannerUnverifiedBody')}
+                  </p>
+                </div>
+              </div>
+              <Link to="/profile" className="shrink-0">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="bg-[#09090b] border-white/[0.14] text-amber-200 hover:text-white rounded-lg text-xs"
+                >
+                  {t('advertiser.kybOpenSettingsBtn')}
+                </Button>
+              </Link>
+            </div>
+          )}
+
           {/* Row 1: 4 Live-Data Sparkline KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <KpiSparklineCard
@@ -706,7 +773,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
                                 tone={
                                   st === 'active'
                                     ? 'emerald'
-                                    : st === 'paused'
+                                    : st === 'paused' || st === 'pending_review'
                                     ? 'amber'
                                     : st === 'depleted'
                                     ? 'rose'

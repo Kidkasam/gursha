@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import {
   changePasswordApi,
+  fetchAdvertiserKybDocumentBlobApi,
   sendEmailVerificationApi,
+  submitAdvertiserKybApi,
   updateDemographicsApi,
 } from '../api/authApi';
 import PhoneVerificationPanel from '../components/PhoneVerificationPanel';
@@ -91,6 +93,13 @@ export default function ProfileSettingsPage() {
   const [sendingEmailVerify, setSendingEmailVerify] = useState(false);
   const [devVerifyUrl, setDevVerifyUrl] = useState('');
 
+  // Advertiser KYB state
+  const [tinNumberInput, setTinNumberInput] = useState(user?.tin_number || '');
+  const [kybCompanyInput, setKybCompanyInput] = useState(user?.company_name || '');
+  const [kybLicenseFile, setKybLicenseFile] = useState(null);
+  const [submittingKyb, setSubmittingKyb] = useState(false);
+  const [openingKybDoc, setOpeningKybDoc] = useState(false);
+
   // Sync form inputs when fresh user object arrives from /auth/me
   useEffect(() => {
     if (!user) return;
@@ -100,6 +109,8 @@ export default function ProfileSettingsPage() {
     setBirthDate(user.demographics?.birth_date || user.birth_date || '');
     setGender(user.demographics?.gender || user.gender || '');
     setCity(user.demographics?.city || user.city || 'Addis Ababa');
+    setTinNumberInput(user.tin_number || '');
+    setKybCompanyInput(user.company_name || '');
   }, [user]);
 
   // Fetch real role-appropriate telemetry & recent activity
@@ -150,6 +161,9 @@ export default function ProfileSettingsPage() {
 
   const phoneVerified = Boolean(user?.phone_verified);
   const emailVerified = Boolean(user?.email_verified || user?.email_verified_at);
+  const kybStatus = user?.advertiser_verified
+    ? 'verified'
+    : String(user?.kyb_status || 'unverified').toLowerCase();
   const currentCity = user?.demographics?.city || user?.city || 'Addis Ababa';
   const translatedCity = t(`common.cities.${currentCity}`, currentCity);
   const currentAgeBracket = user?.age_bracket || (user?.age ? String(user.age) : null);
@@ -179,6 +193,62 @@ export default function ProfileSettingsPage() {
       showToast(err?.response?.data?.message || t('profile.emailVerifyErrToast'), 'error');
     } finally {
       setSendingEmailVerify(false);
+    }
+  };
+
+  const handleSubmitKyb = async (e) => {
+    e.preventDefault();
+    const cleanTin = String(tinNumberInput || '').replace(/[\s-]+/g, '').trim();
+    if (!/^\d{10}$/.test(cleanTin)) {
+      showToast(t('profile.kybInvalidTinErr'), 'error');
+      return;
+    }
+    if (!user?.has_business_license && !kybLicenseFile) {
+      showToast(t('profile.kybFileRequiredErr'), 'error');
+      return;
+    }
+
+    setSubmittingKyb(true);
+    try {
+      const formData = new FormData();
+      formData.append('tin_number', cleanTin);
+      if (kybCompanyInput.trim()) {
+        formData.append('company_name', kybCompanyInput.trim());
+      }
+      if (kybLicenseFile) {
+        formData.append('business_license', kybLicenseFile);
+      }
+
+      const res = await submitAdvertiserKybApi(formData);
+      if (res?.data) {
+        setUser?.(res.data);
+        localStorage.setItem('gursha_user', JSON.stringify(res.data));
+      } else {
+        await refreshUser?.();
+      }
+      setKybLicenseFile(null);
+      showToast(t('profile.kybSubmittedToast'), 'success');
+    } catch (err) {
+      const errs = err?.response?.data?.errors;
+      const firstErr = errs ? Object.values(errs).flat()[0] : null;
+      showToast(firstErr || err?.response?.data?.message || t('profile.kybErr'), 'error');
+    } finally {
+      setSubmittingKyb(false);
+    }
+  };
+
+  const handleOpenOwnKybDoc = async () => {
+    if (!user?.id || !user?.has_business_license) return;
+    setOpeningKybDoc(true);
+    try {
+      const blob = await fetchAdvertiserKybDocumentBlobApi(user.id);
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+      showToast(err?.response?.data?.message || t('profile.kybErr'), 'error');
+    } finally {
+      setOpeningKybDoc(false);
     }
   };
 
@@ -791,6 +861,15 @@ export default function ProfileSettingsPage() {
                         ? t('profile.activeStatus')
                         : t('profile.initializingStatus'),
                     },
+                    ...(isAdvertiser
+                      ? [
+                          {
+                            label: t('profile.kybStandingLabel'),
+                            ok: kybStatus === 'verified',
+                            detail: t(`profile.kybStatus.${kybStatus}`, kybStatus),
+                          },
+                        ]
+                      : []),
                     {
                       label: isViewer
                         ? t('profile.demographicCheckViewer')
@@ -957,6 +1036,122 @@ export default function ProfileSettingsPage() {
                 </div>
               </div>
               <StatusPill status={t('common.verified')} tone="emerald" />
+            </div>
+          )}
+
+          {/* Advertiser Business Verification (KYB) Card */}
+          {isAdvertiser && (
+            <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-display text-sm font-bold text-white">
+                      {t('profile.kybHeading')}
+                    </h3>
+                    <StatusPill
+                      status={t(`profile.kybStatus.${kybStatus}`, kybStatus)}
+                      tone={
+                        kybStatus === 'verified'
+                          ? 'emerald'
+                          : kybStatus === 'pending'
+                          ? 'amber'
+                          : kybStatus === 'rejected'
+                          ? 'rose'
+                          : 'neutral'
+                      }
+                    />
+                  </div>
+                  <p className="text-xs text-zinc-400 mt-0.5">{t('profile.kybDesc')}</p>
+                </div>
+
+                {user?.has_business_license && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    loading={openingKybDoc}
+                    onClick={handleOpenOwnKybDoc}
+                    className="bg-[#09090b] border-white/[0.1] text-zinc-200 hover:text-white rounded-lg text-xs shrink-0"
+                  >
+                    {t('profile.viewUploadedDoc')}
+                  </Button>
+                )}
+              </div>
+
+              {kybStatus === 'verified' && (
+                <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300">
+                  {t('profile.kybVerifiedNote')}
+                </div>
+              )}
+
+              {kybStatus === 'pending' && (
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200">
+                  {t('profile.kybPendingNote')}
+                </div>
+              )}
+
+              {kybStatus === 'rejected' && (
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200">
+                  {t('profile.kybRejectedNote', {
+                    reason: user?.kyb_rejection_reason || t('common.rejected'),
+                  })}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmitKyb} className="space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <TextInput
+                    label={t('profile.companyName')}
+                    placeholder={t('profile.companyPlaceholder')}
+                    value={kybCompanyInput}
+                    onChange={(e) => setKybCompanyInput(e.target.value)}
+                  />
+                  <TextInput
+                    label={t('profile.tinLabel')}
+                    placeholder={t('profile.tinPlaceholder')}
+                    value={tinNumberInput}
+                    onChange={(e) => setTinNumberInput(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="rounded-lg border border-dashed border-white/[0.14] bg-[#09090b] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-zinc-200">{t('profile.kybLicenseLabel')}</p>
+                    <p className="text-[11px] font-mono text-zinc-400 mt-0.5 truncate">
+                      {kybLicenseFile
+                        ? kybLicenseFile.name
+                        : user?.has_business_license
+                        ? t('profile.kybUploadedFileOnRecord')
+                        : 'PDF, PNG, JPG'}
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-semibold text-white cursor-pointer transition shrink-0">
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      className="sr-only"
+                      onChange={(e) => setKybLicenseFile(e.target.files?.[0] || null)}
+                    />
+                    {t('profile.kybChooseFile')}
+                  </label>
+                </div>
+
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="primary"
+                    loading={submittingKyb}
+                    disabled={submittingKyb}
+                    className="font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg"
+                  >
+                    {kybStatus === 'pending' || kybStatus === 'rejected' || kybStatus === 'verified'
+                      ? t('profile.kybResubmitBtn')
+                      : t('profile.kybSubmitBtn')}
+                  </Button>
+                </div>
+              </form>
             </div>
           )}
 

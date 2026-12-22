@@ -1,0 +1,314 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Modules\AuthIdentity\Models\User;
+use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
+use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Models\CampaignDeposit;
+use App\Shared\Enums\CampaignStatus;
+use App\Shared\Enums\UserRole;
+use App\Shared\Models\AuditLog;
+use App\Shared\Notifications\PlatformEventNotification;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AdvertiserKybAndAdReviewTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $advertiser;
+
+    private User $viewer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Notification::fake();
+        Storage::fake('local');
+
+        $this->admin = User::create([
+            'name' => 'Compliance Admin',
+            'phone' => '+251933100001',
+            'email' => 'compliance-admin@gursha.et',
+            'email_verified_at' => now(),
+            'password' => bcrypt('StrongPass123!'),
+            'role' => UserRole::ADMIN,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->advertiser = User::create([
+            'name' => 'Unverified Brand Rep',
+            'phone' => '+251922100002',
+            'email' => 'brand-kyb@gursha.et',
+            'email_verified_at' => now(),
+            'company_name' => 'Selam Foods PLC',
+            'password' => bcrypt('StrongPass123!'),
+            'role' => UserRole::ADVERTISER,
+            'phone_verified_at' => now(),
+        ]);
+
+        $this->viewer = User::create([
+            'name' => 'Verified Earner',
+            'phone' => '+251911100003',
+            'email' => 'viewer-kyb@gursha.et',
+            'email_verified_at' => now(),
+            'password' => bcrypt('StrongPass123!'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+    }
+
+    public function test_unverified_advertiser_deposit_queues_campaign_for_admin_review_and_blocks_premature_viewing(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Selam Biscuit Launch',
+            'video_url' => 'https://example.com/selam.mp4',
+            'budget' => 1000.00,
+            'remaining_budget' => 0.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::DRAFT,
+        ]);
+
+        $deposit = CampaignDeposit::create([
+            'campaign_id' => $campaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'CHAPA-KYB-PENDING-1',
+            'amount' => 1000.00,
+            'gateway' => 'chapa',
+            'status' => 'pending',
+        ]);
+
+        // Deposit settlement funds escrow cleanly but places an unverified advertiser's ad in PENDING_REVIEW
+        app(FinalizeCampaignDepositAction::class)->execute($deposit, 'CHAPA-REF-KYB-1');
+
+        $campaign->refresh();
+        $this->assertEquals(CampaignStatus::PENDING_REVIEW, $campaign->status);
+        $this->assertEquals(1000.00, (float) $campaign->remaining_budget);
+
+        Notification::assertSentTo(
+            $this->advertiser,
+            PlatformEventNotification::class,
+            fn (PlatformEventNotification $n): bool => $n->badge === 'Pending Ad Review'
+        );
+
+        // Hidden from viewer feed & viewer token generation while pending review
+        Sanctum::actingAs($this->viewer);
+        $this->getJson('/api/campaigns/feed')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->postJson("/api/campaigns/{$campaign->id}/token")
+            ->assertStatus(403);
+
+        // Owning advertiser cannot bypass moderation via self-service /status toggle
+        Sanctum::actingAs($this->advertiser);
+        $this->patchJson("/api/campaigns/{$campaign->id}/status", ['status' => 'active'])
+            ->assertStatus(422);
+
+        // Advertiser cannot self-approve via admin /review endpoint
+        $this->postJson("/api/campaigns/{$campaign->id}/review", ['action' => 'approve'])
+            ->assertStatus(403);
+
+        // Admin previews video via signed token endpoint, then approves & publishes live
+        Sanctum::actingAs($this->admin);
+        $this->postJson("/api/campaigns/{$campaign->id}/token")
+            ->assertOk()
+            ->assertJsonPath('data.campaign_id', $campaign->id);
+
+        $this->postJson("/api/campaigns/{$campaign->id}/review", [
+            'action' => 'approve',
+            'reason' => 'Ad creative matches local commercial policy.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', CampaignStatus::ACTIVE->value);
+
+        $campaign->refresh();
+        $this->assertEquals(CampaignStatus::ACTIVE, $campaign->status);
+        $this->assertSame((int) $this->admin->id, (int) $campaign->reviewed_by);
+        $this->assertNotNull($campaign->reviewed_at);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'CAMPAIGN_APPROVED',
+            'target_id' => $campaign->id,
+        ]);
+
+        // Viewer now sees the approved campaign cleanly in feed
+        Sanctum::actingAs($this->viewer);
+        $this->getJson('/api/campaigns/feed')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_admin_rejecting_pending_review_campaign_reconciles_escrow_and_logs_audit(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Disallowed Ad Clip',
+            'video_url' => 'https://example.com/disallowed.mp4',
+            'budget' => 750.00,
+            'remaining_budget' => 750.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::PENDING_REVIEW,
+        ]);
+
+        Sanctum::actingAs($this->admin);
+
+        // Reject without reason is blocked
+        $this->postJson("/api/campaigns/{$campaign->id}/review", ['action' => 'reject'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['reason']);
+
+        $this->postJson("/api/campaigns/{$campaign->id}/review", [
+            'action' => 'reject',
+            'reason' => 'Unverified medical claim violates broadcast guidelines.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', CampaignStatus::COMPLETED->value)
+            ->assertJsonPath('data.remaining_budget', 0)
+            ->assertJsonPath('data.refunded_amount', 750);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'CAMPAIGN_REJECTED',
+            'target_id' => $campaign->id,
+        ]);
+
+        Notification::assertSentTo(
+            $this->advertiser,
+            PlatformEventNotification::class,
+            fn (PlatformEventNotification $n): bool => $n->badge === 'Campaign Rejected'
+        );
+    }
+
+    public function test_advertiser_kyb_submission_review_and_instant_activation_workflow(): void
+    {
+        $validPdf = UploadedFile::fake()->createWithContent(
+            'trade-license.pdf',
+            "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF"
+        );
+        $spoofedPdf = UploadedFile::fake()->createWithContent('fake.pdf', 'not-a-real-pdf');
+
+        // Viewer cannot submit KYB documents
+        Sanctum::actingAs($this->viewer);
+        $this->post('/api/auth/advertiser/kyb', [
+            'tin_number' => '0041289451',
+            'business_license' => $validPdf,
+        ], ['Accept' => 'application/json'])->assertStatus(403);
+
+        // Advertiser invalid TIN & spoofed non-PDF file rejected
+        Sanctum::actingAs($this->advertiser);
+        $this->post('/api/auth/advertiser/kyb', [
+            'tin_number' => '123',
+            'business_license' => $spoofedPdf,
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['tin_number']);
+
+        $this->post('/api/auth/advertiser/kyb', [
+            'tin_number' => '0041289451',
+            'business_license' => $spoofedPdf,
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['business_license']);
+
+        // Valid Ethiopian 10-digit TIN + real PDF magic header succeeds
+        $this->post('/api/auth/advertiser/kyb', [
+            'company_name' => 'Selam Trading PLC',
+            'tin_number' => '0041-2894-51',
+            'business_license' => $validPdf,
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('data.kyb_status', 'pending')
+            ->assertJsonPath('data.tin_number', '0041289451')
+            ->assertJsonPath('data.has_business_license', true)
+            ->assertJsonPath('data.advertiser_verified', false);
+
+        $this->advertiser->refresh();
+        $this->assertNotNull($this->advertiser->business_license_path);
+        Storage::disk('local')->assertExists($this->advertiser->business_license_path);
+
+        // Non-owner viewer is blocked from reading advertiser KYB trade license
+        Sanctum::actingAs($this->viewer);
+        $this->get("/api/auth/advertiser/kyb/{$this->advertiser->id}/document", ['Accept' => 'application/json'])
+            ->assertStatus(403);
+
+        // Admin streams private KYB license document & declines once, then approves after resubmission
+        Sanctum::actingAs($this->admin);
+        $this->get("/api/auth/advertiser/kyb/{$this->advertiser->id}/document")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->getJson('/api/auth/admin/users?role=advertiser&kyb=pending')
+            ->assertOk()
+            ->assertJsonPath('summary.pending_kyb', 1);
+
+        $this->patchJson("/api/auth/admin/users/{$this->advertiser->id}/kyb", [
+            'action' => 'reject',
+            'reason' => 'License stamp corner cropped; please upload clear scan.',
+        ])->assertOk()
+            ->assertJsonPath('data.kyb_status', 'rejected')
+            ->assertJsonPath('data.advertiser_verified', false);
+
+        Notification::assertSentTo(
+            $this->advertiser,
+            PlatformEventNotification::class,
+            fn (PlatformEventNotification $n): bool => $n->badge === 'KYB Action Needed'
+        );
+
+        // Advertiser resubmits updated PNG license & Admin approves KYB
+        $validPng = UploadedFile::fake()->createWithContent(
+            'license-clear.png',
+            "\x89PNG\r\n\x1a\n" . str_repeat("\0", 64)
+        );
+        Sanctum::actingAs($this->advertiser);
+        $this->post('/api/auth/advertiser/kyb', [
+            'tin_number' => '0041289451',
+            'business_license' => $validPng,
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        Sanctum::actingAs($this->admin);
+        $this->patchJson("/api/auth/admin/users/{$this->advertiser->id}/kyb", [
+            'action' => 'approve',
+        ])->assertOk()
+            ->assertJsonPath('data.kyb_status', 'verified')
+            ->assertJsonPath('data.advertiser_verified', true);
+
+        $this->assertTrue(AuditLog::query()->where('action', 'ADVERTISER_KYB_APPROVED')->exists());
+        Notification::assertSentTo(
+            $this->advertiser,
+            PlatformEventNotification::class,
+            fn (PlatformEventNotification $n): bool => $n->badge === 'Verified Brand'
+        );
+
+        // Now future campaign deposit from this Verified Brand activates IMMEDIATELY without pending_review!
+        $instantCampaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Verified Brand Instant Spot',
+            'video_url' => 'https://example.com/instant.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 0.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::DRAFT,
+        ]);
+        $instantDeposit = CampaignDeposit::create([
+            'campaign_id' => $instantCampaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'CHAPA-VERIFIED-INSTANT',
+            'amount' => 500.00,
+            'gateway' => 'chapa',
+            'status' => 'pending',
+        ]);
+
+        app(FinalizeCampaignDepositAction::class)->execute($instantDeposit, 'CHAPA-REF-VERIFIED');
+
+        $instantCampaign->refresh();
+        $this->assertEquals(CampaignStatus::ACTIVE, $instantCampaign->status);
+    }
+}

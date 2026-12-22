@@ -8,8 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\AuthIdentity\Resources\UserResource;
 use App\Shared\Enums\UserRole;
+use App\Shared\Notifications\PlatformEventNotification;
 use App\Shared\Services\AuditLogger;
 use App\Shared\Support\ApiPagination;
+use App\Shared\Support\LifecycleNotifier;
 use App\Shared\Support\SessionPurger;
 use App\Shared\Support\SqlSearch;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +28,7 @@ class AdminUserController extends Controller
     {
         $role = strtolower(trim((string) $request->query('role', 'all')));
         $status = strtolower(trim((string) $request->query('status', 'all')));
+        $kyb = strtolower(trim((string) $request->query('kyb', 'all')));
         $search = trim((string) $request->query('q', ''));
         $perPage = ApiPagination::resolvePerPage($request, 25);
 
@@ -41,13 +44,18 @@ class AdminUserController extends Controller
             $query->whereNull('suspended_at');
         }
 
+        if (in_array($kyb, ['unverified', 'pending', 'verified', 'rejected'], true)) {
+            $query->where('kyb_status', $kyb);
+        }
+
         if ($search !== '') {
             $pattern = SqlSearch::likePattern($search);
             $query->where(function ($sub) use ($pattern): void {
                 $sub->whereRaw('LOWER(name) LIKE ?', [$pattern])
                     ->orWhereRaw('LOWER(phone) LIKE ?', [$pattern])
                     ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$pattern])
-                    ->orWhereRaw("LOWER(COALESCE(company_name, '')) LIKE ?", [$pattern]);
+                    ->orWhereRaw("LOWER(COALESCE(company_name, '')) LIKE ?", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(tin_number, '')) LIKE ?", [$pattern]);
             });
         }
 
@@ -59,6 +67,7 @@ class AdminUserController extends Controller
             ->selectRaw('COALESCE(SUM(CASE WHEN role = ? THEN 1 ELSE 0 END), 0) as advertisers', [UserRole::ADVERTISER->value])
             ->selectRaw('COALESCE(SUM(CASE WHEN role = ? THEN 1 ELSE 0 END), 0) as admins', [UserRole::ADMIN->value])
             ->selectRaw('COALESCE(SUM(CASE WHEN suspended_at IS NOT NULL THEN 1 ELSE 0 END), 0) as suspended')
+            ->selectRaw('COALESCE(SUM(CASE WHEN role = ? AND kyb_status = ? THEN 1 ELSE 0 END), 0) as pending_kyb', [UserRole::ADVERTISER->value, 'pending'])
             ->first();
 
         return response()->json([
@@ -70,6 +79,7 @@ class AdminUserController extends Controller
                 'advertisers' => (int) ($summaryRow->advertisers ?? 0),
                 'admins' => (int) ($summaryRow->admins ?? 0),
                 'suspended' => (int) ($summaryRow->suspended ?? 0),
+                'pending_kyb' => (int) ($summaryRow->pending_kyb ?? 0),
             ],
         ], 200);
     }
@@ -175,6 +185,99 @@ class AdminUserController extends Controller
 
         return response()->json([
             'message' => $shouldSuspend ? 'User account suspended cleanly.' : 'User account reactivated.',
+            'data' => new UserResource($target->fresh()),
+        ], 200);
+    }
+
+    /**
+     * PATCH /api/auth/admin/users/{id}/kyb
+     * Approve or reject an advertiser's Ethiopian TIN and business registration submission.
+     */
+    public function reviewKyb(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'string', 'in:approve,reject'],
+            'reason' => ['required_if:action,reject', 'nullable', 'string', 'min:4', 'max:255'],
+        ]);
+
+        $target = User::findOrFail($id);
+
+        if (! $target->isAdvertiser()) {
+            return response()->json([
+                'message' => 'Business KYB verification applies only to advertiser accounts.',
+            ], 422);
+        }
+
+        $action = $validated['action'];
+
+        if ($action === 'approve') {
+            if (empty($target->tin_number) || empty($target->business_license_path)) {
+                return response()->json([
+                    'message' => 'Advertiser must submit both Ethiopian TIN and a business license document before approval.',
+                ], 422);
+            }
+
+            $target->forceFill([
+                'kyb_status' => 'verified',
+                'advertiser_verified_at' => now(),
+                'kyb_rejection_reason' => null,
+            ])->save();
+
+            AuditLogger::record(
+                action: 'ADVERTISER_KYB_APPROVED',
+                targetType: User::class,
+                targetId: $target->id,
+                payload: [
+                    'company_name' => $target->company_name,
+                    'tin_number' => $target->tin_number,
+                ],
+                request: $request
+            );
+
+            LifecycleNotifier::notifyIfEmailVerified(
+                $target,
+                PlatformEventNotification::advertiserKybApproved(
+                    (string) ($target->company_name ?: $target->name),
+                    (string) $target->tin_number
+                )
+            );
+
+            return response()->json([
+                'message' => 'Advertiser business verification (KYB) approved cleanly.',
+                'data' => new UserResource($target->fresh()),
+            ], 200);
+        }
+
+        $reason = trim((string) $validated['reason']);
+
+        $target->forceFill([
+            'kyb_status' => 'rejected',
+            'advertiser_verified_at' => null,
+            'kyb_rejection_reason' => $reason,
+        ])->save();
+
+        AuditLogger::record(
+            action: 'ADVERTISER_KYB_REJECTED',
+            targetType: User::class,
+            targetId: $target->id,
+            payload: [
+                'company_name' => $target->company_name,
+                'tin_number' => $target->tin_number,
+                'reason' => $reason,
+            ],
+            request: $request
+        );
+
+        LifecycleNotifier::notifyIfEmailVerified(
+            $target,
+            PlatformEventNotification::advertiserKybRejected(
+                (string) ($target->company_name ?: $target->name),
+                $reason
+            )
+        );
+
+        return response()->json([
+            'message' => 'Advertiser business verification rejected cleanly.',
             'data' => new UserResource($target->fresh()),
         ], 200);
     }

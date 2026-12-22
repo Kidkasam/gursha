@@ -54,24 +54,33 @@ class FinalizeCampaignDepositAction
 
             $campaign->remaining_budget = Money::fromETB((float) $campaign->remaining_budget)->add($depositMoney)->toDecimal();
 
+            $advertiser = $campaign->advertiser()->first();
             $wasActivated = false;
+            $queuedForReview = false;
+
             if ($campaign->status === CampaignStatus::DRAFT || $campaign->status === CampaignStatus::DEPLETED) {
-                $campaign->status = CampaignStatus::ACTIVE;
-                $wasActivated = true;
+                if ($advertiser !== null && $advertiser->isAdvertiserVerified()) {
+                    $campaign->status = CampaignStatus::ACTIVE;
+                    $wasActivated = true;
+                } else {
+                    $campaign->status = CampaignStatus::PENDING_REVIEW;
+                    $queuedForReview = true;
+                }
             }
 
             $campaign->save();
 
-            if ($wasActivated) {
+            if ($wasActivated || $queuedForReview) {
                 $campaignTitle = (string) $campaign->title;
                 $budgetEtb = number_format((float) $campaign->budget, 2);
                 $rewardEtb = number_format((float) $campaign->reward_per_view, 2);
-                $advertiser = $campaign->advertiser;
 
-                DB::afterCommit(static function () use ($advertiser, $campaignTitle, $budgetEtb, $rewardEtb): void {
+                DB::afterCommit(static function () use ($advertiser, $campaignTitle, $budgetEtb, $rewardEtb, $queuedForReview): void {
                     LifecycleNotifier::notifyIfEmailVerified(
                         $advertiser,
-                        PlatformEventNotification::campaignActivated($campaignTitle, $budgetEtb, $rewardEtb)
+                        $queuedForReview
+                            ? PlatformEventNotification::campaignPendingReview($campaignTitle, $budgetEtb, $rewardEtb)
+                            : PlatformEventNotification::campaignActivated($campaignTitle, $budgetEtb, $rewardEtb)
                     );
                 });
             }

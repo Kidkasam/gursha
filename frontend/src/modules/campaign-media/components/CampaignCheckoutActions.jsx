@@ -73,13 +73,14 @@ export default function CampaignCheckoutActions({
 
     setBusy(true);
     try {
+      let res;
       if (isMock) {
-        await confirmCampaignDepositApi({ tx_ref: reference });
+        res = await confirmCampaignDepositApi({ tx_ref: reference });
       } else {
-        await verifyCampaignDepositApi(reference);
+        res = await verifyCampaignDepositApi(reference);
       }
 
-      onActivated?.();
+      onActivated?.(res);
     } catch (err) {
       const fallbackErr = isMock
         ? lang === 'am'

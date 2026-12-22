@@ -30,6 +30,11 @@ export async function updateCampaignStatusApi(campaignId, status) {
   return response.data;
 }
 
+export async function reviewAdminCampaignApi(campaignId, payload) {
+  const response = await apiClient.post(`/campaigns/${campaignId}/review`, payload);
+  return response.data;
+}
+
 export async function fetchVideoPlaybackTokenApi(campaignId) {
   const response = await apiClient.post(`/campaigns/${campaignId}/token`);
   return response.data;

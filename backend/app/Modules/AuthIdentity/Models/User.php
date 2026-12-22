@@ -25,7 +25,10 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $email_verified_at
  * @property Carbon|null $phone_verified_at
  * @property Carbon|null $suspended_at
+ * @property Carbon|null $kyb_submitted_at
+ * @property Carbon|null $advertiser_verified_at
  * @property Carbon|null $birth_date
+ * @property Carbon|null $created_at
  * @property-read int|null $age
  * @property-read string|null $age_bracket
  */
@@ -45,6 +48,12 @@ class User extends Authenticatable implements CanResetPasswordContract
         'suspended_at',
         'suspension_reason',
         'company_name',
+        'tin_number',
+        'business_license_path',
+        'kyb_status',
+        'kyb_submitted_at',
+        'advertiser_verified_at',
+        'kyb_rejection_reason',
         'gender',
         'birth_date',
         'city',
@@ -63,6 +72,8 @@ class User extends Authenticatable implements CanResetPasswordContract
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'suspended_at' => 'datetime',
+            'kyb_submitted_at' => 'datetime',
+            'advertiser_verified_at' => 'datetime',
             'telegram_user_id' => 'integer',
             'birth_date' => 'date',
         ];
@@ -101,6 +112,12 @@ class User extends Authenticatable implements CanResetPasswordContract
     public function isAdvertiser(): bool
     {
         return $this->role === UserRole::ADVERTISER;
+    }
+
+    public function isAdvertiserVerified(): bool
+    {
+        return $this->kyb_status === 'verified'
+            || ($this->advertiser_verified_at !== null && $this->kyb_status !== 'rejected');
     }
 
     public function isAdmin(): bool

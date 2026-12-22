@@ -53,6 +53,8 @@ class ChapaTestModeIntegrationTest extends TestCase
             'password' => 'password123',
             'role' => UserRole::ADVERTISER,
             'phone_verified_at' => now(),
+            'kyb_status' => 'verified',
+            'advertiser_verified_at' => now(),
         ]);
 
         $this->otherAdvertiser = User::create([
@@ -61,6 +63,8 @@ class ChapaTestModeIntegrationTest extends TestCase
             'password' => 'password123',
             'role' => UserRole::ADVERTISER,
             'phone_verified_at' => now(),
+            'kyb_status' => 'verified',
+            'advertiser_verified_at' => now(),
         ]);
 
         $this->viewer = User::create([

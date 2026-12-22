@@ -56,6 +56,8 @@ class PayoutWebhookTest extends TestCase
             'password' => bcrypt('password123'),
             'role' => UserRole::ADVERTISER,
             'phone_verified_at' => now(),
+            'kyb_status' => 'verified',
+            'advertiser_verified_at' => now(),
         ]);
     }
 

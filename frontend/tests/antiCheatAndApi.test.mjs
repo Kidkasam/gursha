@@ -14,6 +14,7 @@ const {
   fetchCampaignFeedApi,
   fetchManagedCampaignsApi,
   closeCampaignApi,
+  reviewAdminCampaignApi,
 } = await import('@/modules/campaign-media/api/campaignApi.js');
 const {
   fetchPayoutQueueApi,
@@ -27,6 +28,9 @@ const {
   fetchAdminUsersApi,
   updateAdminUserRoleApi,
   updateAdminUserSuspensionApi,
+  submitAdvertiserKybApi,
+  reviewAdminAdvertiserKybApi,
+  fetchAdvertiserKybDocumentBlobApi,
 } = await import('@/modules/auth-identity/api/authApi.js');
 const {
   fetchSupportTicketsApi,
@@ -143,6 +147,10 @@ test('email verification and admin user/operations API wrappers target expected 
     await exportPayoutBatchApi({ ids: [21, 22] });
     await confirmPayoutBatchApi({ batch_reference: 'BATCH-1', gateway_reference: 'BULK-1' });
     await closeCampaignApi(44, 'Ended early');
+    await submitAdvertiserKybApi({ tin: '0041289451' });
+    await fetchAdvertiserKybDocumentBlobApi(7);
+    await reviewAdminAdvertiserKybApi(7, { action: 'approve' });
+    await reviewAdminCampaignApi(44, { action: 'approve' });
     await reportClientError({ error: new Error('Chunk load error'), component: 'ErrorBoundary' });
     await reportClientError({ error: new Error('Chunk load error'), component: 'ErrorBoundary' });
 
@@ -165,6 +173,10 @@ test('email verification and admin user/operations API wrappers target expected 
         'post /payouts/admin/batch/export',
         'post /payouts/admin/batch/confirm',
         'post /campaigns/44/close',
+        'post /auth/advertiser/kyb',
+        'get /auth/advertiser/kyb/7/document',
+        'patch /auth/admin/users/7/kyb',
+        'post /campaigns/44/review',
         'post /monitoring/client-error',
       ]
     );

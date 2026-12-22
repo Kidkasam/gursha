@@ -26,6 +26,9 @@ class RegisterViewerAction
         $companyName = isset($data['company_name']) && trim((string) $data['company_name']) !== ''
             ? trim((string) $data['company_name'])
             : null;
+        $tinNumber = isset($data['tin_number']) && trim((string) $data['tin_number']) !== ''
+            ? trim((string) $data['tin_number'])
+            : null;
 
         $user = User::create([
             'name' => $data['name'],
@@ -34,6 +37,8 @@ class RegisterViewerAction
             'password' => $data['password'],
             'role' => $role,
             'company_name' => $companyName,
+            'tin_number' => $role === UserRole::ADVERTISER ? $tinNumber : null,
+            'kyb_status' => 'unverified',
             'gender' => $data['gender'] ?? null,
             'birth_date' => $data['birth_date'] ?? null,
             'city' => $data['city'] ?? null,
