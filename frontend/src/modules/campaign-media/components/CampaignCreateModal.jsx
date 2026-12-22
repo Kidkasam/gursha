@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Modal,
@@ -32,45 +32,63 @@ const ETHIOPIAN_CITIES = [
 
 const QUIZ_LETTERS = ['A', 'B', 'C', 'D'];
 
-function probeVideoFileDuration(file) {
-  if (typeof document === 'undefined' || typeof URL === 'undefined' || !file) {
+function probeVideoMetadataDuration(src, onCleanup = null, timeoutMs = 5000) {
+  if (typeof document === 'undefined' || !src) {
+    onCleanup?.();
     return Promise.resolve(null);
   }
+
   return new Promise((resolve) => {
-    const objectUrl = URL.createObjectURL(file);
     const videoEl = document.createElement('video');
     videoEl.preload = 'metadata';
 
-    const cleanup = () => {
+    let settled = false;
+    const finish = (secs) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      videoEl.onloadedmetadata = null;
+      videoEl.onerror = null;
       videoEl.removeAttribute('src');
       videoEl.load();
-      URL.revokeObjectURL(objectUrl);
+      onCleanup?.();
+      resolve(secs);
     };
 
-    const timer = setTimeout(() => {
-      cleanup();
-      resolve(null);
-    }, 5000);
+    const timer = setTimeout(() => finish(null), timeoutMs);
 
     videoEl.onloadedmetadata = () => {
-      clearTimeout(timer);
       const raw = Number(videoEl.duration);
-      cleanup();
       if (Number.isFinite(raw) && raw > 0) {
-        resolve(Math.max(5, Math.min(300, Math.round(raw))));
+        finish(Math.max(5, Math.min(300, Math.floor(raw))));
       } else {
-        resolve(null);
+        finish(null);
       }
     };
 
-    videoEl.onerror = () => {
-      clearTimeout(timer);
-      cleanup();
-      resolve(null);
-    };
-
-    videoEl.src = objectUrl;
+    videoEl.onerror = () => finish(null);
+    videoEl.src = src;
   });
+}
+
+function probeVideoFileDuration(file) {
+  if (typeof URL === 'undefined' || !file) {
+    return Promise.resolve(null);
+  }
+  const objectUrl = URL.createObjectURL(file);
+  return probeVideoMetadataDuration(objectUrl, () => URL.revokeObjectURL(objectUrl));
+}
+
+function probeVideoUrlDuration(rawUrl) {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return Promise.resolve(null);
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return Promise.resolve(null);
+  } catch {
+    return Promise.resolve(null);
+  }
+  return probeVideoMetadataDuration(trimmed, null, 7000);
 }
 
 export default function CampaignCreateModal({
@@ -128,6 +146,33 @@ export default function CampaignCreateModal({
   const [activatedOutcome, setActivatedOutcome] = useState('live');
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Probe remote MP4/WebM metadata so external short clips never keep a mismatched 30s watch target
+  useEffect(() => {
+    if (!isOpen || videoSourceMode !== 'url') return;
+
+    const trimmed = videoUrl.trim();
+    if (!trimmed) {
+      setDetectedDuration(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      probeVideoUrlDuration(trimmed).then((secs) => {
+        if (cancelled) return;
+        setDetectedDuration(secs);
+        if (secs) {
+          setDurationSeconds((prev) => (Number(prev) > secs ? secs : prev));
+        }
+      });
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, videoSourceMode, videoUrl]);
 
   const resetForm = () => {
     setModalPhase('form');
@@ -621,33 +666,36 @@ export default function CampaignCreateModal({
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           setVideoUrl(
                             'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'
-                          )
-                        }
+                          );
+                          setDurationSeconds(15);
+                        }}
                         className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                       >
-                        {lang === 'am' ? 'ቴሌብር (30 ሰ)' : 'Telebirr Ad (30s)'}
+                        {lang === 'am' ? 'ቴሌብር (15 ሰ)' : 'Telebirr Ad (15s)'}
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           setVideoUrl(
                             'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
-                          )
-                        }
+                          );
+                          setDurationSeconds(60);
+                        }}
                         className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                       >
                         {lang === 'am' ? 'አየር መንገድ (60 ሰ)' : 'Airlines Ad (60s)'}
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           setVideoUrl(
                             'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4'
-                          )
-                        }
+                          );
+                          setDurationSeconds(30);
+                        }}
                         className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
                       >
                         {lang === 'am' ? 'ታክሲ (30 ሰ)' : 'Ride Hailing (30s)'}

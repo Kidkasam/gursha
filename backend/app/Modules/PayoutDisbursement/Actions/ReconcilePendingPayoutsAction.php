@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\PayoutDisbursement\Actions;
 
-use App\Modules\PayoutDisbursement\Events\PayoutDisbursedEvent;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
+use App\Modules\PayoutDisbursement\Support\PayoutOutcomeRecorder;
 use App\Shared\Enums\PayoutMethod;
 use App\Shared\Enums\WithdrawalStatus;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +62,7 @@ class ReconcilePendingPayoutsAction
                             'processed_at' => now(),
                         ]);
 
-                        DB::afterCommit(fn () => PayoutDisbursedEvent::dispatch($locked));
+                        DB::afterCommit(fn () => PayoutOutcomeRecorder::notifyDisbursed($locked));
 
                         return true;
                     });

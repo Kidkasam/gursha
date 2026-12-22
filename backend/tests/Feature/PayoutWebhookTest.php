@@ -10,15 +10,18 @@ use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use App\Modules\LedgerWallet\Actions\CalculateAvailableBalanceAction;
 use App\Modules\LedgerWallet\Actions\CreditWalletRewardAction;
 use App\Modules\LedgerWallet\Actions\DebitWalletForWithdrawalAction;
+use App\Modules\PayoutDisbursement\Jobs\ProcessPayoutDisbursementJob;
 use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\PayoutMethod;
 use App\Shared\Enums\UserRole;
 use App\Shared\Enums\WithdrawalStatus;
+use App\Shared\Notifications\PlatformEventNotification;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class PayoutWebhookTest extends TestCase
@@ -375,5 +378,144 @@ class PayoutWebhookTest extends TestCase
         $withdrawal->refresh();
         $this->assertEquals(WithdrawalStatus::COMPLETED, $withdrawal->status);
         $this->assertNotNull($withdrawal->processed_at);
+    }
+
+    public function test_failed_async_payout_job_marks_rejected_and_refunds_viewer_wallet(): void
+    {
+        Notification::fake();
+
+        $this->user->forceFill([
+            'email' => 'viewer-refund@example.com',
+            'email_verified_at' => now(),
+        ])->save();
+
+        // Seed 300 ETB then debit two separate 120 ETB withdrawals (leaving 60 ETB available)
+        app(CreditWalletRewardAction::class)->execute($this->user->id, Money::fromETB(300.00), 'EARN-ASYNC-REFUND-BASE');
+        app(DebitWalletForWithdrawalAction::class)->execute($this->user->id, Money::fromETB(120.00), 'WD-ASYNC-FAIL-CHAPA');
+        app(DebitWalletForWithdrawalAction::class)->execute($this->user->id, Money::fromETB(120.00), 'WD-ASYNC-FAIL-AIRTIME');
+
+        $cbeWithdrawal = WithdrawalRequest::create([
+            'user_id' => $this->user->id,
+            'reference' => 'WD-ASYNC-FAIL-CHAPA',
+            'amount' => 120.00,
+            'method' => PayoutMethod::CBE_BIRR,
+            'account_number' => '100022334455',
+            'status' => WithdrawalStatus::PROCESSING,
+        ]);
+
+        $airtimeWithdrawal = WithdrawalRequest::create([
+            'user_id' => $this->user->id,
+            'reference' => 'WD-ASYNC-FAIL-AIRTIME',
+            'amount' => 120.00,
+            'method' => PayoutMethod::AIRTIME,
+            'account_number' => '+251911445566',
+            'status' => WithdrawalStatus::PROCESSING,
+        ]);
+
+        Http::fake([
+            'https://api.chapa.co/v1/transfers' => Http::response([
+                'status' => 'failed',
+                'message' => 'Beneficiary account validation failed',
+            ], 422),
+            'https://api.afromessage.com/api/airtime' => Http::response([
+                'acknowledge' => 'error',
+                'response' => ['message' => 'Carrier VAS service down'],
+            ], 502),
+        ]);
+
+        app()->detectEnvironment(fn () => 'production');
+        try {
+            config([
+                'services.chapa.secret_key' => 'CHASECK_TEST-async-fail',
+                'services.chapa.base_url' => 'https://api.chapa.co/v1',
+                'services.chapa.cbe_bank_code' => '128',
+                'services.chapa.force_http_in_tests' => true,
+                'services.airtime.driver' => 'afromessage',
+                'services.airtime.afromessage_token' => 'test_afromessage_vas_token',
+                'services.airtime.afromessage_url' => 'https://api.afromessage.com/api/airtime',
+            ]);
+
+            ProcessPayoutDisbursementJob::dispatchSync($cbeWithdrawal->id);
+            ProcessPayoutDisbursementJob::dispatchSync($airtimeWithdrawal->id);
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
+
+        $cbeWithdrawal->refresh();
+        $airtimeWithdrawal->refresh();
+
+        $this->assertEquals(WithdrawalStatus::REJECTED, $cbeWithdrawal->status);
+        $this->assertStringContainsString('Beneficiary account validation failed', (string) $cbeWithdrawal->failure_reason);
+
+        $this->assertEquals(WithdrawalStatus::REJECTED, $airtimeWithdrawal->status);
+        $this->assertStringContainsString('502', (string) $airtimeWithdrawal->failure_reason);
+
+        // Full 300.00 ETB must be restored to viewer's available ledger balance
+        $balance = app(CalculateAvailableBalanceAction::class)->execute($this->user->id);
+        $this->assertEquals(300.00, $balance->availableBalance->amount);
+
+        $this->assertDatabaseHas('wallet_ledgers', [
+            'user_id' => $this->user->id,
+            'reference' => 'REF-WD-ASYNC-FAIL-CHAPA',
+            'amount' => 120.00,
+        ]);
+        $this->assertDatabaseHas('wallet_ledgers', [
+            'user_id' => $this->user->id,
+            'reference' => 'REF-WD-ASYNC-FAIL-AIRTIME',
+            'amount' => 120.00,
+        ]);
+
+        Notification::assertSentTo($this->user, PlatformEventNotification::class, function ($notification) {
+            return str_contains($notification->subjectLine, 'WD-ASYNC-FAIL-CHAPA')
+                && str_contains($notification->badge, 'Reversed');
+        });
+        Notification::assertSentTo($this->user, PlatformEventNotification::class, function ($notification) {
+            return str_contains($notification->subjectLine, 'WD-ASYNC-FAIL-AIRTIME')
+                && str_contains($notification->badge, 'Reversed');
+        });
+    }
+
+    public function test_async_disbursement_and_reconcile_notify_verified_viewer_on_completion(): void
+    {
+        Notification::fake();
+
+        $this->user->forceFill([
+            'email' => 'viewer-paid@example.com',
+            'email_verified_at' => now(),
+        ])->save();
+
+        $withdrawal = WithdrawalRequest::create([
+            'user_id' => $this->user->id,
+            'reference' => 'WD-ASYNC-OK-01',
+            'amount' => 175.00,
+            'method' => PayoutMethod::CBE_BIRR,
+            'account_number' => '100022334455',
+            'status' => WithdrawalStatus::PROCESSING,
+        ]);
+
+        Http::fake([
+            'https://api.chapa.co/v1/transfers' => Http::response([
+                'status' => 'success',
+                'data' => ['reference' => 'CHAPA_TRANSFER_OK_01'],
+            ], 200),
+        ]);
+
+        config([
+            'services.chapa.secret_key' => 'CHASECK_TEST-async-ok',
+            'services.chapa.base_url' => 'https://api.chapa.co/v1',
+            'services.chapa.cbe_bank_code' => '128',
+            'services.chapa.force_http_in_tests' => true,
+        ]);
+
+        ProcessPayoutDisbursementJob::dispatchSync($withdrawal->id);
+
+        $withdrawal->refresh();
+        $this->assertEquals(WithdrawalStatus::COMPLETED, $withdrawal->status);
+        $this->assertSame('CHAPA_TRANSFER_OK_01', $withdrawal->gateway_reference);
+
+        Notification::assertSentTo($this->user, PlatformEventNotification::class, function ($notification) {
+            return str_contains($notification->subjectLine, 'WD-ASYNC-OK-01')
+                && str_contains($notification->badge, 'Disbursed');
+        });
     }
 }

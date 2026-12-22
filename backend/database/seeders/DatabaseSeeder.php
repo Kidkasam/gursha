@@ -71,6 +71,7 @@ class DatabaseSeeder extends Seeder
             [
                 'advertiser_id' => $advertiser->id,
                 'video_url' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+                'duration_seconds' => 15,
                 'budget' => 5000.00,
                 'remaining_budget' => 4950.00,
                 'reward_per_view' => 5.00,
@@ -108,6 +109,7 @@ class DatabaseSeeder extends Seeder
             [
                 'advertiser_id' => $advertiser->id,
                 'video_url' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+                'duration_seconds' => 60,
                 'budget' => 10000.00,
                 'remaining_budget' => 9800.00,
                 'reward_per_view' => 10.00,
@@ -145,6 +147,7 @@ class DatabaseSeeder extends Seeder
             [
                 'advertiser_id' => $advertiser->id,
                 'video_url' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+                'duration_seconds' => 30,
                 'budget' => 3000.00,
                 'remaining_budget' => 2900.00,
                 'reward_per_view' => 3.00,
