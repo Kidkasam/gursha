@@ -87,9 +87,17 @@ class AutoVerifyBankDepositAction
             'admin_note' => mb_substr($note, 0, 255),
         ]);
 
-        $finalized = $this->finalizer->execute($deposit, $deposit->gateway_reference);
+        $outcome = $this->finalizer->executeWithOutcome($deposit, $deposit->gateway_reference);
 
-        if (! $finalized) {
+        if ($outcome === FinalizeCampaignDepositAction::OUTCOME_HELD_FOR_MANUAL_REFUND) {
+            return [
+                'verified' => false,
+                'status' => 'closed',
+                'message' => 'Deposit settled after campaign closure and is held for manual refund/reassignment.',
+            ];
+        }
+
+        if ($outcome !== FinalizeCampaignDepositAction::OUTCOME_APPLIED) {
             return [
                 'verified' => false,
                 'status' => 'already_completed',

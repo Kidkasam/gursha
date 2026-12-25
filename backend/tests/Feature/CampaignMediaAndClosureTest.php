@@ -712,4 +712,190 @@ class CampaignMediaAndClosureTest extends TestCase
             'status' => 'pending',
         ]);
     }
+
+    public function test_finalize_deposit_outcome_distinguishes_already_completed_vs_closed_campaign_webhook(): void
+    {
+        $chapaSecret = 'test_chapa_outcome_secret_123';
+        config(['services.chapa.webhook_secret' => $chapaSecret]);
+
+        // 1. Direct already_completed race returns OUTCOME_ALREADY_COMPLETED and webhook reports already finalized
+        $activeCampaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Already Completed Outcome Campaign',
+            'video_url' => 'https://cdn.example.com/ok.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 0.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::DRAFT,
+        ]);
+
+        $completedDeposit = CampaignDeposit::create([
+            'campaign_id' => $activeCampaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'DEP-OUTCOME-OK-1',
+            'amount' => 500.00,
+            'currency' => 'ETB',
+            'gateway' => 'chapa',
+            'status' => 'pending',
+        ]);
+
+        $finalizer = app(FinalizeCampaignDepositAction::class);
+        $this->assertSame(
+            FinalizeCampaignDepositAction::OUTCOME_APPLIED,
+            $finalizer->executeWithOutcome($completedDeposit, 'CHAPA_OUTCOME_1')
+        );
+        $this->assertSame(
+            FinalizeCampaignDepositAction::OUTCOME_ALREADY_COMPLETED,
+            $finalizer->executeWithOutcome($completedDeposit, 'CHAPA_OUTCOME_1')
+        );
+
+        // Simulate stale model passed directly into webhook controller before refresh sees status=completed
+        $staleDeposit = CampaignDeposit::findOrFail($completedDeposit->id);
+        $staleDeposit->status = 'pending';
+        $payloadOk = (string) json_encode([
+            'tx_ref' => 'DEP-OUTCOME-OK-1',
+            'status' => 'success',
+            'amount' => 500.00,
+            'currency' => 'ETB',
+            'data' => ['id' => 'CHAPA_OUTCOME_1'],
+        ]);
+        $sigOk = hash_hmac('sha256', $payloadOk, $chapaSecret);
+
+        $this->call(
+            'POST',
+            '/api/campaigns/webhooks/deposit/chapa',
+            [],
+            [],
+            [],
+            ['HTTP_X_CHAPA_SIGNATURE' => $sigOk, 'CONTENT_TYPE' => 'application/json'],
+            $payloadOk
+        )->assertOk()
+            ->assertJson(['message' => 'Deposit already finalized.']);
+
+        // 2. Closed campaign returns OUTCOME_HELD_FOR_MANUAL_REFUND and webhook responds accordingly
+        $closedCampaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Closed Late Deposit Campaign',
+            'video_url' => 'https://cdn.example.com/closed-late.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 0.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::COMPLETED,
+            'closed_at' => now(),
+        ]);
+
+        CampaignDeposit::create([
+            'campaign_id' => $closedCampaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'DEP-OUTCOME-CLOSED-1',
+            'amount' => 500.00,
+            'currency' => 'ETB',
+            'gateway' => 'chapa',
+            'status' => 'failed',
+        ]);
+
+        $payloadClosed = (string) json_encode([
+            'tx_ref' => 'DEP-OUTCOME-CLOSED-1',
+            'status' => 'success',
+            'amount' => 500.00,
+            'currency' => 'ETB',
+            'data' => ['id' => 'CHAPA_LATE_99'],
+        ]);
+        $sigClosed = hash_hmac('sha256', $payloadClosed, $chapaSecret);
+
+        $this->call(
+            'POST',
+            '/api/campaigns/webhooks/deposit/chapa',
+            [],
+            [],
+            [],
+            ['HTTP_X_CHAPA_SIGNATURE' => $sigClosed, 'CONTENT_TYPE' => 'application/json'],
+            $payloadClosed
+        )->assertOk()
+            ->assertJson(['message' => 'Deposit recorded for manual refund because the campaign is already closed.']);
+    }
+
+    public function test_deposit_unique_index_migration_preflight_throws_clear_error_on_legacy_duplicates(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Legacy Dup Preflight Campaign',
+            'video_url' => 'https://cdn.example.com/dup-preflight.mp4',
+            'budget' => 200,
+            'remaining_budget' => 0,
+            'reward_per_view' => 2.0,
+            'status' => CampaignStatus::DRAFT,
+        ]);
+
+        $migration = require app_path('Modules/CampaignMedia/Database/Migrations/2026_12_22_000004_add_case_insensitive_bank_ref_index_to_campaign_deposits_table.php');
+        $migration->down();
+
+        try {
+            $first = CampaignDeposit::create([
+                'campaign_id' => $campaign->id,
+                'advertiser_id' => $this->advertiser->id,
+                'reference' => 'BANK-PREFLIGHT-1',
+                'amount' => 200,
+                'gateway' => 'manual_bank',
+                'gateway_reference' => 'FT261222PREFLIGHT',
+                'status' => 'pending',
+            ]);
+            $second = CampaignDeposit::create([
+                'campaign_id' => $campaign->id,
+                'advertiser_id' => $this->advertiser->id,
+                'reference' => 'BANK-PREFLIGHT-2',
+                'amount' => 200,
+                'gateway' => 'manual_bank',
+                'gateway_reference' => 'ft261222preflight',
+                'status' => 'pending',
+            ]);
+
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage("manual_bank:FT261222PREFLIGHT => ids [{$first->id}, {$second->id}]");
+            $migration->up();
+        } finally {
+            CampaignDeposit::whereIn('reference', ['BANK-PREFLIGHT-1', 'BANK-PREFLIGHT-2'])->delete();
+            $migration->up();
+        }
+    }
+
+    public function test_campaign_upload_handles_ini_size_limit_and_storage_errors_cleanly(): void
+    {
+        Sanctum::actingAs($this->advertiser);
+
+        // Simulated PHP UPLOAD_ERR_INI_SIZE upload returns HTTP 413 JSON with video error field
+        $tmpPath = tempnam(sys_get_temp_dir(), 'gursha_ini_err_');
+        $this->assertNotFalse($tmpPath);
+        file_put_contents($tmpPath, 'dummy');
+
+        try {
+            $oversizedFile = new UploadedFile(
+                $tmpPath,
+                'oversized.mp4',
+                'video/mp4',
+                UPLOAD_ERR_INI_SIZE,
+                true
+            );
+
+            $this->post('/api/campaigns/media', ['video' => $oversizedFile], ['Accept' => 'application/json'])
+                ->assertStatus(413)
+                ->assertJsonValidationErrors(['video']);
+        } finally {
+            @unlink($tmpPath);
+        }
+
+        // Simulated storage outage returns clean JSON 500 rather than leaking uncaught Flysystem errors
+        $mp4Header = (string) hex2bin('000000146674797069736f6d0000020069736f6d') . pack('N', 24) . 'mdat' . str_repeat('a', 16);
+        $validVideo = UploadedFile::fake()->createWithContent('spot.mp4', $mp4Header);
+
+        $mockDisk = \Mockery::mock();
+        $mockDisk->shouldReceive('putFileAs')->once()->andThrow(new \RuntimeException('B2 object store timeout'));
+        Storage::shouldReceive('disk')->with('local')->andReturn($mockDisk);
+
+        $this->post('/api/campaigns/media', ['video' => $validVideo], ['Accept' => 'application/json'])
+            ->assertStatus(500)
+            ->assertJson([
+                'message' => 'Video storage could not complete the upload. Please retry or use an HTTPS Stream URL.',
+            ]);
+    }
 }

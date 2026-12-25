@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import {
   changePasswordApi,
@@ -16,12 +16,14 @@ import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
 import {
   Button,
+  Modal,
   TextInput,
   Dropdown,
   SlidingTabs,
   StatusPill,
   IconUser,
   IconShieldCheck,
+  IconAlertCircle,
   IconBuilding,
   IconWallet,
   IconZap,
@@ -30,13 +32,17 @@ import {
   IconSettings,
 } from '@/shared/ui';
 import {
+  extractApiErrorMessage,
+  extractApiFieldErrors,
   formatDate,
+  formatFileSize,
   formatMonthYear,
   formatETB,
   getHomeRouteForRole,
   getPortalLabelForRole,
   getRoleDisplayTitle,
   normalizeRole,
+  validateKybDocumentFile,
 } from '@/shared/utils';
 
 export default function ProfileSettingsPage() {
@@ -66,7 +72,18 @@ export default function ProfileSettingsPage() {
   const homeRoute = getHomeRouteForRole(role);
   const homeLabel = t(`common.portals.${role}`, getPortalLabelForRole(role));
 
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'edit' | 'security'
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const params = new URLSearchParams(location.search);
+      const tab = params.get('tab');
+      if (tab === 'overview' || tab === 'edit' || tab === 'security') return tab;
+      if (location.hash === '#kyb') return 'security';
+    } catch {
+      // ignore SSR/location fallback
+    }
+    return 'overview';
+  }); // 'overview' | 'edit' | 'security'
   const [copiedId, setCopiedId] = useState(false);
 
   // Role-scoped live summary data
@@ -94,11 +111,42 @@ export default function ProfileSettingsPage() {
   const [devVerifyUrl, setDevVerifyUrl] = useState('');
 
   // Advertiser KYB state
+  const kybLicenseInputRef = useRef(null);
   const [tinNumberInput, setTinNumberInput] = useState(user?.tin_number || '');
   const [kybCompanyInput, setKybCompanyInput] = useState(user?.company_name || '');
   const [kybLicenseFile, setKybLicenseFile] = useState(null);
+  const [kybErrors, setKybErrors] = useState({});
   const [submittingKyb, setSubmittingKyb] = useState(false);
   const [openingKybDoc, setOpeningKybDoc] = useState(false);
+  const [kybDocModalOpen, setKybDocModalOpen] = useState(false);
+  const [kybDocPreviewUrl, setKybDocPreviewUrl] = useState('');
+  const [kybDocMime, setKybDocMime] = useState('');
+  const [kybDocError, setKybDocError] = useState('');
+
+  // Sync deep-link ?tab=security#kyb query/hash params on navigation
+  useEffect(() => {
+    const params = new URLSearchParams(location.search || '');
+    const tabParam = params.get('tab');
+    const wantsKyb = location.hash === '#kyb';
+    if (wantsKyb) {
+      setActiveTab('security');
+      if (typeof document !== 'undefined') {
+        requestAnimationFrame(() => {
+          document.getElementById('kyb')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      }
+    } else if (tabParam === 'overview' || tabParam === 'edit' || tabParam === 'security') {
+      setActiveTab(tabParam);
+    }
+  }, [location.search, location.hash]);
+
+  useEffect(() => {
+    return () => {
+      if (kybDocPreviewUrl) {
+        URL.revokeObjectURL(kybDocPreviewUrl);
+      }
+    };
+  }, [kybDocPreviewUrl]);
 
   // Sync form inputs when fresh user object arrives from /auth/me
   useEffect(() => {
@@ -196,15 +244,74 @@ export default function ProfileSettingsPage() {
     }
   };
 
-  const handleSubmitKyb = async (e) => {
-    e.preventDefault();
-    const cleanTin = String(tinNumberInput || '').replace(/[\s-]+/g, '').trim();
-    if (!/^\d{10}$/.test(cleanTin)) {
-      showToast(t('profile.kybInvalidTinErr'), 'error');
+  const openKybSection = () => {
+    setActiveTab('security');
+    if (typeof document !== 'undefined') {
+      requestAnimationFrame(() => {
+        document.getElementById('kyb')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  };
+
+  const handleKybFileChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    if (!file) return;
+
+    const check = validateKybDocumentFile(file);
+    if (!check.ok) {
+      const msg =
+        check.errorType === 'size'
+          ? t('profile.kybFileTooLargeErr', { size: formatFileSize(file.size) })
+          : t('profile.kybFileTypeErr');
+      setKybLicenseFile(null);
+      setKybErrors((prev) => ({ ...prev, business_license: msg, general: '' }));
+      e.target.value = '';
+      showToast(msg, 'error');
       return;
     }
+
+    setKybLicenseFile(file);
+    setKybErrors((prev) => ({ ...prev, business_license: '', general: '' }));
+  };
+
+  const clearSelectedKybFile = () => {
+    setKybLicenseFile(null);
+    if (kybLicenseInputRef.current) {
+      kybLicenseInputRef.current.value = '';
+    }
+    setKybErrors((prev) => ({ ...prev, business_license: '' }));
+  };
+
+  const handleSubmitKyb = async (e) => {
+    e.preventDefault();
+    setKybErrors({});
+
+    const nextErrs = {};
+    const trimmedCompany = String(kybCompanyInput || '').trim();
+    if (!user?.company_name && trimmedCompany.length < 2) {
+      nextErrs.company_name = t('profile.kybCompanyRequiredErr');
+    }
+
+    const cleanTin = String(tinNumberInput || '').replace(/[\s-]+/g, '').trim();
+    if (!/^\d{10}$/.test(cleanTin)) {
+      nextErrs.tin_number = t('profile.kybInvalidTinErr');
+    }
+
     if (!user?.has_business_license && !kybLicenseFile) {
-      showToast(t('profile.kybFileRequiredErr'), 'error');
+      nextErrs.business_license = t('profile.kybFileRequiredErr');
+    } else if (kybLicenseFile) {
+      const fileCheck = validateKybDocumentFile(kybLicenseFile);
+      if (!fileCheck.ok) {
+        nextErrs.business_license =
+          fileCheck.errorType === 'size'
+            ? t('profile.kybFileTooLargeErr', { size: formatFileSize(kybLicenseFile.size) })
+            : t('profile.kybFileTypeErr');
+      }
+    }
+
+    if (Object.keys(nextErrs).length > 0) {
+      setKybErrors(nextErrs);
+      showToast(Object.values(nextErrs)[0], 'error');
       return;
     }
 
@@ -212,8 +319,8 @@ export default function ProfileSettingsPage() {
     try {
       const formData = new FormData();
       formData.append('tin_number', cleanTin);
-      if (kybCompanyInput.trim()) {
-        formData.append('company_name', kybCompanyInput.trim());
+      if (trimmedCompany) {
+        formData.append('company_name', trimmedCompany);
       }
       if (kybLicenseFile) {
         formData.append('business_license', kybLicenseFile);
@@ -227,26 +334,52 @@ export default function ProfileSettingsPage() {
         await refreshUser?.();
       }
       setKybLicenseFile(null);
+      if (kybLicenseInputRef.current) {
+        kybLicenseInputRef.current.value = '';
+      }
       showToast(t('profile.kybSubmittedToast'), 'success');
     } catch (err) {
-      const errs = err?.response?.data?.errors;
-      const firstErr = errs ? Object.values(errs).flat()[0] : null;
-      showToast(firstErr || err?.response?.data?.message || t('profile.kybErr'), 'error');
+      const fieldErrs = extractApiFieldErrors(err);
+      const generalMsg = extractApiErrorMessage(err, t('profile.kybErr'));
+      setKybErrors({
+        ...fieldErrs,
+        ...(Object.keys(fieldErrs).length === 0 ? { general: generalMsg } : {}),
+      });
+      showToast(generalMsg, 'error');
     } finally {
       setSubmittingKyb(false);
     }
   };
 
+  const closeOwnKybDocModal = () => {
+    if (kybDocPreviewUrl) {
+      URL.revokeObjectURL(kybDocPreviewUrl);
+    }
+    setKybDocModalOpen(false);
+    setKybDocPreviewUrl('');
+    setKybDocMime('');
+    setKybDocError('');
+  };
+
   const handleOpenOwnKybDoc = async () => {
     if (!user?.id || !user?.has_business_license) return;
+    if (kybDocPreviewUrl) {
+      URL.revokeObjectURL(kybDocPreviewUrl);
+      setKybDocPreviewUrl('');
+    }
+    setKybDocError('');
+    setKybDocMime('');
+    setKybDocModalOpen(true);
     setOpeningKybDoc(true);
     try {
       const blob = await fetchAdvertiserKybDocumentBlobApi(user.id);
       const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setKybDocPreviewUrl(url);
+      setKybDocMime(blob.type || '');
     } catch (err) {
-      showToast(err?.response?.data?.message || t('profile.kybErr'), 'error');
+      const msg = extractApiErrorMessage(err, t('profile.kybDocLoadErr'));
+      setKybDocError(msg);
+      showToast(msg, 'error');
     } finally {
       setOpeningKybDoc(false);
     }
@@ -716,6 +849,56 @@ export default function ProfileSettingsPage() {
         />
       )}
 
+      {/* Inline Alert if Advertiser Business Verification (KYB) Needs Completion */}
+      {isAdvertiser && kybStatus !== 'verified' && activeTab !== 'security' && (
+        <div
+          className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            kybStatus === 'rejected'
+              ? 'border-rose-500/35 bg-rose-500/[0.08]'
+              : 'border-amber-500/35 bg-amber-500/[0.08]'
+          }`}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                kybStatus === 'rejected'
+                  ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                  : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+              }`}
+            >
+              <IconShieldCheck className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white">
+                {kybStatus === 'pending'
+                  ? t('advertiser.kybBannerPendingTitle')
+                  : kybStatus === 'rejected'
+                  ? t('advertiser.kybBannerRejectedTitle')
+                  : t('advertiser.kybBannerUnverifiedTitle')}
+              </p>
+              <p className="text-[11px] text-zinc-300 mt-0.5 leading-relaxed">
+                {kybStatus === 'pending'
+                  ? t('advertiser.kybBannerPendingBody', { tin: user?.tin_number || '—' })
+                  : kybStatus === 'rejected'
+                  ? t('profile.kybRejectedNote', {
+                      reason: user?.kyb_rejection_reason || t('common.rejected'),
+                    })
+                  : t('advertiser.kybBannerUnverifiedBody')}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={openKybSection}
+            className="bg-[#09090b] border-white/[0.14] text-amber-200 hover:text-white rounded-lg text-xs shrink-0"
+          >
+            {t('advertiser.kybOpenSettingsBtn')}
+          </Button>
+        </div>
+      )}
+
       {/* ========================================================
           2. SECTION TAB BAR (Overview | Edit Profile | Verification & Security)
           ======================================================== */}
@@ -867,6 +1050,16 @@ export default function ProfileSettingsPage() {
                             label: t('profile.kybStandingLabel'),
                             ok: kybStatus === 'verified',
                             detail: t(`profile.kybStatus.${kybStatus}`, kybStatus),
+                            action:
+                              kybStatus !== 'verified' ? (
+                                <button
+                                  type="button"
+                                  onClick={openKybSection}
+                                  className="text-[11px] font-mono text-amber-300 hover:text-amber-200 underline underline-offset-4"
+                                >
+                                  {t('profile.kybCompleteAction')}
+                                </button>
+                              ) : null,
                           },
                         ]
                       : []),
@@ -886,13 +1079,16 @@ export default function ProfileSettingsPage() {
                   ].map((check) => (
                     <div
                       key={check.label}
-                      className="flex items-center justify-between py-2.5 text-xs"
+                      className="flex items-center justify-between gap-2 py-2.5 text-xs"
                     >
                       <span className="text-zinc-300 font-medium">{check.label}</span>
-                      <StatusPill
-                        status={check.detail}
-                        tone={check.ok ? 'emerald' : 'amber'}
-                      />
+                      <div className="flex items-center gap-2 shrink-0">
+                        {check.action}
+                        <StatusPill
+                          status={check.detail}
+                          tone={check.ok ? 'emerald' : 'amber'}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1041,7 +1237,10 @@ export default function ProfileSettingsPage() {
 
           {/* Advertiser Business Verification (KYB) Card */}
           {isAdvertiser && (
-            <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4">
+            <div
+              id="kyb"
+              className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4 scroll-mt-6"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1086,7 +1285,9 @@ export default function ProfileSettingsPage() {
 
               {kybStatus === 'pending' && (
                 <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200">
-                  {t('profile.kybPendingNote')}
+                  {user?.kyb_submitted_at
+                    ? t('profile.kybSubmittedDateNote', { date: formatDate(user.kyb_submitted_at) })
+                    : t('profile.kybPendingNote')}
                 </div>
               )}
 
@@ -1098,43 +1299,100 @@ export default function ProfileSettingsPage() {
                 </div>
               )}
 
+              {kybErrors.general && (
+                <div className="p-3 rounded-lg bg-rose-950/60 border border-rose-500/35 text-xs text-rose-300 flex items-center gap-2">
+                  <IconAlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{kybErrors.general}</span>
+                </div>
+              )}
+
               <form onSubmit={handleSubmitKyb} className="space-y-3.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <TextInput
                     label={t('profile.companyName')}
                     placeholder={t('profile.companyPlaceholder')}
                     value={kybCompanyInput}
-                    onChange={(e) => setKybCompanyInput(e.target.value)}
+                    onChange={(e) => {
+                      setKybCompanyInput(e.target.value);
+                      setKybErrors((prev) => ({ ...prev, company_name: '' }));
+                    }}
+                    error={kybErrors.company_name}
+                    required={!user?.company_name}
                   />
-                  <TextInput
-                    label={t('profile.tinLabel')}
-                    placeholder={t('profile.tinPlaceholder')}
-                    value={tinNumberInput}
-                    onChange={(e) => setTinNumberInput(e.target.value)}
-                    required
-                  />
+                  <div>
+                    <TextInput
+                      label={t('profile.tinLabel')}
+                      placeholder={t('profile.tinPlaceholder')}
+                      value={tinNumberInput}
+                      inputMode="numeric"
+                      maxLength={14}
+                      onChange={(e) => {
+                        setTinNumberInput(e.target.value);
+                        setKybErrors((prev) => ({ ...prev, tin_number: '' }));
+                      }}
+                      error={kybErrors.tin_number}
+                      required
+                    />
+                    <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 mt-1 px-0.5">
+                      <span>{t('auth.tinHelpNote')}</span>
+                      <span
+                        className={`shrink-0 ml-2 ${
+                          tinNumberInput.replace(/[\s-]+/g, '').length === 10
+                            ? 'text-emerald-400'
+                            : 'text-zinc-400'
+                        }`}
+                      >
+                        {t('auth.tinDigitsCounter', {
+                          count: tinNumberInput.replace(/\D+/g, '').length,
+                        })}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="rounded-lg border border-dashed border-white/[0.14] bg-[#09090b] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-zinc-200">{t('profile.kybLicenseLabel')}</p>
-                    <p className="text-[11px] font-mono text-zinc-400 mt-0.5 truncate">
-                      {kybLicenseFile
-                        ? kybLicenseFile.name
-                        : user?.has_business_license
-                        ? t('profile.kybUploadedFileOnRecord')
-                        : 'PDF, PNG, JPG'}
-                    </p>
+                <div>
+                  <div
+                    className={`rounded-lg border border-dashed bg-[#09090b] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      kybErrors.business_license ? 'border-rose-500/60' : 'border-white/[0.14]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-zinc-200">{t('profile.kybLicenseLabel')}</p>
+                      <p className="text-[11px] font-mono text-zinc-400 mt-0.5 truncate">
+                        {kybLicenseFile
+                          ? `${kybLicenseFile.name} (${formatFileSize(kybLicenseFile.size)})`
+                          : user?.has_business_license
+                          ? t('profile.kybUploadedFileOnRecord')
+                          : 'PDF, PNG, JPG'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {kybLicenseFile && (
+                        <button
+                          type="button"
+                          onClick={clearSelectedKybFile}
+                          className="px-2.5 py-1.5 rounded-lg border border-white/[0.08] text-[11px] font-mono text-zinc-400 hover:text-white"
+                        >
+                          {t('profile.kybClearFile')}
+                        </button>
+                      )}
+                      <label className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-semibold text-white cursor-pointer transition shrink-0">
+                        <input
+                          ref={kybLicenseInputRef}
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                          className="sr-only"
+                          onChange={handleKybFileChange}
+                        />
+                        {t('profile.kybChooseFile')}
+                      </label>
+                    </div>
                   </div>
-                  <label className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-semibold text-white cursor-pointer transition shrink-0">
-                    <input
-                      type="file"
-                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                      className="sr-only"
-                      onChange={(e) => setKybLicenseFile(e.target.files?.[0] || null)}
-                    />
-                    {t('profile.kybChooseFile')}
-                  </label>
+                  {kybErrors.business_license && (
+                    <span className="text-[11px] font-medium text-red-400 mt-1 block">
+                      {kybErrors.business_license}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex justify-end">
@@ -1328,6 +1586,69 @@ export default function ProfileSettingsPage() {
           </div>
         </div>
       )}
+
+      {/* Inline Advertiser KYB License Preview Modal (Popup-Blocker Safe) */}
+      <Modal
+        isOpen={kybDocModalOpen}
+        onClose={closeOwnKybDocModal}
+        maxWidth="max-w-xl"
+        title={t('profile.kybDocModalTitle', {
+          brand: user?.company_name || user?.name || '',
+        })}
+      >
+        <div className="space-y-4">
+          {openingKybDoc ? (
+            <p className="text-xs font-mono text-zinc-400 py-8 text-center">{t('common.loading')}</p>
+          ) : kybDocError ? (
+            <div className="p-3 rounded-lg bg-rose-950/60 border border-rose-500/35 text-xs text-rose-200 flex items-center gap-2">
+              <IconAlertCircle className="w-4 h-4 shrink-0" />
+              <span>{kybDocError}</span>
+            </div>
+          ) : !kybDocPreviewUrl ? (
+            <p className="text-xs text-zinc-500 py-4 text-center">{t('adminUsers.kybNoDocument')}</p>
+          ) : kybDocMime.startsWith('image/') ? (
+            <img
+              src={kybDocPreviewUrl}
+              alt={t('profile.kybLicenseLabel')}
+              className="max-h-80 w-full object-contain rounded-lg border border-white/[0.08] bg-black"
+            />
+          ) : (
+            <iframe
+              title={t('profile.kybLicenseLabel')}
+              src={kybDocPreviewUrl}
+              className="w-full h-80 rounded-lg border border-white/[0.08] bg-white"
+            />
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+            {kybDocPreviewUrl ? (
+              <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+                <a
+                  href={kybDocPreviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-400 hover:underline"
+                >
+                  {t('profile.kybDocOpenNewTab')}
+                </a>
+                <a
+                  href={kybDocPreviewUrl}
+                  download={`gursha-kyb-${user?.id || 'license'}`}
+                  className="text-zinc-300 hover:text-white underline"
+                >
+                  {t('profile.kybDocDownload')}
+                </a>
+              </div>
+            ) : (
+              <span />
+            )}
+
+            <Button type="button" variant="secondary" size="sm" onClick={closeOwnKybDocModal}>
+              {t('advertiser.closeBtn')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

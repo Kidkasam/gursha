@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Modal,
@@ -16,7 +16,13 @@ import { createCampaignApi, uploadCampaignMediaApi } from '../api/campaignApi';
 import CampaignCheckoutActions from './CampaignCheckoutActions';
 import { ManualBankProofFields } from './ManualBankProofFields';
 import { useTranslation } from '@/shared/i18n';
-import { formatETB } from '@/shared/utils';
+import {
+  extractApiErrorMessage,
+  extractApiFieldErrors,
+  formatETB,
+  formatFileSize,
+  validateCampaignVideoFile,
+} from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
 
 const ETHIOPIAN_CITIES = [
@@ -111,8 +117,11 @@ export default function CampaignCreateModal({
   // Form fields
   const [title, setTitle] = useState('');
   const [videoSourceMode, setVideoSourceMode] = useState('url'); // 'url' | 'upload'
+  const videoInputRef = useRef(null);
   const [videoUrl, setVideoUrl] = useState('');
   const [uploadedMedia, setUploadedMedia] = useState(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState('');
+  const [videoError, setVideoError] = useState('');
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [durationSeconds, setDurationSeconds] = useState(30);
@@ -174,13 +183,29 @@ export default function CampaignCreateModal({
     };
   }, [isOpen, videoSourceMode, videoUrl]);
 
+  useEffect(() => {
+    return () => {
+      if (videoPreviewUrl) {
+        URL.revokeObjectURL(videoPreviewUrl);
+      }
+    };
+  }, [videoPreviewUrl]);
+
   const resetForm = () => {
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    if (videoInputRef.current) {
+      videoInputRef.current.value = '';
+    }
     setModalPhase('form');
     setActiveTab('general');
     setTitle('');
     setVideoSourceMode('url');
     setVideoUrl('');
     setUploadedMedia(null);
+    setVideoPreviewUrl('');
+    setVideoError('');
     setUploadingMedia(false);
     setUploadProgress(0);
     setDurationSeconds(30);
@@ -223,10 +248,45 @@ export default function CampaignCreateModal({
     );
   };
 
+  const clearUploadedVideo = () => {
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    if (videoInputRef.current) {
+      videoInputRef.current.value = '';
+    }
+    setUploadedMedia(null);
+    setVideoPreviewUrl('');
+    setVideoError('');
+    setDetectedDuration(null);
+    setUploadProgress(0);
+  };
+
   const handleVideoFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
     setFormError('');
+    setVideoError('');
+
+    const fileCheck = validateCampaignVideoFile(file);
+    if (!fileCheck.ok) {
+      const msg =
+        fileCheck.errorType === 'size'
+          ? t('advertiser.videoFileTooLargeErr', { size: formatFileSize(file.size) })
+          : t('advertiser.videoFileTypeErr');
+      setUploadedMedia(null);
+      setVideoError(msg);
+      e.target.value = '';
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    const localPreviewUrl = typeof URL !== 'undefined' ? URL.createObjectURL(file) : '';
+    setVideoPreviewUrl(localPreviewUrl);
     setUploadingMedia(true);
     setUploadProgress(0);
 
@@ -250,13 +310,29 @@ export default function CampaignCreateModal({
           filename: file.name,
           size_bytes: data.size_bytes || file.size,
         });
+        setVideoError('');
         showToast(t('advertiser.videoUploadSuccess'), 'success');
+      } else {
+        throw new Error(t('advertiser.videoUploadErr'));
       }
     } catch (err) {
       setUploadedMedia(null);
-      setFormError(err?.response?.data?.message || t('advertiser.videoUploadErr'));
+      if (localPreviewUrl) {
+        URL.revokeObjectURL(localPreviewUrl);
+      }
+      setVideoPreviewUrl('');
+      const msg =
+        err?.response?.status === 413
+          ? t('advertiser.videoUploadServerLimitErr')
+          : extractApiErrorMessage(err, t('advertiser.videoUploadErr'));
+      setVideoError(msg);
+      setFormError(msg);
+      showToast(msg, 'error');
     } finally {
       setUploadingMedia(false);
+      if (videoInputRef.current) {
+        videoInputRef.current.value = '';
+      }
     }
   };
 
@@ -300,12 +376,24 @@ export default function CampaignCreateModal({
     e.preventDefault();
     setFormError('');
 
+    if (uploadingMedia) {
+      setActiveTab('general');
+      setFormError(t('advertiser.videoUploadingWaitErr'));
+      return;
+    }
+
     const hasMedia =
       videoSourceMode === 'upload'
         ? Boolean(uploadedMedia?.media_path)
         : Boolean(videoUrl.trim());
 
-    if (!title.trim() || !hasMedia || !budget || !rewardPerView) {
+    if (!hasMedia) {
+      setActiveTab('general');
+      setFormError(t('advertiser.videoUploadMissingErr'));
+      return;
+    }
+
+    if (!title.trim() || !budget || !rewardPerView) {
       setActiveTab('general');
       setFormError(
         lang === 'am' ? 'እባክዎ ሁሉንም አስፈላጊ የማስታወቂያ ሳጥኖች ይሙሉ።' : 'Please fill in all required campaign fields.'
@@ -500,9 +588,20 @@ export default function CampaignCreateModal({
       }
     } catch (err) {
       console.error('Failed to create campaign:', err);
+      const fieldErrs = extractApiFieldErrors(err);
+      const errKeys = Object.keys(fieldErrs);
+      if (errKeys.some((k) => k.startsWith('quiz_'))) {
+        setActiveTab('quiz');
+      } else if (errKeys.some((k) => k.startsWith('target_') || k === 'min_age' || k === 'max_age')) {
+        setActiveTab('targeting');
+      } else if (errKeys.length > 0) {
+        setActiveTab('general');
+      }
       setFormError(
-        err?.response?.data?.message ||
-          (lang === 'am' ? 'ማስታወቂያ መፍጠር አልተቻለም።' : 'Failed to create campaign.')
+        extractApiErrorMessage(
+          err,
+          lang === 'am' ? 'ማስታወቂያ መፍጠር አልተቻለም።' : 'Failed to create campaign.'
+        )
       );
     } finally {
       setCreating(false);
@@ -703,7 +802,11 @@ export default function CampaignCreateModal({
                     </div>
                   </>
                 ) : (
-                  <div className="p-3.5 rounded-xl bg-[#09090b] border border-dashed border-white/[0.15] space-y-2.5">
+                  <div
+                    className={`p-3.5 rounded-xl bg-[#09090b] border border-dashed space-y-2.5 ${
+                      videoError ? 'border-rose-500/60' : 'border-white/[0.15]'
+                    }`}
+                  >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-semibold text-white">{t('advertiser.uploadFilePrompt')}</p>
@@ -712,6 +815,7 @@ export default function CampaignCreateModal({
                       <label className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-semibold text-white cursor-pointer transition shrink-0">
                         {uploadingMedia ? `${uploadProgress}%` : t('advertiser.chooseVideoBtn')}
                         <input
+                          ref={videoInputRef}
                           type="file"
                           accept="video/mp4,video/webm,.mp4,.webm"
                           onChange={handleVideoFileChange}
@@ -721,12 +825,52 @@ export default function CampaignCreateModal({
                       </label>
                     </div>
 
+                    {uploadingMedia && (
+                      <div className="space-y-1">
+                        <div className="w-full h-1.5 rounded-full bg-zinc-900 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all duration-150"
+                            style={{ width: `${Math.max(4, uploadProgress)}%` }}
+                          />
+                        </div>
+                        <p className="text-[10px] font-mono text-zinc-400">
+                          {uploadProgress}%
+                        </p>
+                      </div>
+                    )}
+
+                    {videoError && (
+                      <div className="p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/35 text-[11px] text-rose-300 flex items-center gap-2">
+                        <IconAlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{videoError}</span>
+                      </div>
+                    )}
+
                     {uploadedMedia?.media_path && (
-                      <div className="flex items-center justify-between text-[11px] font-mono bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-1.5 text-emerald-300">
-                        <span className="truncate">{uploadedMedia.filename}</span>
-                        <span className="shrink-0 ml-2">
-                          {Math.max(1, Math.round((uploadedMedia.size_bytes || 0) / 1024))} KB
-                        </span>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-1.5 text-emerald-300">
+                          <span className="truncate">{uploadedMedia.filename}</span>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span>{formatFileSize(uploadedMedia.size_bytes)}</span>
+                            <button
+                              type="button"
+                              onClick={clearUploadedVideo}
+                              className="text-zinc-300 hover:text-rose-300 underline"
+                            >
+                              {t('advertiser.videoClearBtn')}
+                            </button>
+                          </div>
+                        </div>
+
+                        {videoPreviewUrl && (
+                          <video
+                            controls
+                            playsInline
+                            preload="metadata"
+                            src={videoPreviewUrl}
+                            className="w-full max-h-44 rounded-lg border border-white/[0.08] bg-black object-contain"
+                          />
+                        )}
                       </div>
                     )}
                   </div>
@@ -1206,7 +1350,7 @@ export default function CampaignCreateModal({
               variant="primary"
               size="md"
               loading={creating || loading}
-              disabled={creating || loading}
+              disabled={creating || loading || uploadingMedia}
               className="font-bold shadow-xs"
             >
               {creating
@@ -1365,7 +1509,7 @@ export default function CampaignCreateModal({
                 size="md"
                 onClick={() => {
                   handleClose();
-                  navigate('/profile');
+                  navigate('/settings?tab=security#kyb');
                 }}
                 className="flex-1 font-semibold text-xs"
               >

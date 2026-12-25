@@ -19,6 +19,13 @@ const PayoutStatusBadge = (await import('@/modules/payout-disbursement/component
 const RegisterForm = (await import('@/modules/auth-identity/components/RegisterForm.jsx')).default;
 const AdminUsersPage = (await import('@/modules/auth-identity/pages/AdminUsersPage.jsx')).default;
 const AdminOperationsPage = (await import('@/modules/analytics-reporting/pages/AdminOperationsPage.jsx')).default;
+const {
+  formatFileSize,
+  validateKybDocumentFile,
+  validateCampaignVideoFile,
+  KYB_DOCUMENT_MAX_BYTES,
+  CAMPAIGN_VIDEO_MAX_BYTES,
+} = await import('@/shared/utils/fileValidation.js');
 
 function renderWithLang(element) {
   return renderToStaticMarkup(
@@ -208,4 +215,38 @@ test('MarketSurveyStep renders unchecked-by-default explicit opt-in consent chec
   assert.equal(html.includes('type="checkbox"'), true);
   assert.equal(html.includes('checked=""'), false);
   assert.equal(html.includes(translations.en.quest.surveyOptInLabel), true);
+});
+
+test('fileValidation guards KYB documents and campaign videos cleanly by MIME, extension, and size', () => {
+  assert.deepEqual(validateKybDocumentFile({ name: 'license.pdf', type: 'application/pdf', size: 1024 }), {
+    ok: true,
+    errorType: null,
+  });
+  assert.deepEqual(validateKybDocumentFile({ name: 'scan.png', type: 'image/png', size: 2048 }), {
+    ok: true,
+    errorType: null,
+  });
+  assert.deepEqual(validateKybDocumentFile({ name: 'bad.exe', type: 'application/x-msdownload', size: 1024 }), {
+    ok: false,
+    errorType: 'type',
+  });
+  assert.deepEqual(
+    validateKybDocumentFile({ name: 'huge.pdf', type: 'application/pdf', size: KYB_DOCUMENT_MAX_BYTES + 1 }),
+    { ok: false, errorType: 'size' }
+  );
+
+  assert.deepEqual(validateCampaignVideoFile({ name: 'ad.mp4', type: 'video/mp4', size: 1024 * 1024 }), {
+    ok: true,
+    errorType: null,
+  });
+  assert.deepEqual(validateCampaignVideoFile({ name: 'clip.mov', type: 'video/quicktime', size: 1024 * 1024 }), {
+    ok: false,
+    errorType: 'type',
+  });
+  assert.deepEqual(
+    validateCampaignVideoFile({ name: 'huge.webm', type: 'video/webm', size: CAMPAIGN_VIDEO_MAX_BYTES + 1 }),
+    { ok: false, errorType: 'size' }
+  );
+  assert.equal(formatFileSize(1536), '2 KB');
+  assert.equal(formatFileSize(2 * 1024 * 1024), '2.0 MB');
 });

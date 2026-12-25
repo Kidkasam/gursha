@@ -10,6 +10,8 @@ use App\Shared\Support\ErrorReporter;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\PostTooLargeException;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -47,5 +49,17 @@ return Application::configure(basePath: dirname(__DIR__))
 
             $request = app()->bound('request') ? request() : null;
             ErrorReporter::reportThrowable($e, $request instanceof \Illuminate\Http\Request ? $request : null);
+        });
+
+        $exceptions->render(function (PostTooLargeException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                $limit = ini_get('post_max_size') ?: (ini_get('upload_max_filesize') ?: '40M');
+
+                return response()->json([
+                    'message' => "Uploaded file exceeds the server limit ({$limit}). Please upload a smaller file.",
+                ], 413);
+            }
+
+            return null;
         });
     })->create();

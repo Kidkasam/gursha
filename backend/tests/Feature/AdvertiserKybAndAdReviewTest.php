@@ -339,4 +339,146 @@ class AdvertiserKybAndAdReviewTest extends TestCase
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['tin_number']);
     }
+
+    public function test_tin_unique_index_migration_preflight_reports_normalized_conflicts_without_leaking_secrets(): void
+    {
+        $migration = require app_path('Modules/AuthIdentity/Database/Migrations/2026_12_22_000006_add_unique_tin_index_to_users_table.php');
+        $migration->down();
+
+        try {
+            $u1 = User::create([
+                'name' => 'Legacy Brand A',
+                'phone' => '+251922112201',
+                'email' => 'secret-leak-check@example.com',
+                'password' => bcrypt('secret123'),
+                'role' => UserRole::ADVERTISER,
+                'company_name' => 'Brand A PLC',
+                'tin_number' => '0099112233',
+            ]);
+            $u2 = User::create([
+                'name' => 'Legacy Brand B',
+                'phone' => '+251922112202',
+                'password' => bcrypt('secret123'),
+                'role' => UserRole::ADVERTISER,
+                'company_name' => 'Brand B PLC',
+                'tin_number' => '0099-1122-33',
+            ]);
+
+            try {
+                $migration->up();
+                $this->fail('Expected RuntimeException for duplicate normalized TINs.');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString("tin 0099112233 => user ids [{$u1->id}, {$u2->id}]", $e->getMessage());
+                $this->assertStringNotContainsString('secret-leak-check@example.com', $e->getMessage());
+                $this->assertStringNotContainsString('251922112201', $e->getMessage());
+            }
+        } finally {
+            User::whereIn('phone', ['+251922112201', '+251922112202'])->delete();
+            $migration->up();
+        }
+    }
+
+    public function test_advertiser_signup_supports_optional_trade_license_upload_and_validates_tin_dependency(): void
+    {
+        Storage::fake('local');
+
+        $validPdf = UploadedFile::fake()->createWithContent(
+            'ethiopian-trade-license.pdf',
+            "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF"
+        );
+        $spoofedPdf = UploadedFile::fake()->createWithContent('bad-license.pdf', 'not-pdf-bytes');
+
+        // Viewer accounts cannot upload a business_license on registration
+        $this->post('/api/auth/register', [
+            'name' => 'Viewer Doc Attempt',
+            'phone' => '0911665544',
+            'email' => 'viewer-doc@example.com',
+            'role' => 'viewer',
+            'birth_date' => '1998-01-01',
+            'gender' => 'male',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+            'business_license' => $validPdf,
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['business_license']);
+
+        // Advertiser attaching trade license without 10-digit TIN is rejected cleanly
+        $this->post('/api/auth/register', [
+            'name' => 'Advertiser Missing TIN',
+            'phone' => '0922665544',
+            'email' => 'missing-tin-doc@example.com',
+            'role' => 'advertiser',
+            'company_name' => 'Abay Roasters PLC',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+            'business_license' => $validPdf,
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['tin_number']);
+
+        // Advertiser attaching spoofed header trade license is rejected cleanly
+        $this->post('/api/auth/register', [
+            'name' => 'Advertiser Spoofed Doc',
+            'phone' => '0922665545',
+            'email' => 'spoof-doc@example.com',
+            'role' => 'advertiser',
+            'company_name' => 'Abay Roasters PLC',
+            'tin_number' => '0077112233',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+            'business_license' => $spoofedPdf,
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['business_license']);
+
+        // Valid advertiser signup with 10-digit formatted TIN + trade license queues KYB immediately
+        $res = $this->post('/api/auth/register', [
+            'name' => 'Mekdes Brand Lead',
+            'phone' => '0922665546',
+            'email' => 'mekdes@abay.example.com',
+            'role' => 'advertiser',
+            'company_name' => 'Abay Roasters PLC',
+            'tin_number' => '0077-1122-33',
+            'city' => 'Addis Ababa',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+            'business_license' => $validPdf,
+        ], ['Accept' => 'application/json']);
+
+        $res->assertCreated()
+            ->assertJsonPath('data.role', 'advertiser')
+            ->assertJsonPath('data.tin_number', '0077112233')
+            ->assertJsonPath('data.kyb_status', 'pending')
+            ->assertJsonPath('data.has_business_license', true)
+            ->assertJsonPath('data.advertiser_verified', false);
+
+        $created = User::where('phone', '0922665546')->firstOrFail();
+        $this->assertNotNull($created->business_license_path);
+        $this->assertNotNull($created->kyb_submitted_at);
+        Storage::disk('local')->assertExists($created->business_license_path);
+        $this->assertTrue(
+            AuditLog::where('action', 'ADVERTISER_KYB_SUBMITTED')
+                ->where('target_id', (string) $created->id)
+                ->exists()
+        );
+
+        // Promoted advertiser without company_name must provide company_name on /api/auth/advertiser/kyb
+        $noCompanyAdvertiser = User::create([
+            'name' => 'No Company Brand',
+            'phone' => '+251922669911',
+            'password' => bcrypt('StrongPass123!'),
+            'role' => UserRole::ADVERTISER,
+            'company_name' => null,
+            'phone_verified_at' => now(),
+        ]);
+
+        Sanctum::actingAs($noCompanyAdvertiser);
+        $this->post('/api/auth/advertiser/kyb', [
+            'tin_number' => '0088112233',
+            'business_license' => UploadedFile::fake()->createWithContent('kyb.pdf', "%PDF-1.4\n%%EOF"),
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['company_name']);
+    }
 }

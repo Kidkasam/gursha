@@ -9,6 +9,8 @@ const {
   default: apiClient,
   createIdempotencyKey,
   setAuthToken,
+  extractApiFieldErrors,
+  extractApiErrorMessage,
 } = await import('@/shared/utils/apiClient.js');
 const {
   fetchCampaignFeedApi,
@@ -16,6 +18,7 @@ const {
   createCampaignApi,
   closeCampaignApi,
   reviewAdminCampaignApi,
+  uploadCampaignMediaApi,
 } = await import('@/modules/campaign-media/api/campaignApi.js');
 const {
   fetchPayoutQueueApi,
@@ -32,6 +35,7 @@ const {
   submitAdvertiserKybApi,
   reviewAdminAdvertiserKybApi,
   fetchAdvertiserKybDocumentBlobApi,
+  registerApi,
 } = await import('@/modules/auth-identity/api/authApi.js');
 const {
   fetchSupportTicketsApi,
@@ -242,4 +246,80 @@ test('player, quest runner, and telegram panel source satisfy anti-cheat and UX 
     'utf8'
   );
   assert.equal(createModalSrc.includes('effectiveDuration'), true);
+  assert.equal(createModalSrc.includes('validateCampaignVideoFile'), true);
+  assert.equal(createModalSrc.includes("navigate('/profile')"), false);
+  assert.equal(createModalSrc.includes("navigate('/settings?tab=security#kyb')"), true);
+
+  const advertiserDashSrc = fs.readFileSync(
+    path.resolve('src/modules/analytics-reporting/pages/AdvertiserDashboard.jsx'),
+    'utf8'
+  );
+  assert.equal(advertiserDashSrc.includes('to="/profile"'), false);
+  assert.equal(advertiserDashSrc.includes('to="/settings?tab=security#kyb"'), true);
+
+  const profilePageSrc = fs.readFileSync(
+    path.resolve('src/modules/auth-identity/pages/ProfileSettingsPage.jsx'),
+    'utf8'
+  );
+  assert.equal(profilePageSrc.includes('window.open('), false);
+  assert.equal(profilePageSrc.includes('validateKybDocumentFile'), true);
+  assert.equal(profilePageSrc.includes('id="kyb"'), true);
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.jsx'), 'utf8');
+  assert.equal(appSrc.includes('path="/profile"'), true);
+  assert.equal(appSrc.includes('/settings?tab=security#kyb'), true);
+});
+
+test('apiClient strips JSON Content-Type for FormData uploads and extracts Laravel field errors cleanly', async () => {
+  const originalAxiosGet = axios.get;
+  const originalAdapter = apiClient.defaults.adapter;
+  const sentHeaders = [];
+
+  axios.get = async (url) => ({ status: 204, data: null, config: { url } });
+  apiClient.defaults.adapter = async (config) => {
+    const jsonHeaders = typeof config.headers?.toJSON === 'function' ? config.headers.toJSON() : { ...config.headers };
+    sentHeaders.push(jsonHeaders);
+    return { data: { data: { ok: true } }, status: 200, statusText: 'OK', headers: {}, config, request: {} };
+  };
+
+  try {
+    const kybFd = new FormData();
+    kybFd.append('tin_number', '0041289451');
+    await submitAdvertiserKybApi(kybFd);
+
+    const mediaFile = new Blob(['%mp4'], { type: 'video/mp4' });
+    await uploadCampaignMediaApi(mediaFile);
+
+    const regFd = new FormData();
+    regFd.append('role', 'advertiser');
+    await registerApi(regFd);
+
+    assert.equal(sentHeaders.length, 3);
+    for (const hdr of sentHeaders) {
+      assert.equal(hdr['Content-Type'], undefined);
+      assert.equal(hdr['content-type'], undefined);
+    }
+  } finally {
+    axios.get = originalAxiosGet;
+    apiClient.defaults.adapter = originalAdapter;
+  }
+
+  const fake422 = {
+    response: {
+      status: 422,
+      data: {
+        message: 'Validation failed',
+        errors: {
+          tin_number: ['Ethiopian TIN must be 10 digits.'],
+          business_license: ['License file required.'],
+        },
+      },
+    },
+  };
+  assert.deepEqual(extractApiFieldErrors(fake422), {
+    tin_number: 'Ethiopian TIN must be 10 digits.',
+    business_license: 'License file required.',
+  });
+  assert.equal(extractApiErrorMessage(fake422, 'Fallback'), 'Ethiopian TIN must be 10 digits.');
+  assert.equal(extractApiErrorMessage({}, 'Fallback'), 'Fallback');
 });

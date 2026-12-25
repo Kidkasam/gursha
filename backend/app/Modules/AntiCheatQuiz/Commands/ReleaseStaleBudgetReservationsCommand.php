@@ -30,9 +30,10 @@ class ReleaseStaleBudgetReservationsCommand extends Command
             ->get();
 
         $releasedCount = 0;
+        $touchedCampaignIds = [];
 
         foreach ($staleSessions as $session) {
-            DB::transaction(function () use ($session, $campaignBudget, &$releasedCount): void {
+            DB::transaction(function () use ($session, $campaignBudget, &$releasedCount, &$touchedCampaignIds): void {
                 $locked = AdInteraction::query()
                     ->where('id', $session->id)
                     ->lockForUpdate()
@@ -56,11 +57,16 @@ class ReleaseStaleBudgetReservationsCommand extends Command
                     $releasedCount++;
                 }
 
+                $touchedCampaignIds[(int) $locked->campaign_id] = true;
                 $flags['session_expired'] = true;
                 $locked->telemetry_flags = $flags;
                 $locked->completed = true;
                 $locked->save();
             });
+        }
+
+        foreach (array_keys($touchedCampaignIds) as $campaignId) {
+            $campaignBudget->notifyIfExhausted((int) $campaignId);
         }
 
         if ($releasedCount > 0) {

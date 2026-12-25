@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\AuthIdentity\Services\EmailVerificationService;
 use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
@@ -244,5 +245,66 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
         $this->assertStringContainsString('/verify-email?', $html);
         $this->assertStringContainsString('token=' . str_repeat('a', 64) . '&email=liya%40gursha.et', $text);
         $this->assertNotEmpty($email->getAttachments());
+    }
+
+    public function test_stale_hold_release_command_triggers_depleted_alert_when_remaining_budget_below_reward(): void
+    {
+        Notification::fake();
+
+        $advertiser = User::create([
+            'name' => 'Verified Stale Hold Brand',
+            'phone' => '+251922556677',
+            'email' => 'stale-brand@gursha.et',
+            'email_verified_at' => now(),
+            'password' => bcrypt('secret1234'),
+            'role' => UserRole::ADVERTISER,
+            'phone_verified_at' => now(),
+        ]);
+
+        $viewer = User::create([
+            'name' => 'Viewer Abandoner',
+            'phone' => '+251911556677',
+            'password' => bcrypt('secret1234'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+
+        // Remaining budget (0.50 ETB) is already below reward_per_view (5.00 ETB),
+        // while an abandoned interaction still holds `budget_reserved = true`.
+        $campaign = Campaign::create([
+            'advertiser_id' => $advertiser->id,
+            'title' => 'Dust Remaining Spot',
+            'video_url' => 'https://example.com/dust.mp4',
+            'budget' => 50.00,
+            'remaining_budget' => 0.50,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::DEPLETED,
+        ]);
+
+        $staleInteraction = AdInteraction::create([
+            'user_id' => $viewer->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 0,
+            'completed' => false,
+            'quiz_passed' => false,
+            'telemetry_flags' => [
+                'budget_reserved' => true,
+                'reserved_reward_amount' => 0.00,
+            ],
+        ]);
+        AdInteraction::where('id', $staleInteraction->id)->update(['created_at' => now()->subMinutes(20)]);
+
+        // SQL JSON check blocks premature email while the open reservation exists
+        app(CampaignBudgetInterface::class)->notifyIfExhausted($campaign->id);
+        Notification::assertNothingSent();
+
+        // Releasing stale holds closes the abandoned session and notifies exhaustion afterward
+        $this->artisan('campaigns:release-stale-holds --minutes=10')->assertExitCode(0);
+
+        Notification::assertSentTo(
+            $advertiser,
+            PlatformEventNotification::class,
+            fn (PlatformEventNotification $n): bool => $n->badge === 'Escrow Depleted'
+        );
     }
 }

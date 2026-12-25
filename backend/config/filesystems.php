@@ -61,6 +61,10 @@ return [
             'visibility' => env('AWS_VISIBILITY', 'private'),
             'request_checksum_calculation' => 'when_required',
             'response_checksum_validation' => 'when_required',
+            'http' => [
+                'connect_timeout' => 10,
+                'timeout' => 50,
+            ],
             'throw' => false,
             'report' => false,
         ],
@@ -77,6 +81,10 @@ return [
             'visibility' => 'private',
             'request_checksum_calculation' => 'when_required',
             'response_checksum_validation' => 'when_required',
+            'http' => [
+                'connect_timeout' => 10,
+                'timeout' => 50,
+            ],
             'throw' => false,
             'report' => false,
         ],

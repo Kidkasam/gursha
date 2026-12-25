@@ -12,6 +12,8 @@ export {
   createIdempotencyKey,
   ensureCsrfCookie,
   setAuthToken,
+  extractApiFieldErrors,
+  extractApiErrorMessage,
 } from './apiClient';
 export {
   normalizeRole,
@@ -20,4 +22,11 @@ export {
   getRoleDisplayTitle,
   isPathAllowedForRole,
 } from './roleRouting';
+export {
+  KYB_DOCUMENT_MAX_BYTES,
+  CAMPAIGN_VIDEO_MAX_BYTES,
+  formatFileSize,
+  validateKybDocumentFile,
+  validateCampaignVideoFile,
+} from './fileValidation';
 export { reportClientError } from './errorReporter';

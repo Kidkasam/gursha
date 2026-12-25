@@ -5,7 +5,7 @@ import {
   reviewAdminCampaignApi,
   useManagedCampaigns,
 } from '@/modules/campaign-media';
-import { formatETB, formatDate } from '@/shared/utils';
+import { extractApiErrorMessage, formatETB, formatDate } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
 import {
@@ -36,6 +36,7 @@ export default function AdminCampaignsPage() {
   const [reviewReason, setReviewReason] = useState('');
   const [reviewStreamUrl, setReviewStreamUrl] = useState('');
   const [reviewVideoLoading, setReviewVideoLoading] = useState(false);
+  const [reviewVideoError, setReviewVideoError] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
 
   const counts = useMemo(() => {
@@ -109,14 +110,23 @@ export default function AdminCampaignsPage() {
   const handleOpenReview = async (camp) => {
     setReviewCamp(camp);
     setReviewReason('');
+    setReviewVideoError('');
     setReviewStreamUrl(camp?.has_uploaded_media ? '' : camp?.video_url || '');
     setReviewVideoLoading(true);
     try {
       const res = await fetchVideoPlaybackTokenApi(camp.id);
-      const signed = res?.data?.stream_url || res?.data?.video_url || camp?.video_url || '';
-      setReviewStreamUrl(signed);
-    } catch {
-      setReviewStreamUrl(camp?.video_url || '');
+      const signed = res?.data?.stream_url || res?.data?.video_url || (!camp?.has_uploaded_media ? camp?.video_url : '');
+      setReviewStreamUrl(signed || '');
+      if (!signed) {
+        setReviewVideoError(t('admin.reviewAdVideoErr'));
+      }
+    } catch (err) {
+      if (camp?.has_uploaded_media) {
+        setReviewStreamUrl('');
+        setReviewVideoError(extractApiErrorMessage(err, t('admin.reviewAdVideoErr')));
+      } else {
+        setReviewStreamUrl(camp?.video_url || '');
+      }
     } finally {
       setReviewVideoLoading(false);
     }
@@ -424,6 +434,7 @@ export default function AdminCampaignsPage() {
         onClose={() => {
           setReviewCamp(null);
           setReviewStreamUrl('');
+          setReviewVideoError('');
           setReviewReason('');
         }}
         maxWidth="max-w-2xl"
@@ -471,6 +482,10 @@ export default function AdminCampaignsPage() {
                 <p className="text-xs font-mono text-zinc-400 p-8 text-center">
                   {t('admin.reviewAdVideoLoading')}
                 </p>
+              ) : reviewVideoError ? (
+                <p className="text-xs font-mono text-rose-300 p-6 text-center">
+                  {reviewVideoError}
+                </p>
               ) : reviewStreamUrl ? (
                 <video
                   controls
@@ -501,6 +516,7 @@ export default function AdminCampaignsPage() {
                   onClick={() => {
                     setReviewCamp(null);
                     setReviewStreamUrl('');
+                    setReviewVideoError('');
                     setReviewReason('');
                   }}
                 >

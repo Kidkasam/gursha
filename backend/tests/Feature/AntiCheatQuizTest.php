@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -534,5 +535,23 @@ class AntiCheatQuizTest extends TestCase
 
         $this->assertFalse(Cache::has($cacheKey));
         Event::assertNotDispatched(AdVerifiedSuccessfully::class);
+    }
+
+    public function test_survey_responses_table_has_opted_in_column_and_valid_migration_reference(): void
+    {
+        $this->assertTrue(Schema::hasColumns('survey_responses', [
+            'id',
+            'user_id',
+            'campaign_id',
+            'question',
+            'selected_answer',
+            'opted_in',
+        ]));
+
+        $migrationContent = (string) file_get_contents(
+            app_path('Modules/AntiCheatQuiz/Database/Migrations/2026_12_22_000005_add_opted_in_to_survey_responses_table.php')
+        );
+        $this->assertStringNotContainsString('sentiment_choice', $migrationContent);
+        $this->assertStringContainsString("->after('selected_answer')", $migrationContent);
     }
 }

@@ -12,7 +12,7 @@ return new class extends Migration
     {
         Schema::table('survey_responses', function (Blueprint $table) {
             if (! Schema::hasColumn('survey_responses', 'opted_in')) {
-                $table->boolean('opted_in')->default(false)->after('sentiment_choice');
+                $table->boolean('opted_in')->default(false)->after('selected_answer');
                 $table->index(['campaign_id', 'opted_in'], 'survey_responses_campaign_opted_in_idx');
             }
         });

@@ -94,10 +94,17 @@ class CreateCampaignRequest extends FormRequest
                 $expectedPrefix = "campaign-videos/{$userId}/";
                 $mediaDisk = (string) config('filesystems.media_disk', 'local');
 
+                $mediaExists = false;
+                try {
+                    $mediaExists = Storage::disk($mediaDisk)->exists($mediaPath);
+                } catch (\Throwable) {
+                    $mediaExists = false;
+                }
+
                 if (
                     str_contains($mediaPath, '..')
                     || ! str_starts_with($mediaPath, $expectedPrefix)
-                    || ! Storage::disk($mediaDisk)->exists($mediaPath)
+                    || ! $mediaExists
                 ) {
                     $validator->errors()->add('media_path', 'Uploaded campaign video could not be verified for your account.');
                 }

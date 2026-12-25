@@ -7,7 +7,7 @@ import {
   updateAdminUserSuspensionApi,
 } from '../api/authApi';
 import { useAuth } from '../hooks/useAuth';
-import { formatDate } from '@/shared/utils';
+import { extractApiErrorMessage, formatDate } from '@/shared/utils';
 import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
 import {
@@ -53,6 +53,7 @@ export default function AdminUsersPage() {
   const [kybRejectReason, setKybRejectReason] = useState('');
   const [kybDocPreviewUrl, setKybDocPreviewUrl] = useState('');
   const [kybDocMime, setKybDocMime] = useState('');
+  const [kybDocError, setKybDocError] = useState('');
   const [loadingKybDoc, setLoadingKybDoc] = useState(false);
 
   const loadUsers = useCallback(async (targetPage = page) => {
@@ -136,6 +137,7 @@ export default function AdminUsersPage() {
     setKybRejectReason('');
     setKybDocPreviewUrl('');
     setKybDocMime('');
+    setKybDocError('');
   };
 
   const handleOpenKybModal = async (target) => {
@@ -146,6 +148,7 @@ export default function AdminUsersPage() {
     setKybRejectReason(target?.kyb_rejection_reason || '');
     setKybDocPreviewUrl('');
     setKybDocMime('');
+    setKybDocError('');
 
     if (!target?.has_business_license) return;
 
@@ -155,8 +158,9 @@ export default function AdminUsersPage() {
       const url = URL.createObjectURL(blob);
       setKybDocPreviewUrl(url);
       setKybDocMime(blob.type || '');
-    } catch {
+    } catch (err) {
       setKybDocPreviewUrl('');
+      setKybDocError(extractApiErrorMessage(err, t('adminUsers.kybDocLoadErr')));
     } finally {
       setLoadingKybDoc(false);
     }
@@ -625,7 +629,7 @@ export default function AdminUsersPage() {
       >
         {kybModalUser && (
           <div className="space-y-4">
-            <div className="rounded-lg bg-[#09090b] border border-white/[0.08] p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="rounded-lg bg-[#09090b] border border-white/[0.08] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
                 <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block">
                   {t('adminUsers.kybTinLabel')}
@@ -644,7 +648,39 @@ export default function AdminUsersPage() {
                     : t('profile.notSet')}
                 </span>
               </div>
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block">
+                  {t('adminUsers.kybCurrentStatusLabel')}
+                </span>
+                <div className="mt-0.5">
+                  <StatusPill
+                    status={t(
+                      `profile.kybStatus.${
+                        kybModalUser.advertiser_verified
+                          ? 'verified'
+                          : kybModalUser.kyb_status || 'unverified'
+                      }`,
+                      kybModalUser.kyb_status || 'unverified'
+                    )}
+                    tone={
+                      kybModalUser.advertiser_verified
+                        ? 'emerald'
+                        : kybModalUser.kyb_status === 'pending'
+                        ? 'amber'
+                        : kybModalUser.kyb_status === 'rejected'
+                        ? 'rose'
+                        : 'neutral'
+                    }
+                  />
+                </div>
+              </div>
             </div>
+
+            {kybModalUser.kyb_rejection_reason && (
+              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200">
+                {t('adminUsers.kybRejectionReasonLine', { reason: kybModalUser.kyb_rejection_reason })}
+              </div>
+            )}
 
             <div className="rounded-lg bg-[#09090b] border border-white/[0.08] p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -652,19 +688,30 @@ export default function AdminUsersPage() {
                   {t('adminUsers.kybDocumentLabel')}
                 </span>
                 {kybDocPreviewUrl && (
-                  <a
-                    href={kybDocPreviewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[11px] font-mono text-emerald-400 hover:underline"
-                  >
-                    {t('adminUsers.kybOpenDocBtn')}
-                  </a>
+                  <div className="flex items-center gap-3">
+                    <a
+                      href={kybDocPreviewUrl}
+                      download={`gursha-kyb-${kybModalUser.id}`}
+                      className="text-[11px] font-mono text-zinc-300 hover:text-white underline"
+                    >
+                      {t('profile.kybDocDownload')}
+                    </a>
+                    <a
+                      href={kybDocPreviewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-mono text-emerald-400 hover:underline"
+                    >
+                      {t('adminUsers.kybOpenDocBtn')}
+                    </a>
+                  </div>
                 )}
               </div>
 
               {loadingKybDoc ? (
                 <p className="text-xs font-mono text-zinc-400 py-4">{t('common.loading')}</p>
+              ) : kybDocError ? (
+                <p className="text-xs text-rose-300 py-3">{kybDocError}</p>
               ) : !kybModalUser.has_business_license || !kybDocPreviewUrl ? (
                 <p className="text-xs text-zinc-500 py-3">{t('adminUsers.kybNoDocument')}</p>
               ) : kybDocMime.startsWith('image/') ? (
