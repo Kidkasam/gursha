@@ -92,9 +92,7 @@ export async function updateAdminUserSuspensionApi(userId, payload) {
 }
 
 export async function submitAdvertiserKybApi(formData) {
-  const response = await apiClient.post('/auth/advertiser/kyb', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  });
+  const response = await apiClient.post('/auth/advertiser/kyb', formData);
   return response.data;
 }
 

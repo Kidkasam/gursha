@@ -1,10 +1,16 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, TextInput, Dropdown, TurnstileWidget, IconEye, IconEyeOff } from '@/shared/ui';
 import { isTurnstileRequired } from '@/shared/ui/TurnstileWidget';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '@/shared/hooks';
 import { useTranslation } from '@/shared/i18n';
+import {
+  extractApiErrorMessage,
+  extractApiFieldErrors,
+  formatFileSize,
+  validateKybDocumentFile,
+} from '@/shared/utils';
 import PhoneOtpInput from './PhoneOtpInput';
 import TelegramVerifyPanel from './TelegramVerifyPanel';
 
@@ -44,6 +50,8 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
   });
   const [companyName, setCompanyName] = useState('');
   const [tinNumber, setTinNumber] = useState('');
+  const [businessLicenseFile, setBusinessLicenseFile] = useState(null);
+  const licenseInputRef = useRef(null);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -80,6 +88,43 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     return clean;
   };
 
+  const handleLicenseFileChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    if (!file) return;
+
+    const check = validateKybDocumentFile(file);
+    if (!check.ok) {
+      const msg =
+        check.errorType === 'size'
+          ? t('profile.kybFileTooLargeErr', { size: formatFileSize(file.size) })
+          : t('profile.kybFileTypeErr');
+      setBusinessLicenseFile(null);
+      setFieldErrors((prev) => ({ ...prev, business_license: msg }));
+      e.target.value = '';
+      showToast(msg, 'error');
+      return;
+    }
+
+    setBusinessLicenseFile(file);
+    setFieldErrors((prev) => {
+      const updated = { ...prev };
+      delete updated.business_license;
+      return updated;
+    });
+  };
+
+  const clearLicenseFile = () => {
+    setBusinessLicenseFile(null);
+    if (licenseInputRef.current) {
+      licenseInputRef.current.value = '';
+    }
+    setFieldErrors((prev) => {
+      const updated = { ...prev };
+      delete updated.business_license;
+      return updated;
+    });
+  };
+
   const handleRegister = async (e) => {
     e.preventDefault();
     setFieldErrors({});
@@ -104,6 +149,21 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     if (accountRole === 'advertiser') {
       if (!companyName.trim() || companyName.trim().length < 2) {
         errs.company_name = t('auth.companyRequiredErr');
+      }
+      const cleanTin = tinNumber.replace(/[\s-]+/g, '').trim();
+      if (businessLicenseFile && !cleanTin) {
+        errs.tin_number = t('auth.tinRequiredWithLicenseErr');
+      } else if (cleanTin && !/^\d{10}$/.test(cleanTin)) {
+        errs.tin_number = t('profile.kybInvalidTinErr');
+      }
+      if (businessLicenseFile) {
+        const docCheck = validateKybDocumentFile(businessLicenseFile);
+        if (!docCheck.ok) {
+          errs.business_license =
+            docCheck.errorType === 'size'
+              ? t('profile.kybFileTooLargeErr', { size: formatFileSize(businessLicenseFile.size) })
+              : t('profile.kybFileTypeErr');
+        }
       }
     } else {
       if (!birthDate) {
@@ -133,22 +193,43 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
 
     try {
       const fullName = `${firstName.trim()} ${lastName.trim()}`;
-      const res = await register({
-        name: fullName,
-        phone: cleanPhone,
-        email: cleanEmail,
-        role: accountRole,
-        ...(accountRole === 'advertiser'
-          ? {
-              company_name: companyName.trim(),
-              ...(tinNumber.trim() ? { tin_number: tinNumber.replace(/[\s-]+/g, '').trim() } : {}),
-            }
-          : { birth_date: birthDate, gender }),
-        city,
-        password,
-        password_confirmation: passwordConfirmation,
-        turnstile_token: turnstileToken,
-      });
+      const cleanTin = tinNumber.replace(/[\s-]+/g, '').trim();
+      let payload;
+
+      if (accountRole === 'advertiser' && businessLicenseFile) {
+        const formData = new FormData();
+        formData.append('name', fullName);
+        formData.append('phone', cleanPhone);
+        formData.append('email', cleanEmail);
+        formData.append('role', accountRole);
+        formData.append('company_name', companyName.trim());
+        if (cleanTin) formData.append('tin_number', cleanTin);
+        formData.append('business_license', businessLicenseFile);
+        formData.append('city', city);
+        formData.append('password', password);
+        formData.append('password_confirmation', passwordConfirmation);
+        if (turnstileToken) formData.append('turnstile_token', turnstileToken);
+        payload = formData;
+      } else {
+        payload = {
+          name: fullName,
+          phone: cleanPhone,
+          email: cleanEmail,
+          role: accountRole,
+          ...(accountRole === 'advertiser'
+            ? {
+                company_name: companyName.trim(),
+                ...(cleanTin ? { tin_number: cleanTin } : {}),
+              }
+            : { birth_date: birthDate, gender }),
+          city,
+          password,
+          password_confirmation: passwordConfirmation,
+          turnstile_token: turnstileToken,
+        };
+      }
+
+      const res = await register(payload);
 
       // Capture dev OTP returned in local environment; initial SMS was already dispatched by backend registration
       if (res.dev_otp) {
@@ -160,16 +241,16 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
     } catch (err) {
       setTurnstileToken('');
       setTurnstileResetKey((k) => k + 1);
-      if (err.response?.data?.errors) {
-        const backendErrs = {};
-        for (const [k, v] of Object.entries(err.response.data.errors)) {
-          const mappedKey = k === 'turnstile_token' ? 'turnstile' : k;
-          backendErrs[mappedKey] = Array.isArray(v) ? v[0] : v;
+      const parsedFieldErrs = extractApiFieldErrors(err);
+      if (Object.keys(parsedFieldErrs).length > 0) {
+        if (parsedFieldErrs.turnstile_token) {
+          parsedFieldErrs.turnstile = parsedFieldErrs.turnstile_token;
+          delete parsedFieldErrs.turnstile_token;
         }
-        setFieldErrors(backendErrs);
-        showToast(t('auth.registerFieldsErrToast'), 'error');
+        setFieldErrors(parsedFieldErrs);
+        showToast(extractApiErrorMessage(err, t('auth.registerFieldsErrToast')), 'error');
       } else {
-        const msg = err.response?.data?.message || t('auth.registerConnErrToast');
+        const msg = extractApiErrorMessage(err, t('auth.registerConnErrToast'));
         setGeneralError(msg);
         showToast(msg, 'error');
       }
@@ -383,13 +464,79 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }) {
             error={fieldErrors.company_name}
             required
           />
-          <TextInput
-            label={t('profile.tinLabel')}
-            placeholder={t('profile.tinPlaceholder')}
-            value={tinNumber}
-            onChange={(e) => setTinNumber(e.target.value)}
-            error={fieldErrors.tin_number}
-          />
+          <div>
+            <TextInput
+              label={t('profile.tinLabel')}
+              placeholder={t('profile.tinPlaceholder')}
+              value={tinNumber}
+              inputMode="numeric"
+              maxLength={14}
+              onChange={(e) => {
+                setTinNumber(e.target.value);
+                setFieldErrors((prev) => {
+                  const next = { ...prev };
+                  delete next.tin_number;
+                  return next;
+                });
+              }}
+              error={fieldErrors.tin_number}
+              required={Boolean(businessLicenseFile)}
+            />
+            <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 mt-1">
+              <span>{t('auth.tinHelpNote')}</span>
+              <span
+                className={`shrink-0 ml-2 ${
+                  tinNumber.replace(/[\s-]+/g, '').length === 10
+                    ? 'text-emerald-400'
+                    : 'text-zinc-400'
+                }`}
+              >
+                {t('auth.tinDigitsCounter', {
+                  count: tinNumber.replace(/\D+/g, '').length,
+                })}
+              </span>
+            </div>
+          </div>
+          <div>
+            <div
+              className={`rounded-lg border border-dashed bg-[#09090b] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                fieldErrors.business_license ? 'border-red-500' : 'border-white/[0.12]'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-zinc-200">{t('auth.kybOptionalSignupLabel')}</p>
+                <p className="text-[11px] font-mono text-zinc-400 mt-0.5 truncate">
+                  {businessLicenseFile
+                    ? `${businessLicenseFile.name} (${formatFileSize(businessLicenseFile.size)})`
+                    : t('auth.kybOptionalSignupHint')}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {businessLicenseFile && (
+                  <button
+                    type="button"
+                    onClick={clearLicenseFile}
+                    className="px-2 py-1 rounded-md border border-white/[0.08] text-[11px] font-mono text-zinc-400 hover:text-white"
+                  >
+                    {t('profile.kybClearFile')}
+                  </button>
+                )}
+                <label className="inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-semibold text-white cursor-pointer transition shrink-0">
+                  <input
+                    ref={licenseInputRef}
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                    className="sr-only"
+                    onChange={handleLicenseFileChange}
+                  />
+                  {t('profile.kybChooseFile')}
+                </label>
+              </div>
+            </div>
+            {fieldErrors.business_license && (
+              <span className="text-xs text-red-400 mt-1 block">{fieldErrors.business_license}</span>
+            )}
+          </div>
           <Dropdown
             label={t('profile.cityOrgField')}
             value={city}

@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Shared\Support\UploadedMediaValidator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Symfony\Component\Mime\MimeTypes;
+use Throwable;
 
 class CampaignMediaUploadController extends Controller
 {
@@ -30,6 +31,21 @@ class CampaignMediaUploadController extends Controller
             ], 403);
         }
 
+        $rawFile = $request->file('video');
+        if ($rawFile instanceof UploadedFile && ! $rawFile->isValid()) {
+            $errCode = $rawFile->getError();
+            if ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE) {
+                $phpLimit = ini_get('upload_max_filesize') ?: '40M';
+
+                return response()->json([
+                    'message' => "Uploaded video exceeds the server limit ({$phpLimit}). Please compress the video or use an HTTPS stream URL.",
+                    'errors' => [
+                        'video' => ["Uploaded video exceeds the server limit ({$phpLimit})."],
+                    ],
+                ], 413);
+            }
+        }
+
         $validated = $request->validate([
             'video' => [
                 'required',
@@ -43,7 +59,7 @@ class CampaignMediaUploadController extends Controller
         /** @var UploadedFile $file */
         $file = $validated['video'];
 
-        if (! $this->hasValidVideoMagicHeader($file->getRealPath())) {
+        if (! UploadedMediaValidator::hasValidVideoMagicHeader($file->getRealPath())) {
             return response()->json([
                 'message' => 'Uploaded file header does not match a valid MP4 or WebM video container.',
                 'errors' => [
@@ -52,27 +68,27 @@ class CampaignMediaUploadController extends Controller
             ], 422);
         }
 
-        $realPath = $file->getRealPath();
-        $contentMime = is_string($realPath) && $realPath !== ''
-            ? MimeTypes::getDefault()->guessMimeType($realPath)
-            : null;
-        $contentExts = is_string($contentMime) && $contentMime !== '' && $contentMime !== 'application/octet-stream'
-            ? MimeTypes::getDefault()->getExtensions($contentMime)
-            : [];
-
-        $extension = strtolower((string) ($contentExts[0] ?? ($file->guessExtension() ?: ($file->getClientOriginalExtension() ?: 'mp4'))));
-        if (! in_array($extension, ['mp4', 'webm'], true)) {
-            $extension = 'mp4';
-        }
+        ['extension' => $extension, 'mime' => $resolvedMime] = UploadedMediaValidator::resolveExtension(
+            $file,
+            ['mp4', 'webm'],
+            'mp4'
+        );
 
         $directory = 'campaign-videos/' . (int) $user->id;
         $filename = Str::uuid()->toString() . '.' . $extension;
         $disk = (string) config('filesystems.media_disk', 'local');
-        $mediaPath = Storage::disk($disk)->putFileAs($directory, $file, $filename);
 
-        if (! is_string($mediaPath) || $mediaPath === '') {
+        try {
+            $mediaPath = UploadedMediaValidator::storePrivateFile($file, $disk, $directory, $filename);
+        } catch (Throwable $e) {
+            Log::error('Campaign video storage upload failed', [
+                'user_id' => $user->id,
+                'disk' => $disk,
+                'error' => $e->getMessage(),
+            ]);
+
             return response()->json([
-                'message' => 'Failed to persist uploaded campaign video.',
+                'message' => 'Video storage could not complete the upload. Please retry or use an HTTPS Stream URL.',
             ], 500);
         }
 
@@ -81,34 +97,9 @@ class CampaignMediaUploadController extends Controller
             'data' => [
                 'media_path' => $mediaPath,
                 'disk' => $disk,
-                'mime_type' => ($contentMime && $contentMime !== 'application/octet-stream' ? $contentMime : $file->getMimeType()) ?: ($extension === 'webm' ? 'video/webm' : 'video/mp4'),
+                'mime_type' => $resolvedMime,
                 'size_bytes' => (int) $file->getSize(),
             ],
         ], 201);
-    }
-
-    private function hasValidVideoMagicHeader(string|false $path): bool
-    {
-        if (! is_string($path) || $path === '' || ! is_readable($path)) {
-            return false;
-        }
-
-        $handle = fopen($path, 'rb');
-        if ($handle === false) {
-            return false;
-        }
-
-        try {
-            $header = fread($handle, 12);
-        } finally {
-            fclose($handle);
-        }
-
-        if (! is_string($header) || strlen($header) < 8) {
-            return false;
-        }
-
-        // MP4 ISO Base Media ('ftyp' at byte 4) or WebM/Matroska EBML header (0x1A45DFA3)
-        return substr($header, 4, 4) === 'ftyp' || str_starts_with($header, "\x1A\x45\xDF\xA3");
     }
 }

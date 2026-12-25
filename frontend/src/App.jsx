@@ -256,6 +256,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/profile"
+        element={
+          <RequireAuth>
+            <Navigate to="/settings?tab=security#kyb" replace />
+          </RequireAuth>
+        }
+      />
+      <Route
         path="/settings"
         element={
           <RequireAuth>

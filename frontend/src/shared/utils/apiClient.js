@@ -66,6 +66,15 @@ apiClient.interceptors.request.use(async (config) => {
     await ensureCsrfCookie();
   }
 
+  // Let browser XHR compute multipart/form-data boundary cleanly for FormData uploads
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    if (typeof config.headers?.setContentType === 'function') {
+      config.headers.setContentType(false, true);
+    } else if (config.headers) {
+      config.headers['Content-Type'] = false;
+    }
+  }
+
   if (inMemoryAuthToken && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${inMemoryAuthToken}`;
   }
@@ -80,6 +89,35 @@ apiClient.interceptors.request.use(async (config) => {
 
   return config;
 });
+
+/**
+ * Flatten Laravel 422 validation errors map ({ field: ['msg'] }) into { field: 'msg' }.
+ */
+export function extractApiFieldErrors(err) {
+  const raw = err?.response?.data?.errors;
+  if (!raw || typeof raw !== 'object') return {};
+
+  const out = {};
+  for (const [key, val] of Object.entries(raw)) {
+    const first = Array.isArray(val) ? val[0] : val;
+    if (first) out[key] = String(first);
+  }
+  return out;
+}
+
+/**
+ * Return the most specific validation/server error message from an Axios error response.
+ */
+export function extractApiErrorMessage(err, fallback = '') {
+  const fieldErrs = extractApiFieldErrors(err);
+  const firstField = Object.values(fieldErrs)[0];
+  if (firstField) return firstField;
+
+  const dataMsg = err?.response?.data?.message;
+  if (typeof dataMsg === 'string' && dataMsg.trim()) return dataMsg;
+
+  return fallback;
+}
 
 // Clear stale client user cache on 401 Unauthenticated
 apiClient.interceptors.response.use(

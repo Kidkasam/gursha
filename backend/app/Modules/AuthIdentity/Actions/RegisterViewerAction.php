@@ -8,6 +8,11 @@ use App\Modules\AuthIdentity\Events\UserRegisteredEvent;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\AuthIdentity\Services\EmailVerificationService;
 use App\Shared\Enums\UserRole;
+use App\Shared\Services\AuditLogger;
+use App\Shared\Support\UploadedMediaValidator;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
+use Throwable;
 
 class RegisterViewerAction
 {
@@ -34,6 +39,9 @@ class RegisterViewerAction
         $tinNumber = isset($data['tin_number']) && trim((string) $data['tin_number']) !== ''
             ? trim((string) $data['tin_number'])
             : null;
+        $businessLicense = ($role === UserRole::ADVERTISER && ($data['business_license'] ?? null) instanceof UploadedFile)
+            ? $data['business_license']
+            : null;
 
         $user = User::create([
             'name' => $data['name'],
@@ -49,6 +57,42 @@ class RegisterViewerAction
             'city' => $data['city'] ?? null,
             'phone_verified_at' => null,
         ]);
+
+        if ($businessLicense !== null) {
+            try {
+                ['extension' => $extension] = UploadedMediaValidator::resolveExtension(
+                    $businessLicense,
+                    ['pdf', 'jpg', 'jpeg', 'png'],
+                    'pdf'
+                );
+                $disk = (string) config('filesystems.media_disk', 'local');
+                $directory = 'kyb-documents/' . (int) $user->id;
+                $filename = Str::uuid()->toString() . '.' . $extension;
+                $storedPath = UploadedMediaValidator::storePrivateFile($businessLicense, $disk, $directory, $filename);
+
+                $user->forceFill([
+                    'business_license_path' => $storedPath,
+                    'kyb_status' => 'pending',
+                    'kyb_submitted_at' => now(),
+                ])->save();
+
+                AuditLogger::record(
+                    action: 'ADVERTISER_KYB_SUBMITTED',
+                    targetType: User::class,
+                    targetId: $user->id,
+                    payload: [
+                        'company_name' => $companyName,
+                        'tin_number' => $tinNumber,
+                        'has_document' => true,
+                        'source' => 'registration',
+                    ],
+                    userId: $user->id
+                );
+            } catch (Throwable $e) {
+                $user->delete();
+                throw $e;
+            }
+        }
 
         $otp = $this->sendPhoneOtpAction->execute($user->phone);
 

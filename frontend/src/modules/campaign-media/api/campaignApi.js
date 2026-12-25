@@ -62,7 +62,6 @@ export async function uploadCampaignMediaApi(file, onUploadProgress) {
   const formData = new FormData();
   formData.append('video', file);
   const response = await apiClient.post('/campaigns/media', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
     onUploadProgress,
   });
   return response.data;

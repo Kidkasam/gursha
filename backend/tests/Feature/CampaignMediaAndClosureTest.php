@@ -858,4 +858,44 @@ class CampaignMediaAndClosureTest extends TestCase
             $migration->up();
         }
     }
+
+    public function test_campaign_upload_handles_ini_size_limit_and_storage_errors_cleanly(): void
+    {
+        Sanctum::actingAs($this->advertiser);
+
+        // Simulated PHP UPLOAD_ERR_INI_SIZE upload returns HTTP 413 JSON with video error field
+        $tmpPath = tempnam(sys_get_temp_dir(), 'gursha_ini_err_');
+        $this->assertNotFalse($tmpPath);
+        file_put_contents($tmpPath, 'dummy');
+
+        try {
+            $oversizedFile = new UploadedFile(
+                $tmpPath,
+                'oversized.mp4',
+                'video/mp4',
+                UPLOAD_ERR_INI_SIZE,
+                true
+            );
+
+            $this->post('/api/campaigns/media', ['video' => $oversizedFile], ['Accept' => 'application/json'])
+                ->assertStatus(413)
+                ->assertJsonValidationErrors(['video']);
+        } finally {
+            @unlink($tmpPath);
+        }
+
+        // Simulated storage outage returns clean JSON 500 rather than leaking uncaught Flysystem errors
+        $mp4Header = (string) hex2bin('000000146674797069736f6d0000020069736f6d') . pack('N', 24) . 'mdat' . str_repeat('a', 16);
+        $validVideo = UploadedFile::fake()->createWithContent('spot.mp4', $mp4Header);
+
+        $mockDisk = \Mockery::mock();
+        $mockDisk->shouldReceive('putFileAs')->once()->andThrow(new \RuntimeException('B2 object store timeout'));
+        Storage::shouldReceive('disk')->with('local')->andReturn($mockDisk);
+
+        $this->post('/api/campaigns/media', ['video' => $validVideo], ['Accept' => 'application/json'])
+            ->assertStatus(500)
+            ->assertJson([
+                'message' => 'Video storage could not complete the upload. Please retry or use an HTTPS Stream URL.',
+            ]);
+    }
 }

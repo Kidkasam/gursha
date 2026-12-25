@@ -8,15 +8,17 @@ use App\Http\Controllers\Controller;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\AuthIdentity\Resources\UserResource;
 use App\Shared\Services\AuditLogger;
+use App\Shared\Support\UploadedMediaValidator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Symfony\Component\Mime\MimeTypes;
+use Throwable;
 
 class AdvertiserKybController extends Controller
 {
@@ -41,10 +43,30 @@ class AdvertiserKybController extends Controller
             $request->merge(['tin_number' => $normalizedTin]);
         }
 
+        $rawFile = $request->file('business_license');
+        if ($rawFile instanceof UploadedFile && ! $rawFile->isValid()) {
+            $errCode = $rawFile->getError();
+            if ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE) {
+                return response()->json([
+                    'message' => 'Business license file exceeds the 5 MB upload limit.',
+                    'errors' => [
+                        'business_license' => ['Business license file exceeds the 5 MB upload limit.'],
+                    ],
+                ], 422);
+            }
+        }
+
         $hasExistingDocument = ! empty($user->business_license_path);
+        $hasExistingCompany = trim((string) $user->company_name) !== '';
 
         $validated = $request->validate([
-            'company_name' => ['nullable', 'string', 'min:2', 'max:120'],
+            'company_name' => [
+                Rule::requiredIf(fn (): bool => ! $hasExistingCompany),
+                'nullable',
+                'string',
+                'min:2',
+                'max:120',
+            ],
             'tin_number' => [
                 'required',
                 'string',
@@ -59,6 +81,7 @@ class AdvertiserKybController extends Controller
                 'max:' . self::MAX_DOCUMENT_KB,
             ],
         ], [
+            'company_name.required' => 'Please enter your registered company or trade name.',
             'tin_number.regex' => 'Ethiopian TIN must be a valid 10-digit tax identification number.',
             'tin_number.unique' => 'This Ethiopian TIN is already registered to another advertiser account.',
             'business_license.required' => 'Please upload your Ethiopian business license or commercial registration (PDF, PNG, or JPG).',
@@ -71,7 +94,7 @@ class AdvertiserKybController extends Controller
             /** @var UploadedFile $file */
             $file = $validated['business_license'];
 
-            if (! $this->hasValidDocumentMagicHeader($file->getRealPath())) {
+            if (! UploadedMediaValidator::hasValidDocumentMagicHeader($file->getRealPath())) {
                 return response()->json([
                     'message' => 'Uploaded file header does not match a valid PDF, PNG, or JPEG document.',
                     'errors' => [
@@ -80,31 +103,37 @@ class AdvertiserKybController extends Controller
                 ], 422);
             }
 
-            $realPath = $file->getRealPath();
-            $contentMime = is_string($realPath) && $realPath !== ''
-                ? MimeTypes::getDefault()->guessMimeType($realPath)
-                : null;
-            $contentExts = is_string($contentMime) && $contentMime !== '' && $contentMime !== 'application/octet-stream'
-                ? MimeTypes::getDefault()->getExtensions($contentMime)
-                : [];
-
-            $extension = strtolower((string) ($contentExts[0] ?? ($file->guessExtension() ?: ($file->getClientOriginalExtension() ?: 'pdf'))));
-            if (! in_array($extension, ['pdf', 'jpg', 'jpeg', 'png'], true)) {
-                $extension = 'pdf';
-            }
+            ['extension' => $extension] = UploadedMediaValidator::resolveExtension(
+                $file,
+                ['pdf', 'jpg', 'jpeg', 'png'],
+                'pdf'
+            );
 
             $directory = 'kyb-documents/' . (int) $user->id;
             $filename = Str::uuid()->toString() . '.' . $extension;
-            $newPath = Storage::disk($disk)->putFileAs($directory, $file, $filename);
 
-            if (! is_string($newPath) || $newPath === '') {
+            try {
+                $newPath = UploadedMediaValidator::storePrivateFile($file, $disk, $directory, $filename);
+            } catch (Throwable $e) {
+                Log::error('Advertiser KYB license upload failed', [
+                    'user_id' => $user->id,
+                    'disk' => $disk,
+                    'error' => $e->getMessage(),
+                ]);
+
                 return response()->json([
-                    'message' => 'Failed to store business verification document.',
+                    'message' => 'Failed to store business verification document. Please retry shortly.',
                 ], 500);
             }
 
-            if ($storedPath && $storedPath !== $newPath && Storage::disk($disk)->exists($storedPath)) {
-                Storage::disk($disk)->delete($storedPath);
+            if ($storedPath && $storedPath !== $newPath) {
+                try {
+                    if (Storage::disk($disk)->exists($storedPath)) {
+                        Storage::disk($disk)->delete($storedPath);
+                    }
+                } catch (Throwable) {
+                    // Preserve fresh upload even if cleaning superseded object fails.
+                }
             }
 
             $storedPath = $newPath;
@@ -161,7 +190,16 @@ class AdvertiserKybController extends Controller
         $disk = (string) config('filesystems.media_disk', 'local');
         $storage = Storage::disk($disk);
 
-        if ($path === '' || str_contains($path, '..') || ! $storage->exists($path)) {
+        $exists = false;
+        if ($path !== '' && ! str_contains($path, '..')) {
+            try {
+                $exists = $storage->exists($path);
+            } catch (Throwable) {
+                $exists = false;
+            }
+        }
+
+        if (! $exists) {
             return response()->json([
                 'message' => 'Business verification document not found.',
             ], 404);
@@ -178,7 +216,12 @@ class AdvertiserKybController extends Controller
         $downloadName = "gursha-kyb-{$target->id}." . ($ext !== '' ? $ext : 'pdf');
 
         return new StreamedResponse(function () use ($storage, $path): void {
-            $stream = $storage->readStream($path);
+            try {
+                $stream = $storage->readStream($path);
+            } catch (Throwable) {
+                return;
+            }
+
             if (! is_resource($stream)) {
                 return;
             }
@@ -200,41 +243,5 @@ class AdvertiserKybController extends Controller
             'Cache-Control' => 'private, no-store, max-age=0',
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    }
-
-    private function hasValidDocumentMagicHeader(string|false $path): bool
-    {
-        if (! is_string($path) || $path === '' || ! is_readable($path)) {
-            return false;
-        }
-
-        $handle = fopen($path, 'rb');
-        if ($handle === false) {
-            return false;
-        }
-
-        try {
-            $header = fread($handle, 12);
-        } finally {
-            fclose($handle);
-        }
-
-        if (! is_string($header) || strlen($header) < 4) {
-            return false;
-        }
-
-        if (str_starts_with($header, '%PDF-')) {
-            return true;
-        }
-
-        if (strlen($header) >= 8 && str_starts_with($header, "\x89PNG\r\n\x1a\n")) {
-            return true;
-        }
-
-        if (substr($header, 0, 3) === "\xFF\xD8\xFF") {
-            return true;
-        }
-
-        return false;
     }
 }

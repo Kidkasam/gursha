@@ -606,7 +606,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
                   </p>
                 </div>
               </div>
-              <Link to="/profile" className="shrink-0">
+              <Link to="/settings?tab=security#kyb" className="shrink-0">
                 <Button
                   size="sm"
                   variant="secondary"

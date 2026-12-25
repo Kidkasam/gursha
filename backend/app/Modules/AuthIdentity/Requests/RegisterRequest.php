@@ -6,7 +6,9 @@ namespace App\Modules\AuthIdentity\Requests;
 
 use App\Modules\AuthIdentity\Support\PasswordPolicy;
 use App\Shared\Rules\TurnstileRule;
+use App\Shared\Support\UploadedMediaValidator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 
 class RegisterRequest extends FormRequest
@@ -61,6 +63,13 @@ class RegisterRequest extends FormRequest
                 'max:120',
             ],
             'tin_number' => ['nullable', 'string', 'regex:/^\d{10}$/', Rule::unique('users', 'tin_number')],
+            'business_license' => [
+                'nullable',
+                'file',
+                'mimetypes:application/pdf,image/jpeg,image/png',
+                'mimes:pdf,jpg,jpeg,png',
+                'max:5120',
+            ],
             'city' => ['nullable', 'string', 'max:100'],
             'birth_date' => [
                 Rule::requiredIf(fn (): bool => $role === 'viewer'),
@@ -81,11 +90,38 @@ class RegisterRequest extends FormRequest
         ];
     }
 
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator): void {
+            if (! $this->hasFile('business_license')) {
+                return;
+            }
+
+            $role = strtolower(trim((string) ($this->input('role') ?: 'viewer')));
+            if ($role !== 'advertiser') {
+                $validator->errors()->add('business_license', 'Business license documents apply only to advertiser accounts.');
+
+                return;
+            }
+
+            if (trim((string) $this->input('tin_number', '')) === '') {
+                $validator->errors()->add('tin_number', 'A 10-digit Ethiopian TIN is required when submitting a trade license.');
+            }
+
+            $file = $this->file('business_license');
+            if ($file instanceof UploadedFile && ! UploadedMediaValidator::hasValidDocumentMagicHeader($file->getRealPath())) {
+                $validator->errors()->add('business_license', 'Uploaded file header does not match a valid PDF, PNG, or JPEG document.');
+            }
+        });
+    }
+
     public function messages(): array
     {
         return [
             'birth_date.before' => 'You must be at least 18 years old to register.',
             'company_name.required' => 'Company or brand name is required for advertiser accounts.',
+            'tin_number.regex' => 'Ethiopian TIN must be a valid 10-digit tax identification number.',
+            'tin_number.unique' => 'This Ethiopian TIN is already registered to another advertiser account.',
             'turnstile_token.required' => 'Please complete the Cloudflare security verification.',
         ];
     }
