@@ -1,5 +1,38 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+let openModalCount = 0;
+let savedBodyOverflow = '';
+
+export function resetModalScrollLockForTests() {
+  openModalCount = 0;
+  savedBodyOverflow = '';
+  if (typeof document !== 'undefined') {
+    document.body.style.overflow = '';
+  }
+}
+
+export function acquireModalScrollLock() {
+  if (typeof document === 'undefined') return () => {};
+  if (openModalCount === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  openModalCount += 1;
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    openModalCount = Math.max(0, openModalCount - 1);
+    if (openModalCount === 0 && typeof document !== 'undefined') {
+      document.body.style.overflow = savedBodyOverflow || '';
+    }
+  };
+}
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Portal modal with transitions.dev 06-modal asymmetric scale open (250ms) / close (150ms).
@@ -15,6 +48,8 @@ export default function Modal({
 }) {
   const [rendered, setRendered] = useState(isOpen);
   const [phase, setPhase] = useState(isOpen ? 'is-open' : '');
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -39,22 +74,71 @@ export default function Modal({
   }, [isOpen, rendered]);
 
   useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return undefined;
+
+    previousFocusRef.current = document.activeElement;
+    const releaseScrollLock = acquireModalScrollLock();
+
+    const focusRaf = requestAnimationFrame(() => {
+      const container = dialogRef.current;
+      if (!container) return;
+      const focusables = container.querySelectorAll(FOCUSABLE_SELECTOR);
+      const target = focusables[0] || container;
+      if (typeof target?.focus === 'function') {
+        target.focus();
+      }
+    });
+
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen && onClose) {
+      if (e.key === 'Escape' && onClose) {
+        e.preventDefault();
         onClose();
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const container = dialogRef.current;
+        if (!container) return;
+        const focusables = Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+          (el) => el.offsetParent !== null || el === document.activeElement
+        );
+
+        if (focusables.length === 0) {
+          e.preventDefault();
+          container.focus?.();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !container.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !container.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    }
+
+    window.addEventListener('keydown', handleKeyDown);
+
     return () => {
-      document.body.style.overflow = 'unset';
+      cancelAnimationFrame(focusRaf);
+      releaseScrollLock();
       window.removeEventListener('keydown', handleKeyDown);
+      const prev = previousFocusRef.current;
+      if (prev && prev.isConnected !== false && typeof prev.focus === 'function') {
+        prev.focus();
+      }
     };
   }, [isOpen, onClose]);
 
   if (!rendered) return null;
+
+  const hasCloseControl = Boolean(showCloseButton && onClose);
 
   const modalMarkup = (
     <div
@@ -70,16 +154,23 @@ export default function Modal({
       />
 
       <div
-        className={`t-modal ${phase} relative w-full ${maxWidth} rounded-xl bg-[#111113] text-zinc-100 shadow-2xl overflow-hidden border border-white/[0.09] z-10 my-auto`}
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`t-modal ${phase} relative w-full ${maxWidth} rounded-xl bg-[#111113] text-zinc-100 shadow-2xl overflow-hidden border border-white/[0.09] z-10 my-auto focus:outline-none`}
       >
-        {title && (
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4 bg-[#09090b]/90">
-            <h3 className="font-display text-base font-bold text-white tracking-tight">{title}</h3>
-            {showCloseButton && onClose && (
+        {(title || hasCloseControl) && (
+          <div
+            className={`flex items-center ${title ? 'justify-between border-b border-white/[0.07] bg-[#09090b]/90 py-4' : 'justify-end pt-4 pb-0'} px-6`}
+          >
+            {title && (
+              <h3 className="font-display text-base font-bold text-white tracking-tight">{title}</h3>
+            )}
+            {hasCloseControl && (
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors focus:outline-none"
+                aria-label="Close"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
               >
                 ✕
               </button>

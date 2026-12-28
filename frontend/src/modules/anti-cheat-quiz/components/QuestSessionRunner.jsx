@@ -61,7 +61,9 @@ export default function QuestSessionRunner({
 
     if (campaignId) {
       startSession(Number(campaignId)).catch((err) => {
-        console.error('Session initiation failed:', err);
+        if (import.meta.env?.DEV) {
+          console.error('Session initiation failed:', err);
+        }
       });
     }
   }, [campaignId, startSession]);
@@ -172,7 +174,9 @@ export default function QuestSessionRunner({
       );
       setSurveyCompleted(true);
     } catch (err) {
-      console.warn('Survey submission warning:', err);
+      if (import.meta.env?.DEV) {
+        console.warn('Survey submission warning:', err);
+      }
       setSurveyCompleted(true);
     } finally {
       setSubmittingSurvey(false);

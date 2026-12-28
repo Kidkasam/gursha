@@ -131,7 +131,7 @@ class PhoneOtpController extends Controller
         Cache::forget($attemptKey);
         Cache::forget($hourlyKey);
 
-        $user->update(['phone_verified_at' => now()]);
+        $user->forceFill(['phone_verified_at' => now()])->save();
 
         return response()->json([
             'message' => 'Phone verified successfully.',

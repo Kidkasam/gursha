@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { register } from 'node:module';
+
+register('./helpers/jsx-loader.mjs', import.meta.url);
 
 import { formatETB } from '../src/shared/utils/formatETB.js';
 import {
@@ -16,6 +19,11 @@ import {
   isPathAllowedForRole,
 } from '../src/shared/utils/roleRouting.js';
 import { isChunkLoadError } from '../src/shared/utils/chunkRecovery.js';
+import { resolveSafeExternalUrl } from '../src/shared/utils/safeUrl.js';
+
+const { resolveWalletPageNavigation } = await import(
+  '../src/modules/ledger-wallet/hooks/useWallet.js'
+);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(__dirname, '../src');
@@ -178,4 +186,44 @@ test('AdvertiserDashboard and AdminOperationsPage support Chapa payment verifica
   assert.equal(advCode.includes('checkPendingChapaDeposits'), true);
   assert.equal(advCode.includes('verifyChapaBtn'), true);
   assert.equal(adminOpsCode.includes('verifyChapaBtn'), true);
+});
+
+test('resolveSafeExternalUrl allows only https URLs, safe relative paths, and matching same-origin URLs', () => {
+  assert.equal(
+    resolveSafeExternalUrl('https://checkout.chapa.co/checkout/payment/abc'),
+    'https://checkout.chapa.co/checkout/payment/abc'
+  );
+  assert.equal(resolveSafeExternalUrl('/advertiser?mock_checkout=1'), '/advertiser?mock_checkout=1');
+  assert.equal(
+    resolveSafeExternalUrl('http://localhost:5180/advertiser?mock_checkout=1', 'http://localhost:5180'),
+    'http://localhost:5180/advertiser?mock_checkout=1'
+  );
+
+  assert.equal(resolveSafeExternalUrl('javascript:alert(1)'), null);
+  assert.equal(resolveSafeExternalUrl('data:text/html,<script>alert(1)</script>'), null);
+  assert.equal(resolveSafeExternalUrl('//evil.example/phish'), null);
+  assert.equal(resolveSafeExternalUrl('/\\evil.example/phish'), null);
+  assert.equal(resolveSafeExternalUrl('http://evil.example/phish', 'http://localhost:5180'), null);
+});
+
+test('useWallet navigation avoids duplicate fetch when moving to a new page', () => {
+  assert.deepEqual(resolveWalletPageNavigation(2, 1, 5), {
+    safePage: 2,
+    shouldDirectRefetch: false,
+  });
+  assert.deepEqual(resolveWalletPageNavigation(2, 2, 5), {
+    safePage: 2,
+    shouldDirectRefetch: true,
+  });
+  assert.deepEqual(resolveWalletPageNavigation(99, 1, 5), {
+    safePage: 5,
+    shouldDirectRefetch: false,
+  });
+
+  const hookSource = fs
+    .readFileSync(path.join(srcRoot, 'modules/ledger-wallet/hooks/useWallet.js'), 'utf8')
+    .replace(/\r\n/g, '\n');
+  // Ensure refetch has an empty dependency array and changing page relies only on effect trigger
+  assert.equal(hookSource.includes('}, []);'), true);
+  assert.equal(hookSource.includes('setPage(safePage);\n      return Promise.resolve();'), true);
 });

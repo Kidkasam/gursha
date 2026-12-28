@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
+use function Illuminate\Support\defer;
+
 class ErrorReporter
 {
     public static function reportThrowable(Throwable $exception, ?Request $request = null): void
@@ -54,7 +56,7 @@ class ErrorReporter
             'path' => $path,
             'correlation_id' => $correlationId !== '' ? $correlationId : null,
             'timestamp' => now()->toIso8601String(),
-        ]);
+        ], deferInHttp: $request !== null);
     }
 
     /**
@@ -89,6 +91,16 @@ class ErrorReporter
             return;
         }
 
+        // Global per-minute webhook cap prevents random client error flooding of ops channels.
+        $globalLimit = max(1, (int) config('services.monitoring.client_error_webhook_limit_per_min', 5));
+        $minuteBucketKey = 'monitoring:client_webhook_global:' . now()->format('YmdHi');
+        if (! Cache::has($minuteBucketKey)) {
+            Cache::add($minuteBucketKey, 0, now()->addMinutes(2));
+        }
+        if ((int) Cache::increment($minuteBucketKey) > $globalLimit) {
+            return;
+        }
+
         $summary = sprintf('[%s/%s] Frontend Error on %s: %s', (string) config('app.name', 'Gursha'), $env, $route, $message);
         self::dispatchWebhook($webhookUrl, $summary, [
             'source' => 'frontend',
@@ -98,24 +110,34 @@ class ErrorReporter
             'message' => $message,
             'correlation_id' => $correlationId !== '' ? $correlationId : null,
             'timestamp' => now()->toIso8601String(),
-        ]);
+        ], deferInHttp: true);
     }
 
     /**
      * @param  array<string, mixed>  $context
      */
-    private static function dispatchWebhook(string $url, string $summary, array $context): void
+    private static function dispatchWebhook(string $url, string $summary, array $context, bool $deferInHttp = true): void
     {
-        try {
-            Http::timeout(2)
-                ->acceptJson()
-                ->post($url, [
-                    'text' => $summary,
-                    'content' => $summary,
-                    'context' => $context,
-                ]);
-        } catch (Throwable) {
-            // Telemetry failures must never break user requests or exception handlers.
+        $sender = static function () use ($url, $summary, $context): void {
+            try {
+                Http::timeout(2)
+                    ->acceptJson()
+                    ->post($url, [
+                        'text' => $summary,
+                        'content' => $summary,
+                        'context' => $context,
+                    ]);
+            } catch (Throwable) {
+                // Telemetry failures must never break user requests or exception handlers.
+            }
+        };
+
+        if ($deferInHttp) {
+            defer($sender);
+
+            return;
         }
+
+        $sender();
     }
 }

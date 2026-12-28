@@ -10,6 +10,7 @@ use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use App\Shared\Services\PaymentWebhookVerifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class CampaignDepositWebhookController extends Controller
@@ -98,10 +99,18 @@ class CampaignDepositWebhookController extends Controller
             }
 
             $gatewayRef = $payload['data']['id'] ?? $payload['transaction_id'] ?? $deposit->gateway_reference;
-            $outcome = $finalizer->executeWithOutcome($deposit, $gatewayRef ? (string) $gatewayRef : null);
+            $outcome = $finalizer->executeWithOutcome(
+                $deposit,
+                $gatewayRef ? (string) $gatewayRef : null,
+                allowLateClosedWebhook: true
+            );
 
             if ($outcome === FinalizeCampaignDepositAction::OUTCOME_ALREADY_COMPLETED) {
                 return response()->json(['message' => 'Deposit already finalized.'], 200);
+            }
+
+            if ($outcome === FinalizeCampaignDepositAction::OUTCOME_FAILED_OR_CANCELLED) {
+                return response()->json(['message' => 'Deposit was rejected or cancelled and cannot be finalized.'], 422);
             }
 
             if ($outcome === FinalizeCampaignDepositAction::OUTCOME_HELD_FOR_MANUAL_REFUND) {
@@ -116,10 +125,17 @@ class CampaignDepositWebhookController extends Controller
         }
 
         if (in_array($statusStr, ['failed', 'rejected', 'cancelled'], true)) {
-            $deposit->update([
-                'status' => 'failed',
-                'gateway_reference' => $payload['data']['id'] ?? $deposit->gateway_reference,
-            ]);
+            DB::transaction(function () use ($deposit, $payload): void {
+                $locked = CampaignDeposit::query()->where('id', $deposit->id)->lockForUpdate()->first();
+                if (! $locked || $locked->isCompleted()) {
+                    return;
+                }
+
+                $locked->update([
+                    'status' => 'failed',
+                    'gateway_reference' => $payload['data']['id'] ?? $locked->gateway_reference,
+                ]);
+            });
 
             return response()->json(['message' => 'Deposit marked as failed.'], 200);
         }

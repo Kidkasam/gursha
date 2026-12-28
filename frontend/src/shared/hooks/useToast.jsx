@@ -54,7 +54,9 @@ export function useToast() {
   if (!context) {
     return {
       showToast: (msg, type) => {
-        console.log(`[Toast ${type}]: ${msg}`);
+        if (import.meta.env?.DEV) {
+          console.log(`[Toast ${type}]: ${msg}`);
+        }
       },
       hideToast: () => {},
     };

@@ -12,7 +12,7 @@ import {
 } from '@/modules/campaign-media';
 import { useTranslation } from '@/shared/i18n';
 import { useAuth } from '@/modules/auth-identity';
-import { formatETB, formatDate } from '@/shared/utils';
+import { formatETB, formatDate, openSafeExternalUrl } from '@/shared/utils';
 import { useToast, useVisibilityPolling } from '@/shared/hooks';
 import {
   Button,
@@ -806,13 +806,16 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
                                     {camp.pending_deposit.checkout_url && (
                                       <button
                                         type="button"
-                                        onClick={() =>
-                                          window.open(
-                                            camp.pending_deposit.checkout_url,
-                                            '_blank',
-                                            'noopener,noreferrer'
-                                          )
-                                        }
+                                        onClick={() => {
+                                          if (!openSafeExternalUrl(camp.pending_deposit.checkout_url)) {
+                                            showToast(
+                                              lang === 'am'
+                                                ? 'ያልተፈቀደ ወይም ደህንነቱ ያልተጠበቀ የክፍያ አድራሻ ነው።'
+                                                : 'Invalid or unsafe checkout URL blocked.',
+                                              'error'
+                                            );
+                                          }
+                                        }}
                                         className="text-[11px] font-mono font-semibold text-emerald-300 hover:text-emerald-200 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/30 transition-colors"
                                       >
                                         {t('advertiser.payChapaBtn')}

@@ -4,13 +4,16 @@ use App\Http\Controllers\AdminAuditLogController;
 use App\Http\Controllers\AdminSupportTicketController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\SupportTicketController;
+use App\Modules\AuthIdentity\Resources\UserResource;
 use App\Shared\Support\HealthProbe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+    return response()->json([
+        'data' => new UserResource($request->user()),
+    ]);
+})->middleware(['auth:sanctum', 'throttle:auth-me']);
 
 Route::post('/support/contact', [SupportTicketController::class, 'store'])
     ->middleware('throttle:support-contact')

@@ -32,7 +32,7 @@ class UpdateDemographicsAction
         }
 
         if (! empty($payload)) {
-            $user->update($payload);
+            $user->forceFill($payload)->save();
         }
 
         if ($emailChanged) {

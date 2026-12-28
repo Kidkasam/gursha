@@ -90,7 +90,9 @@ export default function TurnstileWidget({
       setIsWidgetReady(true);
     } catch (err) {
       setIsWidgetReady(false);
-      console.warn('Turnstile render warning:', err);
+      if (import.meta.env?.DEV) {
+        console.warn('Turnstile render warning:', err);
+      }
     }
 
     return () => {

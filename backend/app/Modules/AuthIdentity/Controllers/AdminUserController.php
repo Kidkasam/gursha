@@ -7,7 +7,11 @@ namespace App\Modules\AuthIdentity\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\AuthIdentity\Resources\UserResource;
+use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
+use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
+use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\Notifications\PlatformEventNotification;
 use App\Shared\Services\AuditLogger;
 use App\Shared\Support\ApiPagination;
@@ -16,6 +20,7 @@ use App\Shared\Support\SessionPurger;
 use App\Shared\Support\SqlSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class AdminUserController extends Controller
@@ -61,26 +66,30 @@ class AdminUserController extends Controller
 
         $paginator = $query->paginate($perPage);
 
-        $summaryRow = User::query()
-            ->selectRaw('COUNT(*) as total')
-            ->selectRaw('COALESCE(SUM(CASE WHEN role = ? THEN 1 ELSE 0 END), 0) as viewers', [UserRole::VIEWER->value])
-            ->selectRaw('COALESCE(SUM(CASE WHEN role = ? THEN 1 ELSE 0 END), 0) as advertisers', [UserRole::ADVERTISER->value])
-            ->selectRaw('COALESCE(SUM(CASE WHEN role = ? THEN 1 ELSE 0 END), 0) as admins', [UserRole::ADMIN->value])
-            ->selectRaw('COALESCE(SUM(CASE WHEN suspended_at IS NOT NULL THEN 1 ELSE 0 END), 0) as suspended')
-            ->selectRaw('COALESCE(SUM(CASE WHEN role = ? AND kyb_status = ? THEN 1 ELSE 0 END), 0) as pending_kyb', [UserRole::ADVERTISER->value, 'pending'])
-            ->first();
+        $summary = Cache::remember('admin:users:summary', now()->addSeconds(45), static function (): array {
+            $summaryRow = User::query()
+                ->selectRaw('COUNT(*) as total')
+                ->selectRaw('COALESCE(SUM(CASE WHEN role = ? THEN 1 ELSE 0 END), 0) as viewers', [UserRole::VIEWER->value])
+                ->selectRaw('COALESCE(SUM(CASE WHEN role = ? THEN 1 ELSE 0 END), 0) as advertisers', [UserRole::ADVERTISER->value])
+                ->selectRaw('COALESCE(SUM(CASE WHEN role = ? THEN 1 ELSE 0 END), 0) as admins', [UserRole::ADMIN->value])
+                ->selectRaw('COALESCE(SUM(CASE WHEN suspended_at IS NOT NULL THEN 1 ELSE 0 END), 0) as suspended')
+                ->selectRaw('COALESCE(SUM(CASE WHEN role = ? AND kyb_status = ? THEN 1 ELSE 0 END), 0) as pending_kyb', [UserRole::ADVERTISER->value, 'pending'])
+                ->first();
 
-        return response()->json([
-            'data' => UserResource::collection($paginator->items()),
-            'meta' => ApiPagination::meta($paginator),
-            'summary' => [
+            return [
                 'total' => (int) ($summaryRow->total ?? 0),
                 'viewers' => (int) ($summaryRow->viewers ?? 0),
                 'advertisers' => (int) ($summaryRow->advertisers ?? 0),
                 'admins' => (int) ($summaryRow->admins ?? 0),
                 'suspended' => (int) ($summaryRow->suspended ?? 0),
                 'pending_kyb' => (int) ($summaryRow->pending_kyb ?? 0),
-            ],
+            ];
+        });
+
+        return response()->json([
+            'data' => UserResource::collection($paginator->items()),
+            'meta' => ApiPagination::meta($paginator),
+            'summary' => $summary,
         ], 200);
     }
 
@@ -110,10 +119,53 @@ class AdminUserController extends Controller
             ? trim((string) $validated['company_name'])
             : $target->company_name;
 
+        if ($previousRole === UserRole::ADVERTISER->value && $nextRole !== UserRole::ADVERTISER) {
+            $hasOpenCampaigns = Campaign::query()
+                ->where('advertiser_id', $target->id)
+                ->where(function ($sub): void {
+                    $sub->whereIn('status', [
+                        CampaignStatus::ACTIVE->value,
+                        CampaignStatus::PAUSED->value,
+                        CampaignStatus::PENDING_REVIEW->value,
+                    ])->orWhere('remaining_budget', '>', 0);
+                })
+                ->exists();
+
+            if ($hasOpenCampaigns) {
+                return response()->json([
+                    'message' => 'Cannot switch role while this advertiser has active, pending review, paused, or funded campaigns.',
+                ], 422);
+            }
+        }
+
+        if ($previousRole === UserRole::VIEWER->value && $nextRole !== UserRole::VIEWER) {
+            $hasOpenPayouts = WithdrawalRequest::query()
+                ->where('user_id', $target->id)
+                ->whereIn('status', [
+                    WithdrawalStatus::PENDING->value,
+                    WithdrawalStatus::PROCESSING->value,
+                ])
+                ->exists();
+
+            if ($hasOpenPayouts) {
+                return response()->json([
+                    'message' => 'Cannot switch role while this user has pending or processing payout requests.',
+                ], 422);
+            }
+        }
+
         $target->forceFill([
             'role' => $nextRole,
             'company_name' => $companyName,
         ])->save();
+
+        if ($previousRole !== $nextRole->value) {
+            $target->forceFill(['remember_token' => Str::random(60)])->save();
+            $target->tokens()->delete();
+            SessionPurger::purgeDatabaseSessions($target->id);
+        }
+
+        Cache::forget('admin:users:summary');
 
         AuditLogger::record(
             action: 'USER_ROLE_UPDATED',
@@ -183,6 +235,8 @@ class AdminUserController extends Controller
             request: $request
         );
 
+        Cache::forget('admin:users:summary');
+
         return response()->json([
             'message' => $shouldSuspend ? 'User account suspended cleanly.' : 'User account reactivated.',
             'data' => new UserResource($target->fresh()),
@@ -223,6 +277,8 @@ class AdminUserController extends Controller
                 'kyb_rejection_reason' => null,
             ])->save();
 
+            Cache::forget('admin:users:summary');
+
             AuditLogger::record(
                 action: 'ADVERTISER_KYB_APPROVED',
                 targetType: User::class,
@@ -255,6 +311,8 @@ class AdminUserController extends Controller
             'advertiser_verified_at' => null,
             'kyb_rejection_reason' => $reason,
         ])->save();
+
+        Cache::forget('admin:users:summary');
 
         AuditLogger::record(
             action: 'ADVERTISER_KYB_REJECTED',

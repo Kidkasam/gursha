@@ -37,7 +37,7 @@ class PasswordRecoveryAndSupportTest extends TestCase
     {
         parent::setUp();
 
-        $this->viewer = User::create([
+        $this->viewer = User::forceCreate([
             'name' => 'Dawit Mekonnen',
             'phone' => '+251911223344',
             'email' => 'dawit@example.com',

@@ -30,3 +30,4 @@ export {
   validateCampaignVideoFile,
 } from './fileValidation';
 export { reportClientError } from './errorReporter';
+export { resolveSafeExternalUrl, openSafeExternalUrl } from './safeUrl';

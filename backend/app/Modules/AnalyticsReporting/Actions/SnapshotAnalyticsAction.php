@@ -27,7 +27,7 @@ class SnapshotAnalyticsAction
     public function execute(int $days = 30): array
     {
         return DB::transaction(function () use ($days): array {
-            $platform = $this->platformAction->execute($days);
+            $platform = $this->platformAction->execute($days, fresh: true);
             $telemetry = $platform['telemetry'] ?? [];
 
             $platformReport = AnalyticsReport::create([

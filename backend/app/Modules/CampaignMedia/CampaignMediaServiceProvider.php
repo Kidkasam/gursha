@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia;
 
 use App\Modules\CampaignMedia\Commands\ExpireEndedCampaignsCommand;
+use App\Modules\CampaignMedia\Commands\PruneOrphanCampaignMediaCommand;
 use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use App\Modules\CampaignMedia\Services\CampaignBudgetService;
 use Illuminate\Support\ServiceProvider;
@@ -28,6 +29,7 @@ class CampaignMediaServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 ExpireEndedCampaignsCommand::class,
+                PruneOrphanCampaignMediaCommand::class,
             ]);
         }
     }

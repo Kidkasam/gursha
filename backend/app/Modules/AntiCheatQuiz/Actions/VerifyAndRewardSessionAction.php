@@ -36,10 +36,15 @@ class VerifyAndRewardSessionAction
             $reward = Money::fromETB((float) ($flags['reserved_reward_amount'] ?? $session->campaign->reward_per_view));
 
             $releaseHeldBudget = function () use ($session, $reward, &$flags): void {
-                $this->campaignBudget->releaseReservation((int) $session->campaign_id, $reward);
+                $campaignIdToNotify = (int) $session->campaign_id;
+                $this->campaignBudget->releaseReservation($campaignIdToNotify, $reward);
                 $flags['budget_reserved'] = false;
                 $session->telemetry_flags = $flags;
                 $session->save();
+
+                DB::afterCommit(function () use ($campaignIdToNotify): void {
+                    $this->campaignBudget->notifyIfExhausted($campaignIdToNotify);
+                });
             };
 
             $rejectAndClose = function () use ($session, $budgetReserved, $releaseHeldBudget, &$flags): void {

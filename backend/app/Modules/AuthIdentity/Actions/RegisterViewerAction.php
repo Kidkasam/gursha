@@ -11,6 +11,7 @@ use App\Shared\Enums\UserRole;
 use App\Shared\Services\AuditLogger;
 use App\Shared\Support\UploadedMediaValidator;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -43,7 +44,8 @@ class RegisterViewerAction
             ? $data['business_license']
             : null;
 
-        $user = User::create([
+        $user = new User;
+        $user->forceFill([
             'name' => $data['name'],
             'phone' => $data['phone'],
             'email' => isset($data['email']) ? strtolower(trim((string) $data['email'])) : null,
@@ -57,6 +59,9 @@ class RegisterViewerAction
             'city' => $data['city'] ?? null,
             'phone_verified_at' => null,
         ]);
+        $user->save();
+
+        Cache::forget('admin:users:summary');
 
         if ($businessLicense !== null) {
             try {

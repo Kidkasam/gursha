@@ -132,11 +132,13 @@ class AdminDepositApprovalController extends Controller
             ], 422);
         }
 
-        if (! empty($validated['admin_note'])) {
-            $deposit->update(['admin_note' => trim((string) $validated['admin_note'])]);
-        }
-
         $outcome = $finalizer->executeWithOutcome($deposit, $deposit->gateway_reference);
+
+        if ($outcome === FinalizeCampaignDepositAction::OUTCOME_FAILED_OR_CANCELLED) {
+            return response()->json([
+                'message' => 'This deposit was rejected or cancelled and cannot be approved.',
+            ], 422);
+        }
 
         if ($outcome === FinalizeCampaignDepositAction::OUTCOME_HELD_FOR_MANUAL_REFUND) {
             return response()->json([
@@ -151,6 +153,10 @@ class AdminDepositApprovalController extends Controller
         }
 
         $fresh = $deposit->fresh(['campaign', 'advertiser']);
+
+        if (! empty($validated['admin_note'])) {
+            $fresh->update(['admin_note' => trim((string) $validated['admin_note'])]);
+        }
 
         AuditLogger::record(
             action: 'DEPOSIT_APPROVED',

@@ -180,7 +180,9 @@ export default function ProfileSettingsPage() {
           if (active) setAdminOverview(res?.data || res);
         }
       } catch (err) {
-        console.warn('Profile stats load warning:', err);
+        if (import.meta.env?.DEV) {
+          console.warn('Profile stats load warning:', err);
+        }
       } finally {
         if (active) setRoleStatsLoading(false);
       }
@@ -427,7 +429,9 @@ export default function ProfileSettingsPage() {
       showToast(t('profile.savedToast'), 'success');
       setActiveTab('overview');
     } catch (err) {
-      console.error('Failed to update profile:', err);
+      if (import.meta.env?.DEV) {
+        console.error('Failed to update profile:', err);
+      }
       showToast(err?.response?.data?.message || t('profile.saveFailedErr'), 'error');
     } finally {
       setSaving(false);

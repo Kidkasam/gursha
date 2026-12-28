@@ -15,6 +15,7 @@ use App\Modules\CampaignMedia\Services\VerifyEtReceiptService;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
 use App\Shared\Notifications\PlatformEventNotification;
+use App\Shared\Services\CdnTokenSigner;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,7 +42,7 @@ class CampaignMediaAndClosureTest extends TestCase
     {
         parent::setUp();
 
-        $this->advertiser = User::create([
+        $this->advertiser = User::forceCreate([
             'name' => 'Habesha Roasters',
             'company_name' => 'Habesha Coffee PLC',
             'phone' => '+251922334455',
@@ -54,7 +55,7 @@ class CampaignMediaAndClosureTest extends TestCase
             'advertiser_verified_at' => now(),
         ]);
 
-        $this->otherAdvertiser = User::create([
+        $this->otherAdvertiser = User::forceCreate([
             'name' => 'Other Advertiser',
             'company_name' => 'Other Co',
             'phone' => '+251922334466',
@@ -65,7 +66,7 @@ class CampaignMediaAndClosureTest extends TestCase
             'advertiser_verified_at' => now(),
         ]);
 
-        $this->viewer = User::create([
+        $this->viewer = User::forceCreate([
             'name' => 'Verified Viewer',
             'phone' => '+251911223344',
             'password' => 'password123',
@@ -73,7 +74,7 @@ class CampaignMediaAndClosureTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->admin = User::create([
+        $this->admin = User::forceCreate([
             'name' => 'Operations Admin',
             'phone' => '+251933445566',
             'password' => 'password123',
@@ -541,7 +542,7 @@ class CampaignMediaAndClosureTest extends TestCase
         $this->assertSame('failed', $pendingDeposit->status);
 
         // Late settlement after closure must hold for manual refund without reopening or mutating budget
-        $applied = app(FinalizeCampaignDepositAction::class)->execute($pendingDeposit, 'LATE_REF_999');
+        $applied = app(FinalizeCampaignDepositAction::class)->execute($pendingDeposit, 'LATE_REF_999', allowLateClosedWebhook: true);
         $this->assertFalse($applied);
         $draftCampaign->refresh();
         $this->assertEquals(CampaignStatus::COMPLETED, $draftCampaign->status);
@@ -897,5 +898,113 @@ class CampaignMediaAndClosureTest extends TestCase
             ->assertJson([
                 'message' => 'Video storage could not complete the upload. Please retry or use an HTTPS Stream URL.',
             ]);
+    }
+
+    public function test_finalize_deposit_refuses_failed_or_rejected_deposit_and_admin_approve_returns_422(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Rejected Deposit Guard',
+            'video_url' => 'https://cdn.example.com/rejected-deposit.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 0.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::DRAFT,
+        ]);
+
+        $deposit = CampaignDeposit::create([
+            'campaign_id' => $campaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'DEP-FAILED-LOCK-01',
+            'amount' => 500.00,
+            'gateway' => 'manual_bank',
+            'gateway_reference' => 'FT_FAILED_LOCK_01',
+            'status' => 'failed',
+            'verified_at' => now(),
+        ]);
+
+        $outcome = app(FinalizeCampaignDepositAction::class)->executeWithOutcome($deposit, 'FT_LATE_LOCK_01');
+        $this->assertSame(FinalizeCampaignDepositAction::OUTCOME_FAILED_OR_CANCELLED, $outcome);
+
+        $campaign->refresh();
+        $this->assertEquals(CampaignStatus::DRAFT, $campaign->status);
+        $this->assertEquals(0.00, (float) $campaign->remaining_budget);
+
+        Sanctum::actingAs($this->admin);
+        $this->postJson("/api/campaigns/admin/deposits/{$deposit->id}/approve")
+            ->assertStatus(422);
+    }
+
+    public function test_prune_orphan_campaign_media_deletes_only_stale_unreferenced_videos(): void
+    {
+        Storage::fake('local');
+
+        $referencedPath = "campaign-videos/{$this->advertiser->id}/referenced-spot.mp4";
+        $recentOrphanPath = "campaign-videos/{$this->advertiser->id}/recent-orphan.mp4";
+        $staleOrphanPath = "campaign-videos/{$this->advertiser->id}/stale-orphan.mp4";
+
+        Storage::disk('local')->put($referencedPath, 'referenced-bytes');
+        Storage::disk('local')->put($recentOrphanPath, 'recent-bytes');
+        Storage::disk('local')->put($staleOrphanPath, 'stale-bytes');
+
+        Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Active Media Reference',
+            'video_url' => '/api/campaigns/1/stream',
+            'media_path' => $referencedPath,
+            'budget' => 250.00,
+            'remaining_budget' => 250.00,
+            'reward_per_view' => 2.50,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        $oldMtime = now()->subHours(48)->getTimestamp();
+        touch(Storage::disk('local')->path($referencedPath), $oldMtime);
+        touch(Storage::disk('local')->path($staleOrphanPath), $oldMtime);
+
+        $this->artisan('campaigns:prune-orphan-media --dry-run')
+            ->assertSuccessful();
+
+        Storage::disk('local')->assertExists($staleOrphanPath);
+
+        $this->artisan('campaigns:prune-orphan-media')
+            ->assertSuccessful();
+
+        Storage::disk('local')->assertMissing($staleOrphanPath);
+        Storage::disk('local')->assertExists($referencedPath);
+        Storage::disk('local')->assertExists($recentOrphanPath);
+    }
+
+    public function test_video_stream_handles_malformed_empty_range_header_cleanly(): void
+    {
+        Storage::fake('local');
+
+        $mediaPath = "campaign-videos/{$this->advertiser->id}/range-check.mp4";
+        $payload = str_repeat('0123456789ABCDEF', 4);
+        Storage::disk('local')->put($mediaPath, $payload);
+
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Byte Range Guard Ad',
+            'video_url' => '/api/campaigns/stream',
+            'media_path' => $mediaPath,
+            'budget' => 200.00,
+            'remaining_budget' => 200.00,
+            'reward_per_view' => 2.00,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        $token = app(CdnTokenSigner::class)->signLocalStream($campaign->id, $this->viewer->id);
+        $size = strlen($payload);
+
+        $this->withHeaders(['Range' => 'bytes=-'])
+            ->get("/api/campaigns/{$campaign->id}/stream?token={$token}")
+            ->assertStatus(416)
+            ->assertHeader('Content-Range', "bytes */{$size}");
+
+        $this->withHeaders(['Range' => 'bytes=0-7'])
+            ->get("/api/campaigns/{$campaign->id}/stream?token={$token}")
+            ->assertStatus(206)
+            ->assertHeader('Content-Range', "bytes 0-7/{$size}");
     }
 }

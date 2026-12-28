@@ -32,7 +32,9 @@ export default function CsvExportButton({ campaignId, campaignTitle = 'campaign'
         'success'
       );
     } catch (err) {
-      console.error('Failed to export leads CSV:', err);
+      if (import.meta.env?.DEV) {
+        console.error('Failed to export leads CSV:', err);
+      }
       showToast(
         err?.response?.data?.message ||
           (lang === 'am' ? 'CSV መረጃውን ማውረድ አልተቻለም።' : 'Unable to export leads CSV.'),

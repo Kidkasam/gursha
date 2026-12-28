@@ -25,6 +25,7 @@ Route::prefix('api/campaigns')->name('api.campaigns.')->middleware('api')->group
     // HMAC-signed internal video stream endpoint (supports HTTP Byte-Range scrubbing guard)
     Route::get('/{id}/stream', [VideoPlaybackStreamController::class, 'stream'])
         ->whereNumber('id')
+        ->middleware('throttle:video-stream')
         ->name('stream');
 
     Route::middleware('auth:sanctum')->group(function () {

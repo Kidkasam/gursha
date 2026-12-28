@@ -587,7 +587,9 @@ export default function CampaignCreateModal({
         );
       }
     } catch (err) {
-      console.error('Failed to create campaign:', err);
+      if (import.meta.env?.DEV) {
+        console.error('Failed to create campaign:', err);
+      }
       const fieldErrs = extractApiFieldErrors(err);
       const errKeys = Object.keys(fieldErrs);
       if (errKeys.some((k) => k.startsWith('quiz_'))) {

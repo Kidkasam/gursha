@@ -49,7 +49,7 @@ class PayoutWebhookTest extends TestCase
             'services.santimpay.token' => $this->santimSecret,
         ]);
 
-        $this->user = User::create([
+        $this->user = User::forceCreate([
             'name' => 'Almaz Ayana',
             'phone' => '+251911445566',
             'password' => bcrypt('password123'),
@@ -57,7 +57,7 @@ class PayoutWebhookTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->advertiser = User::create([
+        $this->advertiser = User::forceCreate([
             'name' => 'Ethiopian Airlines',
             'phone' => '+251911999888',
             'password' => bcrypt('password123'),

@@ -126,20 +126,42 @@ class VerifyDeviceFingerprintAction
 
             if (! $alreadyKnownForUser) {
                 $ipRotationKey = 'device_fp_ip_hashes:' . hash('sha256', $ipAddress);
-                /** @var list<string> $seenHashes */
-                $seenHashes = Cache::get($ipRotationKey, []);
-                if (! is_array($seenHashes)) {
-                    $seenHashes = [];
-                }
-
+                $maxFingerprintsPerIp = max(
+                    1,
+                    (int) config(
+                        'services.ads.max_fingerprints_per_ip_hourly',
+                        self::MAX_DISTINCT_FINGERPRINTS_PER_IP_HOURLY
+                    )
+                );
                 $fingerprintDigest = hash('sha256', $cleanHash);
-                if (! in_array($fingerprintDigest, $seenHashes, true)) {
-                    if (count($seenHashes) >= self::MAX_DISTINCT_FINGERPRINTS_PER_IP_HOURLY) {
-                        throw new HttpException(429, 'Too many distinct device fingerprints detected from this network. Please wait before trying again.');
+
+                $allowed = Cache::lock("{$ipRotationKey}:lock", 5)->block(3, static function () use (
+                    $ipRotationKey,
+                    $fingerprintDigest,
+                    $maxFingerprintsPerIp
+                ): bool {
+                    /** @var list<string> $seenHashes */
+                    $seenHashes = Cache::get($ipRotationKey, []);
+                    if (! is_array($seenHashes)) {
+                        $seenHashes = [];
+                    }
+
+                    if (in_array($fingerprintDigest, $seenHashes, true)) {
+                        return true;
+                    }
+
+                    if (count($seenHashes) >= $maxFingerprintsPerIp) {
+                        return false;
                     }
 
                     $seenHashes[] = $fingerprintDigest;
                     Cache::put($ipRotationKey, $seenHashes, now()->addHour());
+
+                    return true;
+                });
+
+                if (! $allowed) {
+                    throw new HttpException(429, 'Too many distinct device fingerprints detected from this network. Please wait before trying again.');
                 }
             }
         }

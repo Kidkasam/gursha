@@ -6,7 +6,11 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
+use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
+use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\Models\AuditLog;
 use App\Shared\Models\SupportTicket;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,7 +31,7 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
         parent::setUp();
         Notification::fake();
 
-        $this->admin = User::create([
+        $this->admin = User::forceCreate([
             'name' => 'Control Admin',
             'phone' => '+251933000001',
             'email' => 'admin-ops@gursha.et',
@@ -37,7 +41,7 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
             'email_verified_at' => now(),
         ]);
 
-        $this->viewer = User::create([
+        $this->viewer = User::forceCreate([
             'name' => 'Abebe Viewer',
             'phone' => '+251911000010',
             'email' => 'abebe@gursha.et',
@@ -269,5 +273,68 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
             ->assertJson(['message' => 'This account has been suspended.']);
 
         $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_admin_role_switch_blocks_open_campaigns_or_payouts_and_revokes_sessions(): void
+    {
+        $advertiser = User::forceCreate([
+            'name' => 'Active Campaign Owner',
+            'phone' => '+251922000055',
+            'password' => bcrypt('secret1234'),
+            'role' => UserRole::ADVERTISER,
+            'phone_verified_at' => now(),
+        ]);
+
+        Campaign::create([
+            'advertiser_id' => $advertiser->id,
+            'title' => 'Open Active Ad',
+            'video_url' => 'https://example.com/open-role.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 500.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        Sanctum::actingAs($this->admin);
+        $this->patchJson("/api/auth/admin/users/{$advertiser->id}/role", [
+            'role' => 'viewer',
+        ])->assertStatus(422);
+
+        WithdrawalRequest::create([
+            'reference' => 'WD-ROLE-GUARD-01',
+            'user_id' => $this->viewer->id,
+            'amount' => 150.00,
+            'method' => 'telebirr',
+            'account_number' => '+251911000010',
+            'status' => WithdrawalStatus::PENDING,
+        ]);
+
+        $this->patchJson("/api/auth/admin/users/{$this->viewer->id}/role", [
+            'role' => 'advertiser',
+        ])->assertStatus(422);
+
+        $cleanViewer = User::forceCreate([
+            'name' => 'Clean Switch Viewer',
+            'phone' => '+251911000088',
+            'password' => bcrypt('secret1234'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+        $token = $cleanViewer->createToken('mobile')->plainTextToken;
+
+        $this->patchJson("/api/auth/admin/users/{$cleanViewer->id}/role", [
+            'role' => 'advertiser',
+            'company_name' => 'Switch PLC',
+        ])->assertOk()
+            ->assertJsonPath('data.role', 'advertiser');
+
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'tokenable_id' => $cleanViewer->id,
+        ]);
+
+        $this->app->make('auth')->forgetGuards();
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/auth/me')
+            ->assertStatus(401);
     }
 }

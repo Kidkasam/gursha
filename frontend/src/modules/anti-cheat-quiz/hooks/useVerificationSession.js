@@ -90,7 +90,9 @@ export function useVerificationSession() {
     try {
       return await sendTelemetryApi(payload);
     } catch (err) {
-      console.warn('Telemetry sync error:', err);
+      if (import.meta.env?.DEV) {
+        console.warn('Telemetry sync error:', err);
+      }
       return null;
     }
   }, []);
