@@ -47,7 +47,7 @@ class ChapaTestModeIntegrationTest extends TestCase
             'services.santimpay.token' => null,
         ]);
 
-        $this->advertiser = User::create([
+        $this->advertiser = User::forceCreate([
             'name' => 'Tomoca Coffee',
             'phone' => '0922334455',
             'password' => 'password123',
@@ -57,7 +57,7 @@ class ChapaTestModeIntegrationTest extends TestCase
             'advertiser_verified_at' => now(),
         ]);
 
-        $this->otherAdvertiser = User::create([
+        $this->otherAdvertiser = User::forceCreate([
             'name' => 'Other Brand',
             'phone' => '0922334466',
             'password' => 'password123',
@@ -67,7 +67,7 @@ class ChapaTestModeIntegrationTest extends TestCase
             'advertiser_verified_at' => now(),
         ]);
 
-        $this->viewer = User::create([
+        $this->viewer = User::forceCreate([
             'name' => 'Abebe Viewer',
             'phone' => '0911223344',
             'password' => 'password123',
@@ -389,7 +389,7 @@ class ChapaTestModeIntegrationTest extends TestCase
 
     public function test_viewer_cannot_watch_unpaid_draft_and_admin_cannot_blindly_approve_unpaid_chapa_until_paid(): void
     {
-        $admin = User::create([
+        $admin = User::forceCreate([
             'name' => 'Test Admin',
             'phone' => '0933998877',
             'password' => 'password123',

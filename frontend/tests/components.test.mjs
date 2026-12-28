@@ -9,6 +9,12 @@ const { renderToStaticMarkup } = await import('react-dom/server');
 const { LanguageProvider, translations } = await import('@/shared/i18n');
 const { MemoryRouter } = await import('react-router-dom');
 const ErrorBoundary = (await import('@/shared/ui/ErrorBoundary.jsx')).default;
+const {
+  default: Modal,
+  acquireModalScrollLock,
+  resetModalScrollLockForTests,
+} = await import('@/shared/ui/Modal.jsx');
+const Toast = (await import('@/shared/ui/Toast.jsx')).default;
 const ContactUsSection = (await import('@/shared/ui/ContactUsSection.jsx')).default;
 const CampaignCard = (await import('@/modules/campaign-media/components/CampaignCard.jsx')).default;
 const AttentionQuizCard = (await import('@/modules/anti-cheat-quiz/components/AttentionQuizCard.jsx')).default;
@@ -70,7 +76,8 @@ test('ErrorBoundary renders children normally and exposes recovery UI state on e
   boundaryInstance.state = nextState;
   const fallbackHtml = renderToStaticMarkup(boundaryInstance.render());
   assert.equal(fallbackHtml.includes('Something went wrong'), true);
-  assert.equal(fallbackHtml.includes('Chunk load failure'), true);
+  // Raw error strings must stay hidden in non-DEV builds
+  assert.equal(fallbackHtml.includes('Chunk load failure'), false);
 });
 
 test('CampaignCard renders ETB reward, stream duration, pool progress, and ignores empty input', () => {
@@ -249,4 +256,65 @@ test('fileValidation guards KYB documents and campaign videos cleanly by MIME, e
   );
   assert.equal(formatFileSize(1536), '2 KB');
   assert.equal(formatFileSize(2 * 1024 * 1024), '2.0 MB');
+});
+
+test('Modal renders close control without title and Toast exposes semantic ARIA live roles', () => {
+  const modalHtml = renderToStaticMarkup(
+    React.createElement(
+      Modal,
+      {
+        isOpen: true,
+        onClose: () => {},
+      },
+      React.createElement('p', null, 'Untitled dialog body')
+    )
+  );
+  assert.equal(modalHtml.includes('role="dialog"'), true);
+  assert.equal(modalHtml.includes('aria-modal="true"'), true);
+  assert.equal(modalHtml.includes('aria-label="Close"'), true);
+  assert.equal(modalHtml.includes('type="button"'), true);
+
+  // Verify nested modal scroll lock reference counting
+  const previousDocument = globalThis.document;
+  globalThis.document = { body: { style: { overflow: '' } } };
+  try {
+    resetModalScrollLockForTests();
+    const releaseFirst = acquireModalScrollLock();
+    const releaseSecond = acquireModalScrollLock();
+    assert.equal(globalThis.document.body.style.overflow, 'hidden');
+
+    releaseFirst();
+    assert.equal(globalThis.document.body.style.overflow, 'hidden');
+
+    releaseSecond();
+    assert.equal(globalThis.document.body.style.overflow, '');
+  } finally {
+    resetModalScrollLockForTests();
+    if (previousDocument === undefined) {
+      delete globalThis.document;
+    } else {
+      globalThis.document = previousDocument;
+    }
+  }
+
+  const errToastHtml = renderToStaticMarkup(
+    React.createElement(Toast, {
+      message: 'Settlement failed',
+      type: 'error',
+      onClose: () => {},
+    })
+  );
+  assert.equal(errToastHtml.includes('role="alert"'), true);
+  assert.equal(errToastHtml.includes('aria-live="assertive"'), true);
+  assert.equal(errToastHtml.includes('aria-label="Close notification"'), true);
+
+  const okToastHtml = renderToStaticMarkup(
+    React.createElement(Toast, {
+      message: 'Reward credited',
+      type: 'success',
+      onClose: () => {},
+    })
+  );
+  assert.equal(okToastHtml.includes('role="status"'), true);
+  assert.equal(okToastHtml.includes('aria-live="polite"'), true);
 });

@@ -89,6 +89,10 @@ class QuizVerificationController extends Controller
                             (int) $lockedSession->campaign_id,
                             Money::fromETB($refundAmount)
                         );
+                        $releasedCampaignId = (int) $lockedSession->campaign_id;
+                        DB::afterCommit(static function () use ($campaignBudget, $releasedCampaignId): void {
+                            $campaignBudget->notifyIfExhausted($releasedCampaignId);
+                        });
                     }
                     $lockedFlags['budget_reserved'] = false;
                 }

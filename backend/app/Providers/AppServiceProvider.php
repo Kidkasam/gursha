@@ -103,10 +103,16 @@ class AppServiceProvider extends ServiceProvider
             'auth-change-password' => [5, true],
             'auth-otp-send' => [3, true],
             'auth-otp-verify' => [5, true],
+            'auth-me' => [60, true],
+            'auth-demographics' => [15, true],
+            'auth-logout' => [20, true],
+            'kyb-document' => [30, true],
             'video-token' => [20, true],
+            'video-stream' => [120, true],
             'session-telemetry' => [30, true],
             'analytics-csv' => [10, true],
             'wallet-overview' => [60, true],
+            'admin-payouts' => [30, true],
         ];
 
         foreach ($routeLimits as $name => [$maxPerMinute, $preferUserKey]) {

@@ -30,7 +30,7 @@ Route::prefix('api/payouts')->name('api.payouts.')->middleware(['api', 'auth:san
             ->name('batch.confirm');
         Route::post('/{id}/approve', [AdminPayoutApprovalController::class, 'approve'])
             ->whereNumber('id')
-            ->middleware(['idempotent', 'throttle:payouts'])
+            ->middleware(['idempotent', 'throttle:admin-payouts'])
             ->name('approve');
         Route::post('/{id}/complete-manual', [AdminPayoutApprovalController::class, 'completeManual'])
             ->whereNumber('id')
@@ -38,7 +38,7 @@ Route::prefix('api/payouts')->name('api.payouts.')->middleware(['api', 'auth:san
             ->name('completeManual');
         Route::post('/{id}/reject', [AdminPayoutApprovalController::class, 'reject'])
             ->whereNumber('id')
-            ->middleware(['idempotent', 'throttle:payouts'])
+            ->middleware(['idempotent', 'throttle:admin-payouts'])
             ->name('reject');
     });
 });

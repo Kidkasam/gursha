@@ -12,6 +12,7 @@ use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\LedgerEntryType;
 use App\Shared\Enums\WithdrawalStatus;
+use Illuminate\Support\Facades\Cache;
 
 class CompilePlatformFinancialsAction
 {
@@ -24,7 +25,26 @@ class CompilePlatformFinancialsAction
      *
      * @return array<string, mixed>
      */
-    public function execute(int $days = 30): array
+    public function execute(int $days = 30, bool $fresh = false): array
+    {
+        $days = max(1, min(365, $days));
+        $cacheKey = "analytics:admin_overview:{$days}";
+
+        if ($fresh) {
+            Cache::forget($cacheKey);
+        }
+
+        return Cache::remember(
+            $cacheKey,
+            now()->addSeconds(30),
+            fn (): array => $this->compile($days)
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function compile(int $days): array
     {
         // 1. Campaign Escrow & Ad Spend (exclude unfunded DRAFT campaigns and refunded unspent escrow)
         $campaignStats = Campaign::query()
@@ -80,10 +100,7 @@ class CompilePlatformFinancialsAction
             : 100.0;
 
         $blockedSkips = AdInteraction::query()
-            ->whereNotNull('telemetry_flags')
-            ->select(['id', 'telemetry_flags'])
-            ->lazyById(500)
-            ->filter(fn ($row): bool => ! empty($row->telemetry_flags))
+            ->withTelemetryViolation()
             ->count();
 
         // 5. Real Ethiopian City Aggregation (Survey responses first, else authenticated AdInteractions)

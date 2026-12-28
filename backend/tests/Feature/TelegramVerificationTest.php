@@ -42,7 +42,7 @@ class TelegramVerificationTest extends TestCase
 
     public function test_valid_telegram_contact_verifies_user_and_binds_telegram_id(): void
     {
-        $user = User::create([
+        $user = User::forceCreate([
             'name' => 'Abebe Kebede',
             'phone' => '0911223344',
             'password' => 'password123',
@@ -101,7 +101,7 @@ class TelegramVerificationTest extends TestCase
 
     public function test_spoofed_forwarded_contact_is_rejected(): void
     {
-        $user = User::create([
+        $user = User::forceCreate([
             'name' => 'Test Viewer',
             'phone' => '0911223344',
             'password' => 'password123',
@@ -148,7 +148,7 @@ class TelegramVerificationTest extends TestCase
 
     public function test_duplicate_telegram_account_cannot_verify_second_user(): void
     {
-        User::create([
+        User::forceCreate([
             'name' => 'Existing User',
             'phone' => '0911000001',
             'password' => 'password123',
@@ -157,7 +157,7 @@ class TelegramVerificationTest extends TestCase
             'telegram_user_id' => 888001,
         ]);
 
-        $secondUser = User::create([
+        $secondUser = User::forceCreate([
             'name' => 'Second User',
             'phone' => '0911000002',
             'password' => 'password123',
@@ -204,7 +204,7 @@ class TelegramVerificationTest extends TestCase
 
     public function test_authenticated_caller_cannot_start_telegram_for_other_phone_and_verifies_e164_user(): void
     {
-        $viewerA = User::create([
+        $viewerA = User::forceCreate([
             'name' => 'E164 Viewer',
             'phone' => '+251911334455',
             'password' => 'password123',

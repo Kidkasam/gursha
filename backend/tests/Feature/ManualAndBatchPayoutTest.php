@@ -31,7 +31,7 @@ class ManualAndBatchPayoutTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::create([
+        $this->admin = User::forceCreate([
             'name' => 'Payout Admin',
             'phone' => '+251933445566',
             'password' => 'password123',
@@ -39,7 +39,7 @@ class ManualAndBatchPayoutTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->viewer1 = User::create([
+        $this->viewer1 = User::forceCreate([
             'name' => 'Verified Viewer One',
             'phone' => '+251911223344',
             'email' => 'viewer1@gursha.et',
@@ -49,7 +49,7 @@ class ManualAndBatchPayoutTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->viewer2 = User::create([
+        $this->viewer2 = User::forceCreate([
             'name' => '=malicious_viewer',
             'phone' => '+251911223355',
             'email' => 'viewer2@gursha.et',

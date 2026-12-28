@@ -36,7 +36,7 @@ Route::prefix('api/auth')->name('api.auth.')->middleware('api')->group(function 
             return response()->json([
                 'data' => new UserResource($request->user()),
             ]);
-        })->name('me');
+        })->middleware('throttle:auth-me')->name('me');
 
         Route::post('/logout', function (Request $request) {
             $user = $request->user();
@@ -56,11 +56,18 @@ Route::prefix('api/auth')->name('api.auth.')->middleware('api')->group(function 
             return response()->json([
                 'message' => 'Logged out successfully.',
             ], 200);
-        })->name('logout');
+        })->middleware('throttle:auth-logout')->name('logout');
 
-        Route::put('/demographics', [ProfileDemographicsController::class, 'update'])->name('demographics.update');
-        Route::post('/advertiser/kyb', [AdvertiserKybController::class, 'submit'])->middleware('throttle:campaign-mutations')->name('advertiser.kyb.submit');
-        Route::get('/advertiser/kyb/{id}/document', [AdvertiserKybController::class, 'showDocument'])->whereNumber('id')->name('advertiser.kyb.document');
+        Route::put('/demographics', [ProfileDemographicsController::class, 'update'])
+            ->middleware('throttle:auth-demographics')
+            ->name('demographics.update');
+        Route::post('/advertiser/kyb', [AdvertiserKybController::class, 'submit'])
+            ->middleware('throttle:campaign-mutations')
+            ->name('advertiser.kyb.submit');
+        Route::get('/advertiser/kyb/{id}/document', [AdvertiserKybController::class, 'showDocument'])
+            ->whereNumber('id')
+            ->middleware('throttle:kyb-document')
+            ->name('advertiser.kyb.document');
         Route::post('/email/verification-notification', [EmailVerificationController::class, 'send'])->middleware('throttle:auth-forgot-password')->name('email.send');
         Route::post('/change-password', [PasswordRecoveryController::class, 'changePassword'])->middleware('throttle:auth-change-password')->name('password.change');
 

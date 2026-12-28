@@ -20,50 +20,44 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         // 1. Create Test Viewer
-        $viewer = User::updateOrCreate(
-            ['phone' => '0911223344'],
-            [
-                'name' => 'Abebe Bikila',
-                'email' => 'viewer@gursha.et',
-                'password' => Hash::make('password123'),
-                'phone_verified_at' => now(),
-                'role' => UserRole::VIEWER,
-                'gender' => 'male',
-                'birth_date' => '1995-05-15',
-                'city' => 'Addis Ababa',
-            ]
-        );
+        $viewer = User::firstOrNew(['phone' => '0911223344']);
+        $viewer->forceFill([
+            'name' => 'Abebe Bikila',
+            'email' => 'viewer@gursha.et',
+            'password' => Hash::make('password123'),
+            'phone_verified_at' => now(),
+            'role' => UserRole::VIEWER,
+            'gender' => 'male',
+            'birth_date' => '1995-05-15',
+            'city' => 'Addis Ababa',
+        ])->save();
 
         // 2. Create Test Advertiser (pre-verified brand partner)
-        $advertiser = User::updateOrCreate(
-            ['phone' => '0922334455'],
-            [
-                'name' => 'Ethio Telecom Marketing',
-                'email' => 'advertiser@gursha.et',
-                'password' => Hash::make('password123'),
-                'phone_verified_at' => now(),
-                'role' => UserRole::ADVERTISER,
-                'company_name' => 'Ethio Telecom',
-                'tin_number' => '0041289451',
-                'kyb_status' => 'verified',
-                'kyb_submitted_at' => now()->subDays(7),
-                'advertiser_verified_at' => now()->subDays(6),
-                'city' => 'Addis Ababa',
-            ]
-        );
+        $advertiser = User::firstOrNew(['phone' => '0922334455']);
+        $advertiser->forceFill([
+            'name' => 'Ethio Telecom Marketing',
+            'email' => 'advertiser@gursha.et',
+            'password' => Hash::make('password123'),
+            'phone_verified_at' => now(),
+            'role' => UserRole::ADVERTISER,
+            'company_name' => 'Ethio Telecom',
+            'tin_number' => '0041289451',
+            'kyb_status' => 'verified',
+            'kyb_submitted_at' => now()->subDays(7),
+            'advertiser_verified_at' => now()->subDays(6),
+            'city' => 'Addis Ababa',
+        ])->save();
 
         // 3. Create Test Admin
-        User::updateOrCreate(
-            ['phone' => '0933445566'],
-            [
-                'name' => 'System Administrator',
-                'email' => 'admin@gursha.et',
-                'password' => Hash::make('password123'),
-                'phone_verified_at' => now(),
-                'role' => UserRole::ADMIN,
-                'city' => 'Addis Ababa',
-            ]
-        );
+        $admin = User::firstOrNew(['phone' => '0933445566']);
+        $admin->forceFill([
+            'name' => 'System Administrator',
+            'email' => 'admin@gursha.et',
+            'password' => Hash::make('password123'),
+            'phone_verified_at' => now(),
+            'role' => UserRole::ADMIN,
+            'city' => 'Addis Ababa',
+        ])->save();
 
         // 4. Campaign 1: Telebirr SuperApp
         $telebirrCampaign = Campaign::updateOrCreate(

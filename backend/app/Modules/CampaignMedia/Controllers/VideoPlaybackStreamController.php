@@ -62,6 +62,13 @@ class VideoPlaybackStreamController extends Controller
             $rawStart = $matches[1];
             $rawEnd = $matches[2];
 
+            if ($rawStart === '' && $rawEnd === '') {
+                return response('', 416, [
+                    'Content-Range' => "bytes */{$size}",
+                    'Accept-Ranges' => 'bytes',
+                ]);
+            }
+
             if ($rawStart === '' && $rawEnd !== '') {
                 $suffixLength = (int) $rawEnd;
                 $start = max(0, $size - $suffixLength);

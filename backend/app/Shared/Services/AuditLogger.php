@@ -6,6 +6,7 @@ namespace App\Shared\Services;
 
 use App\Shared\Models\AuditLog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class AuditLogger
 {
@@ -30,7 +31,7 @@ class AuditLogger
         $req = $request ?? request();
         $actorId = $userId ?? $req?->user()?->id;
 
-        return AuditLog::create([
+        $log = AuditLog::create([
             'user_id' => $actorId,
             'action' => $action,
             'target_type' => $targetType,
@@ -40,5 +41,12 @@ class AuditLogger
             'user_agent' => $req?->userAgent(),
             'created_at' => now(),
         ]);
+
+        $cachedActions = Cache::get('admin:audit_log_actions');
+        if (is_array($cachedActions) && ! in_array($action, $cachedActions, true)) {
+            Cache::forget('admin:audit_log_actions');
+        }
+
+        return $log;
     }
 }

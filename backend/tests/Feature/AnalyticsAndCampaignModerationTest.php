@@ -8,9 +8,12 @@ use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Models\SurveyResponse;
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
+use App\Shared\Enums\WithdrawalStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -30,7 +33,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::create([
+        $this->admin = User::forceCreate([
             'name' => 'Platform Admin',
             'phone' => '+251911000001',
             'password' => bcrypt('secret123'),
@@ -38,7 +41,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->advertiserA = User::create([
+        $this->advertiserA = User::forceCreate([
             'name' => 'Advertiser Alpha',
             'phone' => '+251922000001',
             'password' => bcrypt('secret123'),
@@ -46,7 +49,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->advertiserB = User::create([
+        $this->advertiserB = User::forceCreate([
             'name' => 'Advertiser Beta',
             'phone' => '+251922000002',
             'password' => bcrypt('secret123'),
@@ -54,7 +57,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->viewer = User::create([
+        $this->viewer = User::forceCreate([
             'name' => 'Addis Viewer',
             'phone' => '+251911000099',
             'password' => bcrypt('secret123'),
@@ -113,7 +116,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'status' => CampaignStatus::ACTIVE,
         ]);
 
-        $viewerYoungFemale = User::create([
+        $viewerYoungFemale = User::forceCreate([
             'name' => 'Selam Hawassa',
             'phone' => '+251911000102',
             'password' => bcrypt('secret123'),
@@ -124,7 +127,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $viewerOlderFemale = User::create([
+        $viewerOlderFemale = User::forceCreate([
             'name' => 'Tigist Adama',
             'phone' => '+251911000103',
             'password' => bcrypt('secret123'),
@@ -135,7 +138,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $viewerFlaggedMale = User::create([
+        $viewerFlaggedMale = User::forceCreate([
             'name' => 'Dawit Dire',
             'phone' => '+251911000104',
             'password' => bcrypt('secret123'),
@@ -365,7 +368,7 @@ class AnalyticsAndCampaignModerationTest extends TestCase
             'opted_in' => true,
         ]);
 
-        $nonOptedViewer = User::create([
+        $nonOptedViewer = User::forceCreate([
             'name' => 'Non Opted Viewer',
             'phone' => '+251911887766',
             'password' => bcrypt('secret123'),
@@ -520,5 +523,75 @@ class AnalyticsAndCampaignModerationTest extends TestCase
         Sanctum::actingAs($this->viewer);
         $feedIds = collect($this->getJson('/api/campaigns/feed')->assertOk()->json('data'))->pluck('id')->all();
         $this->assertContains($emptyTargetActive->id, $feedIds);
+    }
+
+    public function test_blocked_skips_counts_only_violation_flags_and_payout_series_uses_processed_at(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiserA->id,
+            'title' => 'Violation Telemetry Check',
+            'video_url' => 'https://example.com/telemetry-check.mp4',
+            'budget' => 500.00,
+            'remaining_budget' => 495.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        // Normal started session with baseline flags only (NOT a violation)
+        AdInteraction::create([
+            'user_id' => $this->viewer->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 15.0,
+            'completed' => true,
+            'quiz_passed' => true,
+            'telemetry_flags' => [
+                'budget_reserved' => true,
+                'assigned_question_id' => 1,
+            ],
+        ]);
+
+        // Actual skip/seek violation session
+        $otherViewer = User::forceCreate([
+            'name' => 'Second Telemetry Viewer',
+            'phone' => '+251922000099',
+            'password' => bcrypt('secret123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+        ]);
+
+        AdInteraction::create([
+            'user_id' => $otherViewer->id,
+            'campaign_id' => $campaign->id,
+            'watched_seconds' => 2.0,
+            'completed' => false,
+            'quiz_passed' => false,
+            'telemetry_flags' => [
+                'budget_reserved' => true,
+                'seek_violation' => true,
+            ],
+        ]);
+
+        // Completed payout requested 40 days ago but processed today must appear in 7-day disbursed_etb
+        $payout = WithdrawalRequest::create([
+            'reference' => 'WD-SERIES-PROCESSED-01',
+            'user_id' => $this->viewer->id,
+            'amount' => 150.00,
+            'method' => 'telebirr',
+            'account_number' => '+251911223344',
+            'status' => WithdrawalStatus::COMPLETED,
+            'processed_at' => now(),
+        ]);
+        DB::table('withdrawal_requests')
+            ->where('id', $payout->id)
+            ->update(['created_at' => now()->subDays(40)]);
+
+        Sanctum::actingAs($this->admin);
+        $res = $this->getJson('/api/analytics/admin/overview?days=7')->assertOk();
+
+        $res->assertJsonPath('data.telemetry.blocked_skips', 1);
+
+        $timeSeries = collect($res->json('data.time_series'));
+        $this->assertSame(1, (int) $timeSeries->sum('blocked_skips'));
+        $this->assertEqualsWithDelta(150.0, (float) $timeSeries->sum('disbursed_etb'), 0.01);
     }
 }

@@ -11,6 +11,7 @@ use App\Modules\AuthIdentity\Models\User;
 use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class InitiatePlaybackSessionAction
 {
@@ -66,12 +67,16 @@ class InitiatePlaybackSessionAction
                 // Release held budget via CampaignMedia contract and expire stale session
                 $flags = $activeSession->telemetry_flags ?? [];
                 if (! empty($flags['budget_reserved'])) {
+                    $staleCampaignId = (int) $activeSession->campaign_id;
                     $heldAmount = (float) ($flags['reserved_reward_amount'] ?? 0);
                     if ($heldAmount > 0) {
                         $this->campaignBudget->releaseReservation(
-                            (int) $activeSession->campaign_id,
+                            $staleCampaignId,
                             Money::fromETB($heldAmount)
                         );
+                        DB::afterCommit(function () use ($staleCampaignId): void {
+                            $this->campaignBudget->notifyIfExhausted($staleCampaignId);
+                        });
                     }
                     $flags['budget_reserved'] = false;
                 }
@@ -85,16 +90,27 @@ class InitiatePlaybackSessionAction
             // 3. Atomically reserve reward budget via CampaignMedia contract
             $rewardMoney = $this->campaignBudget->reserveReward($campaignId);
 
-            // 4. Retrieve or generate an anti-cheat attention verification question for this campaign
+            // 4. Retrieve an anti-cheat attention verification question for this campaign
             $question = Question::where('campaign_id', $campaignId)->inRandomOrder()->first();
 
             if (! $question) {
-                $question = Question::create([
+                if ((bool) config('services.ads.require_campaign_question', false)) {
+                    abort(422, 'Campaign cannot start playback because no recall verification question is configured.');
+                }
+
+                Log::warning('playback.fallback_question_generated', [
                     'campaign_id' => $campaignId,
-                    'question_text' => 'Did you watch this sponsored video with full attention?',
-                    'options' => ['Yes, I watched it attentively', 'No, I was away', 'I skipped it', 'Not sure'],
-                    'correct_option' => 'Yes, I watched it attentively',
+                    'user_id' => $userId,
                 ]);
+
+                $question = Question::firstOrCreate(
+                    ['campaign_id' => $campaignId],
+                    [
+                        'question_text' => 'Did you watch this sponsored video with full attention?',
+                        'options' => ['Yes, I watched it attentively', 'No, I was away', 'I skipped it', 'Not sure'],
+                        'correct_option' => 'Yes, I watched it attentively',
+                    ]
+                );
             }
 
             // 5. Create new session bound to this campaign and assigned question

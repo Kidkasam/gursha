@@ -101,6 +101,13 @@ return [
     'monitoring' => [
         'sentry_dsn' => env('SENTRY_LARAVEL_DSN'),
         'error_webhook_url' => env('ERROR_WEBHOOK_URL'),
+        'client_error_webhook_limit_per_min' => (int) env('CLIENT_ERROR_WEBHOOK_LIMIT_PER_MIN', 5),
+    ],
+
+    'ads' => [
+        'daily_cap' => (int) env('DAILY_AD_CAP', 10),
+        'require_campaign_question' => filter_var(env('ADS_REQUIRE_CAMPAIGN_QUESTION', false), FILTER_VALIDATE_BOOL),
+        'max_fingerprints_per_ip_hourly' => (int) env('MAX_FINGERPRINTS_PER_IP_HOURLY', 30),
     ],
 
 ];

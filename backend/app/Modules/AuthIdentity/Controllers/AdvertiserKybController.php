@@ -12,6 +12,7 @@ use App\Shared\Support\UploadedMediaValidator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -88,7 +89,9 @@ class AdvertiserKybController extends Controller
         ]);
 
         $disk = (string) config('filesystems.media_disk', 'local');
-        $storedPath = $user->business_license_path;
+        $previousPath = $user->business_license_path;
+        $storedPath = $previousPath;
+        $newPath = null;
 
         if ($request->hasFile('business_license')) {
             /** @var UploadedFile $file */
@@ -126,16 +129,6 @@ class AdvertiserKybController extends Controller
                 ], 500);
             }
 
-            if ($storedPath && $storedPath !== $newPath) {
-                try {
-                    if (Storage::disk($disk)->exists($storedPath)) {
-                        Storage::disk($disk)->delete($storedPath);
-                    }
-                } catch (Throwable) {
-                    // Preserve fresh upload even if cleaning superseded object fails.
-                }
-            }
-
             $storedPath = $newPath;
         }
 
@@ -143,15 +136,41 @@ class AdvertiserKybController extends Controller
             ? trim((string) $validated['company_name'])
             : $user->company_name;
 
-        $user->update([
-            'company_name' => $companyName,
-            'tin_number' => $validated['tin_number'],
-            'business_license_path' => $storedPath,
-            'kyb_status' => 'pending',
-            'kyb_submitted_at' => now(),
-            'advertiser_verified_at' => null,
-            'kyb_rejection_reason' => null,
-        ]);
+        try {
+            $user->forceFill([
+                'company_name' => $companyName,
+                'tin_number' => $validated['tin_number'],
+                'business_license_path' => $storedPath,
+                'kyb_status' => 'pending',
+                'kyb_submitted_at' => now(),
+                'advertiser_verified_at' => null,
+                'kyb_rejection_reason' => null,
+            ])->save();
+        } catch (Throwable $e) {
+            if ($newPath !== null) {
+                try {
+                    if (Storage::disk($disk)->exists($newPath)) {
+                        Storage::disk($disk)->delete($newPath);
+                    }
+                } catch (Throwable) {
+                    // Best-effort cleanup of newly uploaded orphan document.
+                }
+            }
+
+            throw $e;
+        }
+
+        if ($newPath !== null && $previousPath && $previousPath !== $newPath) {
+            try {
+                if (Storage::disk($disk)->exists($previousPath)) {
+                    Storage::disk($disk)->delete($previousPath);
+                }
+            } catch (Throwable) {
+                // Preserve fresh record even if cleaning superseded object fails.
+            }
+        }
+
+        Cache::forget('admin:users:summary');
 
         AuditLogger::record(
             action: 'ADVERTISER_KYB_SUBMITTED',
@@ -214,6 +233,17 @@ class AdvertiserKybController extends Controller
         };
 
         $downloadName = "gursha-kyb-{$target->id}." . ($ext !== '' ? $ext : 'pdf');
+
+        AuditLogger::record(
+            action: 'ADVERTISER_KYB_DOCUMENT_VIEWED',
+            targetType: User::class,
+            targetId: $target->id,
+            payload: [
+                'owner_id' => $target->id,
+                'viewed_by_admin' => $actor->isAdmin() && (int) $actor->id !== (int) $target->id,
+            ],
+            request: $request
+        );
 
         return new StreamedResponse(function () use ($storage, $path): void {
             try {

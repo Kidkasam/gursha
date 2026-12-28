@@ -13,6 +13,7 @@ use App\Modules\AntiCheatQuiz\Models\AdInteraction;
 use App\Modules\AntiCheatQuiz\Resources\PlaybackSessionResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PlaybackSessionController extends Controller
 {
@@ -59,11 +60,6 @@ class PlaybackSessionController extends Controller
             'seek_count' => ['required', 'integer', 'min:0'],
         ]);
 
-        // IDOR protection: Verify session belongs to authenticated user
-        AdInteraction::where('id', $validated['session_id'])
-            ->where('user_id', $user->id)
-            ->firstOrFail();
-
         $dto = new TelemetryVerificationDTO(
             (int) $validated['session_id'],
             (float) $validated['duration'],
@@ -92,38 +88,48 @@ class PlaybackSessionController extends Controller
             'opted_in' => ['sometimes', 'boolean'],
         ]);
 
-        $session = AdInteraction::where('id', $validated['session_id'])
-            ->where('user_id', $user->id)
-            ->firstOrFail();
+        return DB::transaction(function () use ($user, $validated, $action): JsonResponse {
+            $session = AdInteraction::query()
+                ->where('id', $validated['session_id'])
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ((int) $session->campaign_id !== (int) $validated['campaign_id']) {
+            if ((int) $session->campaign_id !== (int) $validated['campaign_id']) {
+                return response()->json([
+                    'message' => 'Survey campaign does not match playback session.',
+                ], 422);
+            }
+
+            if (! $session->completed || ! $session->quiz_passed) {
+                return response()->json([
+                    'message' => 'Survey response requires a verified and completed viewing session.',
+                ], 422);
+            }
+
+            $flags = $session->telemetry_flags ?? [];
+            if (! empty($flags['survey_submitted'])) {
+                return response()->json([
+                    'message' => 'Survey response already submitted for this session.',
+                ], 409);
+            }
+
+            $record = $action->execute(
+                (int) $user->id,
+                (int) $validated['campaign_id'],
+                (string) $validated['question'],
+                (string) $validated['selected_answer'],
+                (bool) ($validated['opted_in'] ?? false)
+            );
+
+            $flags['survey_submitted'] = true;
+            $session->telemetry_flags = $flags;
+            $session->save();
+
             return response()->json([
-                'message' => 'Survey campaign does not match playback session.',
-            ], 422);
-        }
-
-        $flags = $session->telemetry_flags ?? [];
-        if (! empty($flags['survey_submitted'])) {
-            return response()->json([
-                'message' => 'Survey response already submitted for this session.',
-            ], 409);
-        }
-
-        $record = $action->execute(
-            (int) $user->id,
-            (int) $validated['campaign_id'],
-            (string) $validated['question'],
-            (string) $validated['selected_answer'],
-            (bool) ($validated['opted_in'] ?? false)
-        );
-
-        $flags['survey_submitted'] = true;
-        $session->telemetry_flags = $flags;
-        $session->save();
-
-        return response()->json([
-            'message' => 'Survey response recorded successfully.',
-            'data' => $record,
-        ], 201);
+                'message' => 'Survey response recorded successfully.',
+                'data' => $record,
+            ], 201);
+        });
     }
 }

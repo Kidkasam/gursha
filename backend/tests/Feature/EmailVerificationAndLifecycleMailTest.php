@@ -35,7 +35,7 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
     {
         Notification::fake();
 
-        $user = User::create([
+        $user = User::forceCreate([
             'name' => 'Meron Tadesse',
             'phone' => '+251911220011',
             'email' => 'meron.old@gursha.et',
@@ -94,7 +94,7 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
     {
         Notification::fake();
 
-        $advertiserVerified = User::create([
+        $advertiserVerified = User::forceCreate([
             'name' => 'Brand Alpha',
             'phone' => '+251922330011',
             'email' => 'brand-alpha@gursha.et',
@@ -107,7 +107,7 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
             'advertiser_verified_at' => now(),
         ]);
 
-        $advertiserUnverified = User::create([
+        $advertiserUnverified = User::forceCreate([
             'name' => 'Brand Beta',
             'phone' => '+251922330012',
             'email' => 'unverified-beta@gursha.et',
@@ -173,7 +173,7 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
         Notification::assertSentTo($advertiserVerified, PlatformEventNotification::class, fn ($n) => $n->badge === 'Escrow Depleted');
 
         // Verified viewer receives Payout Completed and Payout Reversed alerts
-        $viewerVerified = User::create([
+        $viewerVerified = User::forceCreate([
             'name' => 'Verified Viewer',
             'phone' => '+251911330011',
             'email' => 'viewer-ok@gursha.et',
@@ -220,7 +220,7 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
 
     public function test_branded_lifecycle_and_verification_templates_render_html_and_plain_text(): void
     {
-        $viewer = User::create([
+        $viewer = User::forceCreate([
             'name' => 'Liya Mekonnen',
             'phone' => '+251911440011',
             'email' => 'liya@gursha.et',
@@ -251,7 +251,7 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
     {
         Notification::fake();
 
-        $advertiser = User::create([
+        $advertiser = User::forceCreate([
             'name' => 'Verified Stale Hold Brand',
             'phone' => '+251922556677',
             'email' => 'stale-brand@gursha.et',
@@ -261,7 +261,7 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $viewer = User::create([
+        $viewer = User::forceCreate([
             'name' => 'Viewer Abandoner',
             'phone' => '+251911556677',
             'password' => bcrypt('secret1234'),

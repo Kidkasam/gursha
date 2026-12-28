@@ -25,7 +25,9 @@ export function useCampaignFeed() {
       setCampaigns(list);
       setMeta(response?.meta ?? null);
     } catch (err) {
-      console.error('Failed to fetch campaign feed:', err);
+      if (import.meta.env?.DEV) {
+        console.error('Failed to fetch campaign feed:', err);
+      }
       setError(err?.response?.data?.message || 'Unable to load active campaigns');
       setCampaigns([]);
       setMeta(null);
@@ -61,7 +63,9 @@ export function useManagedCampaigns() {
       setCampaigns(list);
       setMeta(response?.meta ?? null);
     } catch (err) {
-      console.error('Failed to load managed campaigns:', err);
+      if (import.meta.env?.DEV) {
+        console.error('Failed to load managed campaigns:', err);
+      }
       setError(err?.response?.data?.message || 'Unable to load managed campaigns');
       setCampaigns([]);
       setMeta(null);

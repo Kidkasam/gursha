@@ -56,17 +56,10 @@ class CalculateBrandRecallRateAction
             ? round(($completedViews / $totalViews) * 100, 1)
             : 100.0;
 
-        // Count telemetry scrub violations or excessive tab blur events in bounded batches
+        // Count telemetry violations (seeking, blurs, speed hack, or missing watch progress) directly in SQL
         $blockedSkips = AdInteraction::query()
             ->where('campaign_id', $campaignId)
-            ->whereNotNull('telemetry_flags')
-            ->select(['id', 'telemetry_flags'])
-            ->lazyById(500)
-            ->filter(function ($item): bool {
-                $flags = $item->telemetry_flags ?? [];
-
-                return ! empty($flags['seek_violation']) || ! empty($flags['excessive_blur']);
-            })
+            ->withTelemetryViolation()
             ->count();
 
         return [

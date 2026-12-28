@@ -83,11 +83,15 @@ class AutoVerifyBankDepositAction
             ? trim($adminNote)
             : "Auto-verified via verify.et ({$providerLabel})";
 
-        $deposit->update([
-            'admin_note' => mb_substr($note, 0, 255),
-        ]);
-
         $outcome = $this->finalizer->executeWithOutcome($deposit, $deposit->gateway_reference);
+
+        if ($outcome === FinalizeCampaignDepositAction::OUTCOME_FAILED_OR_CANCELLED) {
+            return [
+                'verified' => false,
+                'status' => 'failed_or_cancelled',
+                'message' => 'This deposit was rejected or cancelled and cannot be finalized.',
+            ];
+        }
 
         if ($outcome === FinalizeCampaignDepositAction::OUTCOME_HELD_FOR_MANUAL_REFUND) {
             return [
@@ -104,6 +108,10 @@ class AutoVerifyBankDepositAction
                 'message' => 'Deposit already completed.',
             ];
         }
+
+        $deposit->update([
+            'admin_note' => mb_substr($note, 0, 255),
+        ]);
 
         AuditLogger::record(
             action: 'DEPOSIT_AUTO_VERIFIED',

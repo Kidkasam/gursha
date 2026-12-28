@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\AnalyticsReporting\Actions;
 
 use App\Modules\AntiCheatQuiz\Models\AdInteraction;
-use App\Modules\LedgerWallet\Models\WalletLedger;
-use App\Modules\PayoutDisbursement\Models\WithdrawalRequest;
+use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\LedgerEntryType;
 use App\Shared\Enums\WithdrawalStatus;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class BuildTimeSeriesAction
 {
@@ -52,32 +52,57 @@ class BuildTimeSeriesAction
             ];
         }
 
-        $resolveIndex = static function ($createdAt) use ($start, $totalSeconds, $bucketCount): int {
-            $ts = Carbon::parse($createdAt)->getTimestamp();
-            $ratio = ($ts - $start->getTimestamp()) / $totalSeconds;
+        if ($campaignId !== null && $rewardPerView <= 0.0) {
+            $rewardPerView = (float) (Campaign::whereKey($campaignId)->value('reward_per_view') ?? 0.0);
+        }
 
-            return max(0, min($bucketCount - 1, (int) floor($ratio * $bucketCount)));
-        };
+        $startFormatted = $start->format('Y-m-d H:i:s');
+        $cutoffStrings = [];
+        for ($i = 1; $i < $bucketCount; $i++) {
+            $cutoffTs = $start->getTimestamp() + (int) ceil(($i * $totalSeconds) / $bucketCount);
+            $cutoffStrings[] = Carbon::createFromTimestamp($cutoffTs)->format('Y-m-d H:i:s');
+        }
 
-        $interactions = AdInteraction::query()
+        [$caseSql, $caseBindings] = $this->buildBucketCaseExpression('created_at', $cutoffStrings, $bucketCount);
+
+        $interactionBase = DB::table('ad_interactions')
             ->when($campaignId !== null, fn ($q) => $q->where('campaign_id', $campaignId))
-            ->where('created_at', '>=', $start)
-            ->select(['id', 'completed', 'quiz_passed', 'telemetry_flags', 'created_at'])
-            ->lazyById(500);
+            ->where('created_at', '>=', $startFormatted)
+            ->selectRaw("{$caseSql} as bucket_idx, completed, quiz_passed", $caseBindings);
 
-        foreach ($interactions as $item) {
-            $idx = $resolveIndex($item->created_at);
-            $buckets[$idx]['views']++;
-            if ($item->completed) {
-                $buckets[$idx]['completed_views']++;
-            }
-            if ($item->quiz_passed) {
-                $buckets[$idx]['quiz_passed']++;
-            }
-            $flags = $item->telemetry_flags ?? [];
-            if (! empty($flags)) {
-                $buckets[$idx]['blocked_skips']++;
-            }
+        $interactionRows = DB::query()
+            ->fromSub($interactionBase, 't')
+            ->select('bucket_idx')
+            ->selectRaw('COUNT(*) as views')
+            ->selectRaw('COALESCE(SUM(CASE WHEN completed = true THEN 1 ELSE 0 END), 0) as completed_views')
+            ->selectRaw('COALESCE(SUM(CASE WHEN quiz_passed = true THEN 1 ELSE 0 END), 0) as quiz_passed')
+            ->groupBy('bucket_idx')
+            ->get();
+
+        foreach ($interactionRows as $row) {
+            $idx = max(0, min($bucketCount - 1, (int) $row->bucket_idx));
+            $buckets[$idx]['views'] += (int) ($row->views ?? 0);
+            $buckets[$idx]['completed_views'] += (int) ($row->completed_views ?? 0);
+            $buckets[$idx]['quiz_passed'] += (int) ($row->quiz_passed ?? 0);
+        }
+
+        $violationBase = AdInteraction::query()
+            ->withTelemetryViolation()
+            ->when($campaignId !== null, fn ($q) => $q->where('campaign_id', $campaignId))
+            ->where('created_at', '>=', $startFormatted)
+            ->toBase()
+            ->selectRaw("{$caseSql} as bucket_idx", $caseBindings);
+
+        $violationRows = DB::query()
+            ->fromSub($violationBase, 'v')
+            ->select('bucket_idx')
+            ->selectRaw('COUNT(*) as blocked_skips')
+            ->groupBy('bucket_idx')
+            ->get();
+
+        foreach ($violationRows as $row) {
+            $idx = max(0, min($bucketCount - 1, (int) $row->bucket_idx));
+            $buckets[$idx]['blocked_skips'] += (int) ($row->blocked_skips ?? 0);
         }
 
         if ($campaignId !== null) {
@@ -85,26 +110,44 @@ class BuildTimeSeriesAction
                 $buckets[$idx]['spend_etb'] = round($b['quiz_passed'] * $rewardPerView, 2);
             }
         } else {
-            $ledgerCredits = WalletLedger::query()
-                ->where('type', LedgerEntryType::CREDIT_REWARD)
-                ->where('created_at', '>=', $start)
-                ->select(['id', 'amount', 'created_at'])
-                ->lazyById(500);
+            $ledgerBase = DB::table('wallet_ledgers')
+                ->where('type', LedgerEntryType::CREDIT_REWARD->value)
+                ->where('created_at', '>=', $startFormatted)
+                ->selectRaw("{$caseSql} as bucket_idx, amount", $caseBindings);
 
-            foreach ($ledgerCredits as $tx) {
-                $idx = $resolveIndex($tx->created_at);
-                $buckets[$idx]['spend_etb'] = round($buckets[$idx]['spend_etb'] + (float) $tx->amount, 2);
+            $ledgerRows = DB::query()
+                ->fromSub($ledgerBase, 'l')
+                ->select('bucket_idx')
+                ->selectRaw('COALESCE(SUM(amount), 0) as total_amount')
+                ->groupBy('bucket_idx')
+                ->get();
+
+            foreach ($ledgerRows as $row) {
+                $idx = max(0, min($bucketCount - 1, (int) $row->bucket_idx));
+                $buckets[$idx]['spend_etb'] = round($buckets[$idx]['spend_etb'] + (float) ($row->total_amount ?? 0), 2);
             }
 
-            $payouts = WithdrawalRequest::query()
-                ->where('status', WithdrawalStatus::COMPLETED)
-                ->where('created_at', '>=', $start)
-                ->select(['id', 'amount', 'created_at'])
-                ->lazyById(500);
+            [$payoutCaseSql, $payoutBindings] = $this->buildBucketCaseExpression(
+                'COALESCE(processed_at, created_at)',
+                $cutoffStrings,
+                $bucketCount
+            );
 
-            foreach ($payouts as $payout) {
-                $idx = $resolveIndex($payout->created_at);
-                $buckets[$idx]['disbursed_etb'] = round($buckets[$idx]['disbursed_etb'] + (float) $payout->amount, 2);
+            $payoutBase = DB::table('withdrawal_requests')
+                ->where('status', WithdrawalStatus::COMPLETED->value)
+                ->whereRaw('COALESCE(processed_at, created_at) >= ?', [$startFormatted])
+                ->selectRaw("{$payoutCaseSql} as bucket_idx, amount", $payoutBindings);
+
+            $payoutRows = DB::query()
+                ->fromSub($payoutBase, 'p')
+                ->select('bucket_idx')
+                ->selectRaw('COALESCE(SUM(amount), 0) as total_amount')
+                ->groupBy('bucket_idx')
+                ->get();
+
+            foreach ($payoutRows as $row) {
+                $idx = max(0, min($bucketCount - 1, (int) $row->bucket_idx));
+                $buckets[$idx]['disbursed_etb'] = round($buckets[$idx]['disbursed_etb'] + (float) ($row->total_amount ?? 0), 2);
             }
         }
 
@@ -115,5 +158,29 @@ class BuildTimeSeriesAction
         }
 
         return $buckets;
+    }
+
+    /**
+     * Build a dialect-neutral SQL CASE expression mapping timestamps to bucket index 0..bucketCount-1.
+     *
+     * @param  list<string>  $cutoffStrings
+     * @return array{0: string, 1: list<string>}
+     */
+    private function buildBucketCaseExpression(string $columnExpr, array $cutoffStrings, int $bucketCount): array
+    {
+        if (empty($cutoffStrings)) {
+            return [(string) max(0, $bucketCount - 1), []];
+        }
+
+        $branches = [];
+        $bindings = [];
+        foreach ($cutoffStrings as $idx => $cutoff) {
+            $branches[] = "WHEN {$columnExpr} < ? THEN {$idx}";
+            $bindings[] = $cutoff;
+        }
+
+        $lastBucket = $bucketCount - 1;
+
+        return ['CASE ' . implode(' ', $branches) . " ELSE {$lastBucket} END", $bindings];
     }
 }

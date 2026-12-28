@@ -26,14 +26,22 @@ class FinalizeCampaignDepositAction
 
     public const OUTCOME_HELD_FOR_MANUAL_REFUND = 'held_for_manual_refund';
 
-    public function execute(CampaignDeposit $deposit, ?string $gatewayReference = null): bool
-    {
-        return $this->executeWithOutcome($deposit, $gatewayReference) === self::OUTCOME_APPLIED;
+    public const OUTCOME_FAILED_OR_CANCELLED = 'failed_or_cancelled';
+
+    public function execute(
+        CampaignDeposit $deposit,
+        ?string $gatewayReference = null,
+        bool $allowLateClosedWebhook = false
+    ): bool {
+        return $this->executeWithOutcome($deposit, $gatewayReference, $allowLateClosedWebhook) === self::OUTCOME_APPLIED;
     }
 
-    public function executeWithOutcome(CampaignDeposit $deposit, ?string $gatewayReference = null): string
-    {
-        return DB::transaction(function () use ($deposit, $gatewayReference): string {
+    public function executeWithOutcome(
+        CampaignDeposit $deposit,
+        ?string $gatewayReference = null,
+        bool $allowLateClosedWebhook = false
+    ): string {
+        return DB::transaction(function () use ($deposit, $gatewayReference, $allowLateClosedWebhook): string {
             $lockedDeposit = CampaignDeposit::query()
                 ->where('id', $deposit->id)
                 ->lockForUpdate()
@@ -45,9 +53,15 @@ class FinalizeCampaignDepositAction
 
             $depositMoney = Money::fromETB((float) $lockedDeposit->amount);
             $campaign = Campaign::lockForUpdate()->findOrFail($lockedDeposit->campaign_id);
+            $campaignClosed = $campaign->status === CampaignStatus::COMPLETED || $campaign->closed_at !== null;
+
+            // Refuse rejected/failed deposits unless an authentic paid gateway webhook settled after campaign closure cancelled pending rows.
+            if ($lockedDeposit->status !== 'pending' && ! ($allowLateClosedWebhook && $campaignClosed)) {
+                return self::OUTCOME_FAILED_OR_CANCELLED;
+            }
 
             // Late-settling deposits on an already-closed campaign must never reopen or mutate closed escrow.
-            if ($campaign->status === CampaignStatus::COMPLETED || $campaign->closed_at !== null) {
+            if ($campaignClosed) {
                 $lockedDeposit->update([
                     'status' => 'completed',
                     'gateway_reference' => $gatewayReference ?: $lockedDeposit->gateway_reference,

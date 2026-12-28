@@ -35,7 +35,7 @@ class AdvertiserKybAndAdReviewTest extends TestCase
         Notification::fake();
         Storage::fake('local');
 
-        $this->admin = User::create([
+        $this->admin = User::forceCreate([
             'name' => 'Compliance Admin',
             'phone' => '+251933100001',
             'email' => 'compliance-admin@gursha.et',
@@ -45,7 +45,7 @@ class AdvertiserKybAndAdReviewTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->advertiser = User::create([
+        $this->advertiser = User::forceCreate([
             'name' => 'Unverified Brand Rep',
             'phone' => '+251922100002',
             'email' => 'brand-kyb@gursha.et',
@@ -56,7 +56,7 @@ class AdvertiserKybAndAdReviewTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->viewer = User::create([
+        $this->viewer = User::forceCreate([
             'name' => 'Verified Earner',
             'phone' => '+251911100003',
             'email' => 'viewer-kyb@gursha.et',
@@ -312,7 +312,7 @@ class AdvertiserKybAndAdReviewTest extends TestCase
         $this->assertEquals(CampaignStatus::ACTIVE, $instantCampaign->status);
 
         // Duplicate TIN across another advertiser must be rejected on KYB submission & self-registration
-        $secondAdvertiser = User::create([
+        $secondAdvertiser = User::forceCreate([
             'name' => 'Competing Brand',
             'phone' => '+251922990088',
             'password' => bcrypt('secret123'),
@@ -346,7 +346,7 @@ class AdvertiserKybAndAdReviewTest extends TestCase
         $migration->down();
 
         try {
-            $u1 = User::create([
+            $u1 = User::forceCreate([
                 'name' => 'Legacy Brand A',
                 'phone' => '+251922112201',
                 'email' => 'secret-leak-check@example.com',
@@ -355,7 +355,7 @@ class AdvertiserKybAndAdReviewTest extends TestCase
                 'company_name' => 'Brand A PLC',
                 'tin_number' => '0099112233',
             ]);
-            $u2 = User::create([
+            $u2 = User::forceCreate([
                 'name' => 'Legacy Brand B',
                 'phone' => '+251922112202',
                 'password' => bcrypt('secret123'),
@@ -464,7 +464,7 @@ class AdvertiserKybAndAdReviewTest extends TestCase
         );
 
         // Promoted advertiser without company_name must provide company_name on /api/auth/advertiser/kyb
-        $noCompanyAdvertiser = User::create([
+        $noCompanyAdvertiser = User::forceCreate([
             'name' => 'No Company Brand',
             'phone' => '+251922669911',
             'password' => bcrypt('StrongPass123!'),
@@ -480,5 +480,48 @@ class AdvertiserKybAndAdReviewTest extends TestCase
         ], ['Accept' => 'application/json'])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['company_name']);
+    }
+
+    public function test_api_user_uses_user_resource_guards_mass_assignment_and_audits_kyb_document_views(): void
+    {
+        $massAssigned = User::create([
+            'name' => 'Untrusted Caller',
+            'phone' => '+251944112233',
+            'password' => bcrypt('StrongPass123!'),
+            'role' => 'admin',
+            'kyb_status' => 'verified',
+            'suspended_at' => now(),
+            'advertiser_verified_at' => now(),
+        ]);
+
+        $massAssigned->refresh();
+        $this->assertNull($massAssigned->suspended_at);
+        $this->assertNull($massAssigned->advertiser_verified_at);
+        $this->assertSame(UserRole::VIEWER, $massAssigned->role);
+
+        $docPath = 'kyb-documents/' . $this->advertiser->id . '/license.pdf';
+        Storage::disk('local')->put($docPath, "%PDF-1.4\n%%EOF");
+        $this->advertiser->forceFill([
+            'tin_number' => '0099112233',
+            'business_license_path' => $docPath,
+            'kyb_status' => 'pending',
+        ])->save();
+
+        Sanctum::actingAs($this->advertiser);
+        $userRes = $this->getJson('/api/user')->assertOk();
+        $userRes->assertJsonPath('data.id', $this->advertiser->id)
+            ->assertJsonPath('data.has_business_license', true)
+            ->assertJsonMissingPath('data.business_license_path');
+        $this->assertStringNotContainsString($docPath, (string) $userRes->getContent());
+
+        Sanctum::actingAs($this->admin);
+        $this->get("/api/auth/advertiser/kyb/{$this->advertiser->id}/document")
+            ->assertOk();
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'ADVERTISER_KYB_DOCUMENT_VIEWED',
+            'target_id' => (string) $this->advertiser->id,
+            'user_id' => $this->admin->id,
+        ]);
     }
 }

@@ -42,7 +42,7 @@ class AntiFraudNbeAuditTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::create([
+        $this->admin = User::forceCreate([
             'name' => 'Admin User',
             'phone' => '+251911000000',
             'password' => bcrypt('admin123'),
@@ -50,7 +50,7 @@ class AntiFraudNbeAuditTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->viewer1 = User::create([
+        $this->viewer1 = User::forceCreate([
             'name' => 'Viewer One',
             'phone' => '+251911111111',
             'password' => bcrypt('secret123'),
@@ -58,7 +58,7 @@ class AntiFraudNbeAuditTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->viewer2 = User::create([
+        $this->viewer2 = User::forceCreate([
             'name' => 'Viewer Two',
             'phone' => '+251922222222',
             'password' => bcrypt('secret123'),
@@ -66,7 +66,7 @@ class AntiFraudNbeAuditTest extends TestCase
             'phone_verified_at' => now(),
         ]);
 
-        $this->viewer3 = User::create([
+        $this->viewer3 = User::forceCreate([
             'name' => 'Viewer Three (Scammer)',
             'phone' => '+251933333333',
             'password' => bcrypt('secret123'),
@@ -412,7 +412,7 @@ class AntiFraudNbeAuditTest extends TestCase
             ->postJson('/api/sessions/start', ['campaign_id' => $campaign->id])
             ->assertStatus(422);
 
-        $unverified = User::create([
+        $unverified = User::forceCreate([
             'name' => 'Unverified Viewer',
             'phone' => '+251944444444',
             'password' => bcrypt('secret123'),
@@ -508,14 +508,14 @@ class AntiFraudNbeAuditTest extends TestCase
 
     public function test_withdrawal_stores_canonical_account_and_blocks_cross_method_phone_sybil_and_shared_fp_lock(): void
     {
-        $v1 = User::create([
+        $v1 = User::forceCreate([
             'name' => 'Sybil One',
             'phone' => '+251911550001',
             'password' => bcrypt('secret123'),
             'role' => UserRole::VIEWER,
             'phone_verified_at' => now(),
         ]);
-        $v2 = User::create([
+        $v2 = User::forceCreate([
             'name' => 'Sybil Two',
             'phone' => '+251911550002',
             'password' => bcrypt('secret123'),
@@ -556,7 +556,7 @@ class AntiFraudNbeAuditTest extends TestCase
         $heldLock = Cache::lock($sharedLockKey, 5);
         $this->assertTrue($heldLock->get());
 
-        $user = User::create([
+        $user = User::forceCreate([
             'name' => 'Lock Contender',
             'phone' => '+251911550099',
             'password' => bcrypt('secret123'),
@@ -574,14 +574,14 @@ class AntiFraudNbeAuditTest extends TestCase
 
     public function test_legacy_formatted_withdrawal_rows_are_canonicalized_and_enforced_cross_account(): void
     {
-        $legacyViewer = User::create([
+        $legacyViewer = User::forceCreate([
             'name' => 'Legacy Formatted Viewer',
             'phone' => '+251911550777',
             'password' => bcrypt('secret123'),
             'role' => UserRole::VIEWER,
             'phone_verified_at' => now(),
         ]);
-        $secondViewer = User::create([
+        $secondViewer = User::forceCreate([
             'name' => 'Second Sybil Viewer',
             'phone' => '+251911550888',
             'password' => bcrypt('secret123'),

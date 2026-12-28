@@ -1,5 +1,13 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchWalletOverviewApi } from '../api/walletApi';
+
+export function resolveWalletPageNavigation(nextPage, currentPage, lastPage) {
+  const safePage = Math.max(1, Math.min(Number(lastPage) || 1, Number(nextPage) || 1));
+  return {
+    safePage,
+    shouldDirectRefetch: safePage === (Number(currentPage) || 1),
+  };
+}
 
 export function triggerWalletRefresh() {
   if (typeof window !== 'undefined') {
@@ -11,6 +19,8 @@ export function useWallet() {
   const [balance, setBalance] = useState(0);
   const [transactions, setTransactions] = useState([]);
   const [page, setPage] = useState(1);
+  const pageRef = useRef(1);
+  pageRef.current = page;
   const [pagination, setPagination] = useState({
     current_page: 1,
     last_page: 1,
@@ -21,8 +31,8 @@ export function useWallet() {
   });
   const [loading, setLoading] = useState(true);
 
-  const refetch = useCallback((targetPage = page) => {
-    const requestedPage = Math.max(1, Number(targetPage) || 1);
+  const refetch = useCallback((targetPage) => {
+    const requestedPage = Math.max(1, Number(targetPage ?? pageRef.current) || 1);
     setLoading(true);
     return fetchWalletOverviewApi(requestedPage)
       .then((data) => {
@@ -57,16 +67,25 @@ export function useWallet() {
         setTransactions(txList);
       })
       .catch((err) => {
-        console.error('Failed to fetch wallet overview:', err);
+        if (import.meta.env?.DEV) {
+          console.error('Failed to fetch wallet overview:', err);
+        }
       })
       .finally(() => setLoading(false));
-  }, [page]);
+  }, []);
 
   const goToPage = useCallback(
     (nextPage) => {
-      const safePage = Math.max(1, Math.min(pagination.last_page || 1, Number(nextPage) || 1));
+      const { safePage, shouldDirectRefetch } = resolveWalletPageNavigation(
+        nextPage,
+        pageRef.current,
+        pagination.last_page
+      );
+      if (shouldDirectRefetch) {
+        return refetch(safePage);
+      }
       setPage(safePage);
-      return refetch(safePage);
+      return Promise.resolve();
     },
     [pagination.last_page, refetch]
   );
@@ -78,14 +97,14 @@ export function useWallet() {
   // Reactive listener for balance updates from quiz completions or withdrawals
   useEffect(() => {
     const handleUpdate = () => {
-      refetch(page);
+      refetch(pageRef.current);
     };
 
     window.addEventListener('gursha:wallet_updated', handleUpdate);
     return () => {
       window.removeEventListener('gursha:wallet_updated', handleUpdate);
     };
-  }, [refetch, page]);
+  }, [refetch]);
 
   return { balance, transactions, page, pagination, loading, refetch, goToPage };
 }

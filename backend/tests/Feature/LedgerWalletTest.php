@@ -34,7 +34,7 @@ class LedgerWalletTest extends TestCase
     {
         parent::setUp();
 
-        $this->user = User::create([
+        $this->user = User::forceCreate([
             'name' => 'Abebe Bikila',
             'phone' => '+251911223344',
             'password' => bcrypt('password123'),

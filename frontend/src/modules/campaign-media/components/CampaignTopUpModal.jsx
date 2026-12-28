@@ -118,7 +118,9 @@ export default function CampaignTopUpModal({
         );
       }
     } catch (err) {
-      console.error('Failed to create top-up checkout:', err);
+      if (import.meta.env?.DEV) {
+        console.error('Failed to create top-up checkout:', err);
+      }
       setError(err?.response?.data?.message || (lang === 'am' ? 'በጀት መጨመር አልተቻለም።' : 'Failed to initiate top-up.'));
     } finally {
       setLoading(false);

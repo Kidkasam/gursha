@@ -31,9 +31,13 @@ export default function Toast({ message, type = 'info', open = true, onClose }) 
   };
 
   const current = typeConfig[type] || typeConfig.info;
+  const isAssertive = type === 'error' || type === 'warning';
 
   return (
     <div
+      role={isAssertive ? 'alert' : 'status'}
+      aria-live={isAssertive ? 'assertive' : 'polite'}
+      aria-atomic="true"
       className={`t-toast ${open ? 'is-open' : ''} fixed top-5 right-5 z-[70] flex flex-col max-w-sm sm:max-w-md w-full pointer-events-auto`}
     >
       <div className={`relative flex items-center gap-3 p-3.5 rounded-xl border ${current.bg} backdrop-blur-xl`}>
@@ -47,7 +51,9 @@ export default function Toast({ message, type = 'info', open = true, onClose }) 
         </div>
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close notification"
             className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors"
           >
             <IconX className="w-3.5 h-3.5" />

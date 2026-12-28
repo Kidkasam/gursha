@@ -9,6 +9,7 @@ use App\Shared\Support\ApiPagination;
 use App\Shared\Support\SqlSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class AdminAuditLogController extends Controller
 {
@@ -42,13 +43,15 @@ class AdminAuditLogController extends Controller
 
         $paginator = $query->paginate($perPage);
 
-        $actions = AuditLog::query()
-            ->select('action')
-            ->distinct()
-            ->orderBy('action')
-            ->pluck('action')
-            ->values()
-            ->all();
+        $actions = Cache::remember('admin:audit_log_actions', now()->addMinutes(5), static function (): array {
+            return AuditLog::query()
+                ->select('action')
+                ->distinct()
+                ->orderBy('action')
+                ->pluck('action')
+                ->values()
+                ->all();
+        });
 
         $rows = $paginator->getCollection()->map(static function (AuditLog $log): array {
             return [

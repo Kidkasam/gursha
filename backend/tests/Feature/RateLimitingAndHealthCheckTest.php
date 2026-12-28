@@ -9,7 +9,9 @@ use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -27,7 +29,7 @@ class RateLimitingAndHealthCheckTest extends TestCase
         RateLimiter::clear('payouts');
         RateLimiter::clear('campaign-feed');
 
-        $this->viewer = User::create([
+        $this->viewer = User::forceCreate([
             'name' => 'Selamawit Desta',
             'phone' => '+251922334455',
             'password' => bcrypt('secret123'),
@@ -219,5 +221,29 @@ class RateLimitingAndHealthCheckTest extends TestCase
         $this->postJson('/api/support/contact', [])->assertStatus(422);
         $this->postJson('/api/auth/login', [])->assertStatus(422);
         $this->postJson('/api/auth/register', [])->assertStatus(422);
+    }
+
+    public function test_client_error_monitoring_enforces_global_per_minute_webhook_cap(): void
+    {
+        config([
+            'services.monitoring.error_webhook_url' => 'https://hooks.example.com/ops-alerts',
+            'services.monitoring.client_error_webhook_limit_per_min' => 2,
+        ]);
+
+        Cache::flush();
+        Http::fake([
+            'https://hooks.example.com/*' => Http::response(['ok' => true], 200),
+        ]);
+
+        for ($i = 1; $i <= 4; $i++) {
+            $this->postJson('/api/monitoring/client-error', [
+                'message' => "Unique runtime exception #{$i}",
+                'route' => '/feed',
+                'component' => 'ErrorBoundary',
+            ])->assertStatus(202);
+        }
+
+        // Only 2 outbound alert webhooks fired despite 4 unique error reports within the minute
+        Http::assertSentCount(2);
     }
 }

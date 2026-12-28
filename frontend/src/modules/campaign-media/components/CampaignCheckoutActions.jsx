@@ -3,6 +3,7 @@ import { Button } from '@/shared/ui';
 import { verifyCampaignDepositApi } from '../api/campaignApi';
 import { useTranslation } from '@/shared/i18n';
 import { useToast } from '@/shared/hooks';
+import { openSafeExternalUrl } from '@/shared/utils';
 
 function extractDepositReference(depositData) {
   if (depositData?.deposit_reference) {
@@ -63,8 +64,13 @@ export default function CampaignCheckoutActions({
   }
 
   const handleOpenCheckout = () => {
-    if (checkoutUrl) {
-      window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
+    if (checkoutUrl && !openSafeExternalUrl(checkoutUrl)) {
+      showToast(
+        lang === 'am'
+          ? 'ያልተፈቀደ ወይም ደህንነቱ ያልተጠበቀ የክፍያ አድራሻ ነው።'
+          : 'Invalid or unsafe checkout URL blocked.',
+        'error'
+      );
     }
   };
 

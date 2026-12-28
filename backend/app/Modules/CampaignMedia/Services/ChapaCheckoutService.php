@@ -200,6 +200,16 @@ class ChapaCheckoutService
                 ];
             }
 
+            if ($outcome === FinalizeCampaignDepositAction::OUTCOME_FAILED_OR_CANCELLED) {
+                return [
+                    'verified' => false,
+                    'already_completed' => false,
+                    'status' => 'failed',
+                    'message' => 'This deposit was rejected or cancelled and cannot be finalized.',
+                    'campaign' => $freshCampaign,
+                ];
+            }
+
             if ($outcome === FinalizeCampaignDepositAction::OUTCOME_ALREADY_COMPLETED) {
                 return [
                     'verified' => true,
@@ -259,6 +269,16 @@ class ChapaCheckoutService
                 'already_completed' => false,
                 'status' => 'closed',
                 'message' => 'Chapa payment settled after campaign closure and is held for manual refund/reassignment.',
+                'campaign' => $freshCampaign,
+            ];
+        }
+
+        if ($outcome === FinalizeCampaignDepositAction::OUTCOME_FAILED_OR_CANCELLED) {
+            return [
+                'verified' => false,
+                'already_completed' => false,
+                'status' => 'failed',
+                'message' => 'This deposit was rejected or cancelled and cannot be finalized.',
                 'campaign' => $freshCampaign,
             ];
         }
