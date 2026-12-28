@@ -14,6 +14,7 @@ use App\Shared\Enums\WithdrawalStatus;
 use App\Shared\Models\AuditLog;
 use App\Shared\Models\SupportTicket;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -284,8 +285,9 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
             'role' => UserRole::ADVERTISER,
             'phone_verified_at' => now(),
         ]);
+        $advToken = $advertiser->createToken('adv-web')->plainTextToken;
 
-        Campaign::create([
+        $campaign = Campaign::create([
             'advertiser_id' => $advertiser->id,
             'title' => 'Open Active Ad',
             'video_url' => 'https://example.com/open-role.mp4',
@@ -295,12 +297,34 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
             'status' => CampaignStatus::ACTIVE,
         ]);
 
+        Cache::put('admin:users:summary', ['cached' => true], 60);
         Sanctum::actingAs($this->admin);
+        foreach ([CampaignStatus::ACTIVE, CampaignStatus::PAUSED, CampaignStatus::PENDING_REVIEW] as $openStatus) {
+            $campaign->forceFill(['status' => $openStatus])->save();
+            $this->patchJson("/api/auth/admin/users/{$advertiser->id}/role", [
+                'role' => 'viewer',
+            ])->assertStatus(422);
+        }
+
+        // Funded campaign with DRAFT/DEPLETED status still blocks switch while remaining_budget > 0
+        $campaign->forceFill(['status' => CampaignStatus::DRAFT, 'remaining_budget' => 25.00])->save();
         $this->patchJson("/api/auth/admin/users/{$advertiser->id}/role", [
             'role' => 'viewer',
         ])->assertStatus(422);
 
-        WithdrawalRequest::create([
+        $this->assertEquals(UserRole::ADVERTISER, $advertiser->fresh()->role);
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+        $this->assertTrue(Cache::has('admin:users:summary'));
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'USER_ROLE_UPDATED',
+            'target_id' => (string) $advertiser->id,
+        ]);
+
+        $viewerToken = $this->viewer->createToken('viewer-app')->plainTextToken;
+        $this->assertNotEmpty($advToken);
+        $this->assertNotEmpty($viewerToken);
+
+        $withdrawal = WithdrawalRequest::create([
             'reference' => 'WD-ROLE-GUARD-01',
             'user_id' => $this->viewer->id,
             'amount' => 150.00,
@@ -309,9 +333,22 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
             'status' => WithdrawalStatus::PENDING,
         ]);
 
-        $this->patchJson("/api/auth/admin/users/{$this->viewer->id}/role", [
-            'role' => 'advertiser',
-        ])->assertStatus(422);
+        foreach ([WithdrawalStatus::PENDING, WithdrawalStatus::PROCESSING] as $openWdStatus) {
+            $withdrawal->forceFill(['status' => $openWdStatus])->save();
+            $this->patchJson("/api/auth/admin/users/{$this->viewer->id}/role", [
+                'role' => 'advertiser',
+            ])->assertStatus(422);
+        }
+
+        $this->assertEquals(UserRole::VIEWER, $this->viewer->fresh()->role);
+        $this->assertDatabaseHas('personal_access_tokens', [
+            'tokenable_id' => $this->viewer->id,
+        ]);
+        $this->assertTrue(Cache::has('admin:users:summary'));
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'USER_ROLE_UPDATED',
+            'target_id' => (string) $this->viewer->id,
+        ]);
 
         $cleanViewer = User::forceCreate([
             'name' => 'Clean Switch Viewer',
@@ -319,6 +356,7 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
             'password' => bcrypt('secret1234'),
             'role' => UserRole::VIEWER,
             'phone_verified_at' => now(),
+            'remember_token' => 'initial_remember_token_123456',
         ]);
         $token = $cleanViewer->createToken('mobile')->plainTextToken;
 
@@ -328,6 +366,14 @@ class AdvertiserSignupAndAdminOperationsTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('data.role', 'advertiser');
 
+        $cleanViewer->refresh();
+        $this->assertEquals(UserRole::ADVERTISER, $cleanViewer->role);
+        $this->assertNotSame('initial_remember_token_123456', $cleanViewer->remember_token);
+        $this->assertFalse(Cache::has('admin:users:summary'));
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'USER_ROLE_UPDATED',
+            'target_id' => (string) $cleanViewer->id,
+        ]);
         $this->assertDatabaseMissing('personal_access_tokens', [
             'tokenable_id' => $cleanViewer->id,
         ]);

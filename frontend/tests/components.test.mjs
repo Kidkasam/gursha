@@ -5,6 +5,8 @@ import { register } from 'node:module';
 register('./helpers/jsx-loader.mjs', import.meta.url);
 
 const React = (await import('react')).default;
+const { flushSync } = await import('react-dom');
+const { createRoot } = await import('react-dom/client');
 const { renderToStaticMarkup } = await import('react-dom/server');
 const { LanguageProvider, translations } = await import('@/shared/i18n');
 const { MemoryRouter } = await import('react-router-dom');
@@ -317,4 +319,239 @@ test('Modal renders close control without title and Toast exposes semantic ARIA 
   );
   assert.equal(okToastHtml.includes('role="status"'), true);
   assert.equal(okToastHtml.includes('aria-live="polite"'), true);
+});
+
+test('Modal preserves active focus across inline onClose re-renders, invokes latest Escape callback, and restores opener focus on close', async () => {
+  class HTMLIFrameElement {}
+  class MockElement {
+    constructor(tag, doc) {
+      this.tagName = tag.toUpperCase();
+      this.nodeType = 1;
+      this.ownerDocument = doc;
+      this.children = [];
+      this.style = {};
+      this.attributes = {};
+      this.parentNode = null;
+      this.isConnected = true;
+      this.offsetParent = {};
+    }
+    get childNodes() {
+      return this.children;
+    }
+    get firstChild() {
+      return this.children[0] || null;
+    }
+    get nextSibling() {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.children.indexOf(this);
+      return this.parentNode.children[idx + 1] || null;
+    }
+    appendChild(child) {
+      child.parentNode = this;
+      this.children.push(child);
+      return child;
+    }
+    removeChild(child) {
+      this.children = this.children.filter((x) => x !== child);
+      child.parentNode = null;
+      return child;
+    }
+    insertBefore(child, refNode) {
+      child.parentNode = this;
+      const idx = refNode ? this.children.indexOf(refNode) : -1;
+      if (idx >= 0) {
+        this.children.splice(idx, 0, child);
+      } else {
+        this.children.push(child);
+      }
+      return child;
+    }
+    contains(target) {
+      let cur = target;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    }
+    setAttribute(k, v) {
+      this.attributes[k] = String(v);
+    }
+    removeAttribute(k) {
+      delete this.attributes[k];
+    }
+    addEventListener() {}
+    removeEventListener() {}
+    focus() {
+      this.ownerDocument.activeElement = this;
+    }
+    querySelectorAll() {
+      const out = [];
+      const walk = (node) => {
+        for (const c of node.children || []) {
+          if (c.nodeType === 1) {
+            if ((c.tagName === 'BUTTON' || c.tagName === 'INPUT') && !c.disabled) {
+              out.push(c);
+            }
+            walk(c);
+          }
+        }
+      };
+      walk(this);
+      return out;
+    }
+  }
+  class MockText {
+    constructor(text, doc) {
+      this.nodeType = 3;
+      this.nodeValue = text;
+      this.ownerDocument = doc;
+      this.parentNode = null;
+    }
+  }
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+
+  const listeners = {};
+  const rafQueue = [];
+  const win = {
+    HTMLIFrameElement,
+    addEventListener(type, fn) {
+      (listeners[type] ||= []).push(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners[type] = (listeners[type] || []).filter((x) => x !== fn);
+    },
+    event: undefined,
+  };
+  const doc = {
+    nodeType: 9,
+    defaultView: win,
+    HTMLIFrameElement,
+    documentElement: null,
+    body: null,
+    activeElement: null,
+    createElement(tag) {
+      return new MockElement(tag, doc);
+    },
+    createElementNS(_ns, tag) {
+      return new MockElement(tag, doc);
+    },
+    createTextNode(text) {
+      return new MockText(text, doc);
+    },
+    createComment(text) {
+      return new MockText(text, doc);
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  doc.documentElement = new MockElement('html', doc);
+  doc.body = new MockElement('body', doc);
+  doc.documentElement.appendChild(doc.body);
+
+  const opener = doc.createElement('button');
+  doc.body.appendChild(opener);
+  opener.focus();
+
+  const container = doc.createElement('div');
+  doc.body.appendChild(container);
+
+  globalThis.document = doc;
+  globalThis.window = win;
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
+  globalThis.requestAnimationFrame = (cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+
+  const flushRafs = () => {
+    while (rafQueue.length > 0) {
+      rafQueue.shift()(0);
+    }
+  };
+
+  resetModalScrollLockForTests();
+  const root = createRoot(container);
+  let latestCloseCalls = 0;
+
+  try {
+    flushSync(() => {
+      root.render(
+        React.createElement(
+          Modal,
+          { isOpen: true, title: 'Settings', onClose: () => {} },
+          React.createElement('input', { type: 'text', name: 'tin', value: '', readOnly: true })
+        )
+      );
+    });
+    flushRafs();
+
+    const inputEl = doc.body.querySelectorAll().find((el) => el.tagName === 'INPUT');
+    assert.ok(inputEl);
+    inputEl.focus();
+    assert.equal(doc.activeElement, inputEl);
+    assert.equal(doc.body.style.overflow, 'hidden');
+
+    // Re-render open modal with brand new inline onClose prop (simulates form typing re-render)
+    flushSync(() => {
+      root.render(
+        React.createElement(
+          Modal,
+          {
+            isOpen: true,
+            title: 'Settings',
+            onClose: () => {
+              latestCloseCalls += 1;
+            },
+          },
+          React.createElement('input', { type: 'text', name: 'tin', value: '0041289451', readOnly: true })
+        )
+      );
+    });
+    flushRafs();
+
+    assert.equal(doc.activeElement, inputEl, 'Parent re-render must not yank focus off active modal input');
+    assert.equal(doc.body.style.overflow, 'hidden');
+
+    // Pressing Escape must invoke latest onClose callback via ref
+    for (const fn of listeners.keydown || []) {
+      fn({ key: 'Escape', preventDefault() {} });
+    }
+    assert.equal(latestCloseCalls, 1);
+
+    // Closing modal must restore focus to original opener button, not inside-modal element
+    flushSync(() => {
+      root.render(
+        React.createElement(
+          Modal,
+          { isOpen: false, title: 'Settings', onClose: () => {} },
+          React.createElement('input', { type: 'text', name: 'tin', value: '0041289451', readOnly: true })
+        )
+      );
+    });
+    assert.equal(doc.activeElement, opener);
+    assert.equal(doc.body.style.overflow, '');
+  } finally {
+    flushSync(() => {
+      root.unmount();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    resetModalScrollLockForTests();
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    if (prevGetComputedStyle === undefined) delete globalThis.getComputedStyle;
+    else globalThis.getComputedStyle = prevGetComputedStyle;
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = prevRaf;
+    if (prevCancelRaf === undefined) delete globalThis.cancelAnimationFrame;
+    else globalThis.cancelAnimationFrame = prevCancelRaf;
+  }
 });

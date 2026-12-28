@@ -21,6 +21,7 @@ use App\Shared\Support\SqlSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AdminUserController extends Controller
@@ -105,64 +106,97 @@ class AdminUserController extends Controller
         ]);
 
         $actor = $request->user();
-        $target = User::findOrFail($id);
 
-        if ((int) $target->id === (int) $actor->id || $target->isAdmin()) {
-            return response()->json([
-                'message' => 'Administrator roles cannot be modified through this endpoint.',
-            ], 422);
-        }
+        /** @var array{status: int, payload: array<string, mixed>, audit?: array<string, mixed>} $result */
+        $result = DB::transaction(function () use ($actor, $id, $validated): array {
+            $target = User::query()->lockForUpdate()->findOrFail($id);
 
-        $previousRole = $target->role->value;
-        $nextRole = UserRole::from($validated['role']);
-        $companyName = array_key_exists('company_name', $validated) && trim((string) $validated['company_name']) !== ''
-            ? trim((string) $validated['company_name'])
-            : $target->company_name;
-
-        if ($previousRole === UserRole::ADVERTISER->value && $nextRole !== UserRole::ADVERTISER) {
-            $hasOpenCampaigns = Campaign::query()
-                ->where('advertiser_id', $target->id)
-                ->where(function ($sub): void {
-                    $sub->whereIn('status', [
-                        CampaignStatus::ACTIVE->value,
-                        CampaignStatus::PAUSED->value,
-                        CampaignStatus::PENDING_REVIEW->value,
-                    ])->orWhere('remaining_budget', '>', 0);
-                })
-                ->exists();
-
-            if ($hasOpenCampaigns) {
-                return response()->json([
-                    'message' => 'Cannot switch role while this advertiser has active, pending review, paused, or funded campaigns.',
-                ], 422);
+            if ((int) $target->id === (int) $actor->id || $target->isAdmin()) {
+                return [
+                    'status' => 422,
+                    'payload' => [
+                        'message' => 'Administrator roles cannot be modified through this endpoint.',
+                    ],
+                ];
             }
-        }
 
-        if ($previousRole === UserRole::VIEWER->value && $nextRole !== UserRole::VIEWER) {
-            $hasOpenPayouts = WithdrawalRequest::query()
-                ->where('user_id', $target->id)
-                ->whereIn('status', [
-                    WithdrawalStatus::PENDING->value,
-                    WithdrawalStatus::PROCESSING->value,
-                ])
-                ->exists();
+            $previousRole = $target->role->value;
+            $nextRole = UserRole::from($validated['role']);
+            $companyName = array_key_exists('company_name', $validated) && trim((string) $validated['company_name']) !== ''
+                ? trim((string) $validated['company_name'])
+                : $target->company_name;
 
-            if ($hasOpenPayouts) {
-                return response()->json([
-                    'message' => 'Cannot switch role while this user has pending or processing payout requests.',
-                ], 422);
+            if ($previousRole === UserRole::ADVERTISER->value && $nextRole !== UserRole::ADVERTISER) {
+                $hasOpenCampaigns = Campaign::query()
+                    ->where('advertiser_id', $target->id)
+                    ->where(function ($sub): void {
+                        $sub->whereIn('status', [
+                            CampaignStatus::ACTIVE->value,
+                            CampaignStatus::PAUSED->value,
+                            CampaignStatus::PENDING_REVIEW->value,
+                        ])->orWhere('remaining_budget', '>', 0);
+                    })
+                    ->exists();
+
+                if ($hasOpenCampaigns) {
+                    return [
+                        'status' => 422,
+                        'payload' => [
+                            'message' => 'Cannot switch role while this advertiser has active, pending review, paused, or funded campaigns.',
+                        ],
+                    ];
+                }
             }
-        }
 
-        $target->forceFill([
-            'role' => $nextRole,
-            'company_name' => $companyName,
-        ])->save();
+            if ($previousRole === UserRole::VIEWER->value && $nextRole !== UserRole::VIEWER) {
+                $hasOpenPayouts = WithdrawalRequest::query()
+                    ->where('user_id', $target->id)
+                    ->whereIn('status', [
+                        WithdrawalStatus::PENDING->value,
+                        WithdrawalStatus::PROCESSING->value,
+                    ])
+                    ->exists();
 
-        if ($previousRole !== $nextRole->value) {
-            $target->forceFill(['remember_token' => Str::random(60)])->save();
-            $target->tokens()->delete();
-            SessionPurger::purgeDatabaseSessions($target->id);
+                if ($hasOpenPayouts) {
+                    return [
+                        'status' => 422,
+                        'payload' => [
+                            'message' => 'Cannot switch role while this user has pending or processing payout requests.',
+                        ],
+                    ];
+                }
+            }
+
+            $roleChanged = $previousRole !== $nextRole->value;
+
+            $target->forceFill([
+                'role' => $nextRole,
+                'company_name' => $companyName,
+                ...($roleChanged ? ['remember_token' => Str::random(60)] : []),
+            ])->save();
+
+            if ($roleChanged) {
+                $target->tokens()->delete();
+                SessionPurger::purgeDatabaseSessions($target->id);
+            }
+
+            return [
+                'status' => 200,
+                'payload' => [
+                    'message' => 'User role updated successfully.',
+                    'data' => new UserResource($target->fresh()),
+                ],
+                'audit' => [
+                    'target_id' => $target->id,
+                    'from_role' => $previousRole,
+                    'to_role' => $nextRole->value,
+                    'company_name' => $companyName,
+                ],
+            ];
+        });
+
+        if ($result['status'] !== 200) {
+            return response()->json($result['payload'], $result['status']);
         }
 
         Cache::forget('admin:users:summary');
@@ -170,19 +204,16 @@ class AdminUserController extends Controller
         AuditLogger::record(
             action: 'USER_ROLE_UPDATED',
             targetType: User::class,
-            targetId: $target->id,
+            targetId: $result['audit']['target_id'],
             payload: [
-                'from_role' => $previousRole,
-                'to_role' => $nextRole->value,
-                'company_name' => $companyName,
+                'from_role' => $result['audit']['from_role'],
+                'to_role' => $result['audit']['to_role'],
+                'company_name' => $result['audit']['company_name'],
             ],
             request: $request
         );
 
-        return response()->json([
-            'message' => 'User role updated successfully.',
-            'data' => new UserResource($target->fresh()),
-        ], 200);
+        return response()->json($result['payload'], 200);
     }
 
     /**
