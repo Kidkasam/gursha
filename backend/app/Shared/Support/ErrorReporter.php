@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
 
 use function Illuminate\Support\defer;
@@ -92,12 +93,10 @@ class ErrorReporter
         }
 
         // Global per-minute webhook cap prevents random client error flooding of ops channels.
+        // Uses RateLimiter::hit so counters serialize cleanly and always carry a bounded TTL (safe for Redis).
         $globalLimit = max(1, (int) config('services.monitoring.client_error_webhook_limit_per_min', 5));
         $minuteBucketKey = 'monitoring:client_webhook_global:' . now()->format('YmdHi');
-        if (! Cache::has($minuteBucketKey)) {
-            Cache::add($minuteBucketKey, 0, now()->addMinutes(2));
-        }
-        if ((int) Cache::increment($minuteBucketKey) > $globalLimit) {
+        if (RateLimiter::hit($minuteBucketKey, 120) > $globalLimit) {
             return;
         }
 

@@ -8,6 +8,7 @@ use App\Modules\AuthIdentity\Models\User;
 use App\Modules\CampaignMedia\Models\Campaign;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Enums\UserRole;
+use Illuminate\Cache\RateLimiter as CacheRateLimiter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -245,5 +246,65 @@ class RateLimitingAndHealthCheckTest extends TestCase
 
         // Only 2 outbound alert webhooks fired despite 4 unique error reports within the minute
         Http::assertSentCount(2);
+    }
+
+    public function test_client_error_webhook_cap_persists_bounded_ttl_and_recovers_after_counter_expiry(): void
+    {
+        $previousDefaultStore = config('cache.default');
+        $originalLimiter = app(CacheRateLimiter::class);
+
+        config([
+            'cache.default' => 'database',
+            'services.monitoring.error_webhook_url' => 'https://hooks.example.com/ops-alerts',
+            'services.monitoring.client_error_webhook_limit_per_min' => 2,
+        ]);
+
+        Cache::forgetDriver(['database', 'array']);
+        DB::table('cache')->delete();
+        app()->instance(CacheRateLimiter::class, new CacheRateLimiter(Cache::store('database')));
+        RateLimiter::clearResolvedInstances();
+
+        Http::fake([
+            'https://hooks.example.com/*' => Http::response(['ok' => true], 200),
+        ]);
+
+        try {
+            $bucketKey = 'monitoring:client_webhook_global:' . now()->format('YmdHi');
+
+            $this->postJson('/api/monitoring/client-error', [
+                'message' => 'Database TTL test 1',
+                'route' => '/feed',
+                'component' => 'ErrorBoundary',
+            ])->assertStatus(202);
+
+            $rows = DB::table('cache')->get();
+            $counterRow = $rows->first(fn ($row) => str_ends_with($row->key, $bucketKey));
+            $timerRow = $rows->first(fn ($row) => str_ends_with($row->key, "{$bucketKey}:timer"));
+
+            $this->assertNotNull($counterRow);
+            $this->assertNotNull($timerRow);
+            $this->assertGreaterThan(now()->timestamp, (int) $counterRow->expiration);
+            $this->assertGreaterThan(now()->timestamp, (int) $timerRow->expiration);
+
+            // Simulate counter key expiring mid-window right before the next increment
+            DB::table('cache')->where('key', $counterRow->key)->delete();
+
+            $this->postJson('/api/monitoring/client-error', [
+                'message' => 'Database TTL test 2',
+                'route' => '/feed',
+                'component' => 'ErrorBoundary',
+            ])->assertStatus(202);
+
+            $recreatedCounter = DB::table('cache')->where('key', $counterRow->key)->first();
+            $this->assertNotNull($recreatedCounter);
+            $this->assertGreaterThan(now()->timestamp, (int) $recreatedCounter->expiration);
+            Http::assertSentCount(2);
+        } finally {
+            DB::table('cache')->delete();
+            config(['cache.default' => $previousDefaultStore]);
+            app()->instance(CacheRateLimiter::class, $originalLimiter);
+            RateLimiter::clearResolvedInstances();
+            Cache::forgetDriver(['database', 'array']);
+        }
     }
 }
