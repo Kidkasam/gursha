@@ -34,7 +34,7 @@ class PhoneOtpController extends Controller
             ], 403);
         }
 
-        if (RateLimiter::attempts("otp_total_failures_{$phone}") >= self::MAX_HOURLY_FAILURES) {
+        if ((int) RateLimiter::attempts("otp_total_failures_{$phone}") >= self::MAX_HOURLY_FAILURES) {
             return response()->json([
                 'message' => 'Too many failed OTP attempts. Verification is temporarily locked for 1 hour.',
             ], 429);
@@ -78,8 +78,8 @@ class PhoneOtpController extends Controller
         // Brute-force protection: Enforce both per-code attempts and cumulative cross-resend lockouts
         $attemptKey = "otp_attempts_{$phone}";
         $hourlyKey = "otp_total_failures_{$phone}";
-        $attempts = RateLimiter::attempts($attemptKey);
-        $hourlyFailures = RateLimiter::attempts($hourlyKey);
+        $attempts = (int) RateLimiter::attempts($attemptKey);
+        $hourlyFailures = (int) RateLimiter::attempts($hourlyKey);
 
         if ($hourlyFailures >= self::MAX_HOURLY_FAILURES) {
             Cache::forget("otp_hash_{$phone}");
@@ -101,8 +101,8 @@ class PhoneOtpController extends Controller
         $providedHash = hash_hmac('sha256', $code, (string) config('app.key'));
 
         if ($cachedHash === '' || ! hash_equals($cachedHash, $providedHash)) {
-            $newAttempts = RateLimiter::hit($attemptKey, 300);
-            $newHourlyFailures = RateLimiter::hit($hourlyKey, 3600);
+            $newAttempts = (int) RateLimiter::hit($attemptKey, 300);
+            $newHourlyFailures = (int) RateLimiter::hit($hourlyKey, 3600);
 
             if ($newHourlyFailures >= self::MAX_HOURLY_FAILURES) {
                 Cache::forget("otp_hash_{$phone}");

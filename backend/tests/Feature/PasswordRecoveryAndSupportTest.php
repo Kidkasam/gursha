@@ -425,8 +425,8 @@ class PasswordRecoveryAndSupportTest extends TestCase
             'code' => '000000',
         ])->assertStatus(422);
 
-        $this->assertSame(1, RateLimiter::attempts('otp_attempts_0911223344'));
-        $this->assertSame(1, RateLimiter::attempts('otp_total_failures_0911223344'));
+        $this->assertSame(1, (int) RateLimiter::attempts('otp_attempts_0911223344'));
+        $this->assertSame(1, (int) RateLimiter::attempts('otp_total_failures_0911223344'));
         $this->assertGreaterThan(0, RateLimiter::availableIn('otp_attempts_0911223344'));
         $this->assertGreaterThan(0, RateLimiter::availableIn('otp_total_failures_0911223344'));
     }
