@@ -323,3 +323,145 @@ test('apiClient strips JSON Content-Type for FormData uploads and extracts Larav
   assert.equal(extractApiErrorMessage(fake422, 'Fallback'), 'Ethiopian TIN must be 10 digits.');
   assert.equal(extractApiErrorMessage({}, 'Fallback'), 'Fallback');
 });
+
+test('useVisibilityDetector counts one blur per tab switch even when blur and visibilitychange both fire', async () => {
+  const React = (await import('react')).default;
+  const { flushSync } = await import('react-dom');
+  const { createRoot } = await import('react-dom/client');
+  const { useVisibilityDetector } = await import(
+    '@/modules/anti-cheat-quiz/hooks/useVisibilityDetector.js'
+  );
+
+  class HTMLIFrameElement {}
+  class MockElement {
+    constructor(tag, doc) {
+      this.tagName = tag.toUpperCase();
+      this.nodeType = 1;
+      this.ownerDocument = doc;
+      this.children = [];
+      this.style = {};
+      this.parentNode = null;
+    }
+    get childNodes() {
+      return this.children;
+    }
+    appendChild(c) {
+      c.parentNode = this;
+      this.children.push(c);
+      return c;
+    }
+    removeChild(c) {
+      this.children = this.children.filter((x) => x !== c);
+      c.parentNode = null;
+      return c;
+    }
+    setAttribute() {}
+    removeAttribute() {}
+    addEventListener() {}
+    removeEventListener() {}
+  }
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+
+  const docListeners = {};
+  const winListeners = {};
+  const win = {
+    HTMLIFrameElement,
+    addEventListener(type, fn) {
+      (winListeners[type] ||= []).push(fn);
+    },
+    removeEventListener(type, fn) {
+      winListeners[type] = (winListeners[type] || []).filter((x) => x !== fn);
+    },
+  };
+  const doc = {
+    nodeType: 9,
+    defaultView: win,
+    HTMLIFrameElement,
+    hidden: false,
+    documentElement: null,
+    body: null,
+    createElement(tag) {
+      return new MockElement(tag, doc);
+    },
+    createElementNS(_ns, tag) {
+      return new MockElement(tag, doc);
+    },
+    addEventListener(type, fn) {
+      (docListeners[type] ||= []).push(fn);
+    },
+    removeEventListener(type, fn) {
+      docListeners[type] = (docListeners[type] || []).filter((x) => x !== fn);
+    },
+  };
+  doc.documentElement = new MockElement('html', doc);
+  doc.body = new MockElement('body', doc);
+  doc.documentElement.appendChild(doc.body);
+  const rootEl = doc.createElement('div');
+  doc.body.appendChild(rootEl);
+
+  globalThis.document = doc;
+  globalThis.window = win;
+
+  let latest = null;
+  function Probe() {
+    latest = useVisibilityDetector();
+    return null;
+  }
+
+  const root = createRoot(rootEl);
+  const emit = (map, type) => {
+    for (const fn of map[type] || []) fn();
+  };
+
+  try {
+    flushSync(() => root.render(React.createElement(Probe)));
+    assert.equal(latest.isTabVisible, true);
+    assert.equal(latest.blurCount, 0);
+
+    // 1st tab switch: both window blur and document visibilitychange(hidden) fire
+    flushSync(() => {
+      emit(winListeners, 'blur');
+      doc.hidden = true;
+      emit(docListeners, 'visibilitychange');
+    });
+    assert.equal(latest.isTabVisible, false);
+    assert.equal(latest.blurCount, 1);
+
+    // Return to tab
+    flushSync(() => {
+      doc.hidden = false;
+      emit(docListeners, 'visibilitychange');
+      emit(winListeners, 'focus');
+    });
+    assert.equal(latest.isTabVisible, true);
+    assert.equal(latest.blurCount, 1);
+
+    // 2nd tab switch (order reversed: visibilitychange then blur)
+    flushSync(() => {
+      doc.hidden = true;
+      emit(docListeners, 'visibilitychange');
+      emit(winListeners, 'blur');
+    });
+    assert.equal(latest.blurCount, 2);
+
+    // Return + leave 3rd time
+    flushSync(() => {
+      doc.hidden = false;
+      emit(docListeners, 'visibilitychange');
+      emit(winListeners, 'focus');
+    });
+    flushSync(() => {
+      emit(winListeners, 'blur');
+    });
+    assert.equal(latest.blurCount, 3);
+  } finally {
+    flushSync(() => root.unmount());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+  }
+});

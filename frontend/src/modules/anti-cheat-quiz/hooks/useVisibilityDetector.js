@@ -1,43 +1,51 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 
 export function useVisibilityDetector() {
   const [isTabVisible, setIsTabVisible] = useState(
     () => (typeof document !== 'undefined' ? !document.hidden : true)
   );
   const [blurCount, setBlurCount] = useState(0);
+  const isAwayRef = useRef(typeof document !== 'undefined' ? document.hidden : false);
 
   useEffect(() => {
-    const handleVisibilityChange = () => {
-      const visible = !document.hidden;
-      setIsTabVisible(visible);
-      if (!visible) {
+    const markAway = () => {
+      setIsTabVisible(false);
+      if (!isAwayRef.current) {
+        isAwayRef.current = true;
         setBlurCount((prev) => prev + 1);
       }
     };
 
-    const handleWindowBlur = () => {
-      setIsTabVisible(false);
-      setBlurCount((prev) => prev + 1);
-    };
-
-    const handleWindowFocus = () => {
+    const markVisible = () => {
       if (!document.hidden) {
+        isAwayRef.current = false;
         setIsTabVisible(true);
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        markAway();
+      } else {
+        markVisible();
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleWindowBlur);
-    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('blur', markAway);
+    window.addEventListener('focus', markVisible);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleWindowBlur);
-      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('blur', markAway);
+      window.removeEventListener('focus', markVisible);
     };
   }, []);
 
-  const resetBlurs = useCallback(() => setBlurCount(0), []);
+  const resetBlurs = useCallback(() => {
+    isAwayRef.current = typeof document !== 'undefined' ? document.hidden : false;
+    setBlurCount(0);
+  }, []);
 
   return { isTabVisible, blurCount, resetBlurs };
 }
