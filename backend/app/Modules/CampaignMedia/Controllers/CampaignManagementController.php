@@ -241,7 +241,7 @@ class CampaignManagementController extends Controller
 
     /**
      * POST /api/campaigns/{id}/review
-     * Admin pre-publish content review for funded campaigns submitted by unverified advertisers.
+     * Admin pre-publish content review for funded campaigns awaiting moderation.
      */
     public function review(Request $request, int $id): JsonResponse
     {

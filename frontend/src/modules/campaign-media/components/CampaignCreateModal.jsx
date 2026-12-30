@@ -103,6 +103,7 @@ export default function CampaignCreateModal({
   onSuccess,
   onCreate, // backward-compatibility
   loading = false,
+  advertiserVerified = false,
 }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -1505,18 +1506,20 @@ export default function CampaignCreateModal({
 
           <div className="flex flex-col sm:flex-row gap-2.5 pt-3">
             {activatedOutcome === 'pending_review' ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={() => {
-                  handleClose();
-                  navigate('/settings?tab=security#kyb');
-                }}
-                className="flex-1 font-semibold text-xs"
-              >
-                {t('advertiser.kybOpenSettingsBtn')}
-              </Button>
+              !advertiserVerified ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  onClick={() => {
+                    handleClose();
+                    navigate('/settings?tab=security#kyb');
+                  }}
+                  className="flex-1 font-semibold text-xs"
+                >
+                  {t('advertiser.kybOpenSettingsBtn')}
+                </Button>
+              ) : null
             ) : (
               <Button
                 type="button"

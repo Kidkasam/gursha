@@ -393,7 +393,7 @@ export const translations = {
       tinPlaceholder: 'e.g. 0041289451',
       kybHeading: 'Business Verification (KYB)',
       kybDesc:
-        'Submit your 10-digit Ethiopian TIN and trade license to unlock instant campaign activation after deposit settlement.',
+        'Submit your 10-digit Ethiopian TIN and trade license to earn the Verified Brand badge and unlock instant reactivation on depleted campaign top-ups. Every new campaign still receives a quick pre-publish admin review.',
       kybLicenseLabel: 'Trade License / Registration (PDF, PNG, JPG · max 5 MB)',
       kybChooseFile: 'Choose License File',
       kybUploadedFileOnRecord: 'Document on file — select a new file only to replace it',
@@ -415,7 +415,7 @@ export const translations = {
       kybDocDownload: 'Download Copy',
       kybDocLoadErr: 'Unable to load your verification document right now.',
       kybVerifiedNote:
-        'Verified Brand — funded campaigns activate immediately upon Chapa or bank confirmation.',
+        'Verified Brand — depleted campaign top-ups reactivate immediately upon payment confirmation. Every new campaign receives a quick pre-publish admin review.',
       kybPendingNote:
         'Submitted and awaiting admin review. Funded campaigns queue for pre-publish review until approved.',
       kybSubmittedDateNote:
@@ -717,7 +717,7 @@ export const translations = {
       providerAbyssinia: 'Abyssinia',
       providerOther: 'Other',
       bankRefLabel: 'Bank / Telebirr Reference (FT Code)',
-      bankAutoVerifiedToast: 'Bank receipt verified automatically and campaign escrow activated.',
+      bankAutoVerifiedToast: 'Bank receipt verified automatically and campaign escrow credited.',
       proofNoteLabel: 'Sender / Account Note (Optional)',
       proofNotePlaceholder: 'e.g. Sent from CBE #1000...',
       closeBtn: 'Close',
@@ -742,9 +742,9 @@ export const translations = {
       quizAutofillBtn: 'Use Sample Question',
       quizPreviewTitle: 'Live Viewer Quiz Preview',
       quizDuplicateWarning: 'Answer options must be distinct.',
-      kybBannerUnverifiedTitle: 'Complete Business Verification (KYB) for Instant Launch',
+      kybBannerUnverifiedTitle: 'Complete Business Verification (KYB)',
       kybBannerUnverifiedBody:
-        'Verify your 10-digit Ethiopian TIN and trade license to skip manual ad review delays. You can still fund campaigns now — they wait in Admin Review until approved.',
+        'Verify your 10-digit Ethiopian TIN and trade license to earn the Verified Brand badge and unlock instant top-up reactivation. Every new funded campaign receives a quick pre-publish admin review.',
       kybBannerPendingTitle: 'Business Verification Under Review',
       kybBannerPendingBody:
         'Our operations team is inspecting your TIN ({tin}) and trade license. Funded campaigns currently queue for pre-publish content review.',
@@ -754,7 +754,7 @@ export const translations = {
       pendingReviewBadge: 'Awaiting Pre-Publish Review',
       pendingReviewHeading: 'Campaign Funded & Queued for Review',
       pendingReviewBody:
-        'Your escrow pool of {amount} is funded cleanly. Because your account is not yet KYB-verified, an administrator will inspect your ad video and approve launch shortly.',
+        'Your escrow pool of {amount} is funded cleanly. An administrator will inspect your ad video and recall quiz before publishing to viewers.',
     },
     admin: {
       eyebrow: 'Platform Governance · Control Room',
@@ -972,7 +972,7 @@ export const translations = {
       colAdvertiser: 'Advertiser',
       noDepositsFound: 'No deposit records match this filter',
       loadDepositsErr: 'Unable to load campaign deposits.',
-      depositApprovedToast: 'Deposit {ref} verified and campaign escrow activated.',
+      depositApprovedToast: 'Deposit {ref} verified and campaign escrow credited.',
       depositRejectedToast: 'Deposit {ref} rejected and logged.',
       depositActionErr: 'Unable to update deposit status.',
       rejectDepositTitle: 'Reject Bank Transfer Proof',
@@ -980,7 +980,7 @@ export const translations = {
       rejectDepositPlaceholder: 'e.g. FT reference not found in CBE statement',
       autoVerifyBtn: 'Auto-Verify',
       verifyChapaBtn: 'Verify Chapa',
-      depositAutoVerifiedToast: 'Deposit {ref} verified automatically and escrow activated.',
+      depositAutoVerifiedToast: 'Deposit {ref} verified automatically and campaign escrow credited.',
     },
     landing: {
       howItWorks: 'How It Works',
@@ -1629,7 +1629,7 @@ export const translations = {
       tinPlaceholder: 'ምሳሌ፡ 0041289451',
       kybHeading: 'የድርጅት ህጋዊነት ማረጋገጫ (KYB)',
       kybDesc:
-        'ክፍያ እንደፈጸሙ ማስታወቂያዎ ወዲያውኑ እንዲነቃ የ10 አሃዝ TIN ቁጥር እና የንግድ ፈቃድዎን ያስገቡ።',
+        'የተረጋገጠ ድርጅት (Verified Brand) ምልክት ለማግኘት እና ያለቁ ማስታወቂያዎች በጀት ሲሞሉ ወዲያውኑ እንዲነቁ የ10 አሃዝ TIN ቁጥር እና የንግድ ፈቃድዎን ያስገቡ። እያንዳንዱ አዲስ ማስታወቂያ ከመታየቱ በፊት በአስተዳዳሪ ይገመገማል።',
       kybLicenseLabel: 'የንግድ ፈቃድ / ምዝገባ ወረቀት (PDF, PNG, JPG · እስከ 5 MB)',
       kybChooseFile: 'የፈቃድ ሰነድ ምረጥ',
       kybUploadedFileOnRecord: 'ሰነድ ተመዝግቧል — ለመቀየር ብቻ አዲስ ይምረጡ',
@@ -1650,7 +1650,8 @@ export const translations = {
       kybDocOpenNewTab: 'በአዲስ ገጽ ክፈት ↗',
       kybDocDownload: 'ቅጂ አውርድ',
       kybDocLoadErr: 'የተላከውን የማረጋገጫ ሰነድ መክፈት አልተቻለም።',
-      kybVerifiedNote: 'የተረጋገጠ ድርጅት — ክፍያ እንደተረጋገጠ ማስታወቂያዎችዎ ወዲያውኑ ይነቃሉ።',
+      kybVerifiedNote:
+        'የተረጋገጠ ድርጅት — ያለቁ ማስታወቂያዎች ላይ በጀት ሲሞሉ ወዲያውኑ ይነቃሉ። አዳዲስ ማስታወቂያዎች ከመታየታቸው በፊት በአስተዳዳሪ ይገመገማሉ።',
       kybPendingNote:
         'ሰነድዎ እየተመረመረ ነው። እስኪጸድቅ ድረስ የተከፈለባቸው ማስታወቂያዎች ከመታየታቸው በፊት ይገመገማሉ።',
       kybSubmittedDateNote:
@@ -1947,7 +1948,7 @@ export const translations = {
       providerAbyssinia: 'አቢሲኒያ',
       providerOther: 'ሌላ',
       bankRefLabel: 'የባንክ / ቴሌብር ደረሰኝ ቁጥር (FT Code)',
-      bankAutoVerifiedToast: 'ክፍያው ተረጋግጦ ማስታወቂያዎ ነቅቷል።',
+      bankAutoVerifiedToast: 'ክፍያው ተረጋግጦ የማስታወቂያው በጀት ተሞልቷል።',
       proofNoteLabel: 'የላኪ ማስታወሻ (አማራጭ)',
       proofNotePlaceholder: 'ምሳሌ፡ ከሲቢኢ 1000... የተላከ',
       closeBtn: 'ዝጋ',
@@ -1971,9 +1972,9 @@ export const translations = {
       quizAutofillBtn: 'ናሙና ጥያቄ ሙላ',
       quizPreviewTitle: 'ለተመልካቹ እንዴት እንደሚታይ (ቅድመ-ዕይታ)',
       quizDuplicateWarning: 'ሁሉም የመልስ አማራጮች የተለያዩ መሆን አለባቸው።',
-      kybBannerUnverifiedTitle: 'ማስታወቂያዎ ወዲያውኑ እንዲነቃ የድርጅት ማረጋገጫ (KYB) ያጠናቅቁ',
+      kybBannerUnverifiedTitle: 'የድርጅት ማረጋገጫ (KYB) ያጠናቅቁ',
       kybBannerUnverifiedBody:
-        'የ10 አሃዝ TIN እና የንግድ ፈቃድዎን በማስገባት ማስታወቂያዎ ክፍያ እንደተፈጸመ ወዲያውኑ እንዲጀምር ያድርጉ። እስከዚያው የተከፈለባቸው ማስታወቂያዎች በአስተዳዳሪ ግምገማ በኩል ያልፋሉ።',
+        'የተረጋገጠ ድርጅት ምልክት ለማግኘት እና ያለቁ ማስታወቂያዎች በጀት ሲሞሉ ወዲያውኑ እንዲነቁ የ10 አሃዝ TIN እና የንግድ ፈቃድዎን ያስገቡ። እያንዳንዱ አዲስ ማስታወቂያ ከመታየቱ በፊት በአስተዳዳሪ ይገመገማል።',
       kybBannerPendingTitle: 'የድርጅት ማረጋገጫ በግምገማ ላይ ነው',
       kybBannerPendingBody:
         'የTIN ({tin}) እና የንግድ ፈቃድ ማረጋገጫዎ በመገምገም ላይ ነው። የተከፈለባቸው ማስታወቂያዎች ከመታየታቸው በፊት በአስተዳዳሪ ይፈተሻሉ።',
@@ -1983,7 +1984,7 @@ export const translations = {
       pendingReviewBadge: 'ከመታየቱ በፊት ግምገማ ይጠብቃል',
       pendingReviewHeading: 'በጀቱ ተከፍሏል — ግምገማ ይጠብቃል',
       pendingReviewBody:
-        'የ{amount} በጀት ተከፍሏል። መለያዎ ገና በKYB ስላልተረጋገጠ አስተዳዳሪው ቪዲዮውን አይቶ እስኪያጸድቅ ይጠብቃል።',
+        'የ{amount} በጀት ተከፍሏል። ማስታወቂያው ለተመልካቾች ከመታየቱ በፊት አስተዳዳሪው ቪዲዮውን እና ጥያቄውን ይገመግማል።',
     },
     admin: {
       eyebrow: 'አስተዳደር · የቁጥጥር ማዕከል',
@@ -2201,7 +2202,7 @@ export const translations = {
       colAdvertiser: 'አስተዋዋቂ',
       noDepositsFound: 'ምንም የባንክ ክፍያ አልተገኘም',
       loadDepositsErr: 'ክፍያዎችን መጫን አልተቻለም።',
-      depositApprovedToast: 'ክፍያ {ref} ተረጋግጦ ማስታወቂያው ነቅቷል።',
+      depositApprovedToast: 'ክፍያ {ref} ተረጋግጦ የማስታወቂያው በጀት ተሞልቷል።',
       depositRejectedToast: 'ክፍያ {ref} ውድቅ ተደርጓል።',
       depositActionErr: 'ሁኔታውን መቀየር አልተቻለም።',
       rejectDepositTitle: 'የባንክ ደረሰኙን ውድቅ አድርግ',
@@ -2209,7 +2210,7 @@ export const translations = {
       rejectDepositPlaceholder: 'ምሳሌ፡ የFT ቁጥሩ አልተገኘም',
       autoVerifyBtn: 'በራሱ አረጋግጥ',
       verifyChapaBtn: 'በቻፓ አረጋግጥ',
-      depositAutoVerifiedToast: 'ክፍያ {ref} ተረጋግጦ በጀቱ ነቅቷል።',
+      depositAutoVerifiedToast: 'ክፍያ {ref} ተረጋግጦ የማስታወቂያው በጀት ተሞልቷል።',
     },
     landing: {
       howItWorks: 'እንዴት ይሰራል',

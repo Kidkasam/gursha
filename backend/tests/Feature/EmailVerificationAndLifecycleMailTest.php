@@ -157,7 +157,32 @@ class EmailVerificationAndLifecycleMailTest extends TestCase
         ]);
 
         app(FinalizeCampaignDepositAction::class)->execute($depositVerified, 'CHAPA-2');
+        $this->assertEquals(CampaignStatus::PENDING_REVIEW, $campaignVerified->fresh()->status);
+        Notification::assertSentTo($advertiserVerified, PlatformEventNotification::class, fn ($n) => $n->badge === 'Pending Ad Review');
+
+        // Topping up an already-approved DEPLETED campaign sends Campaign Active and reactivates immediately
+        $depletedCampaign = Campaign::create([
+            'advertiser_id' => $advertiserVerified->id,
+            'title' => 'Approved Return Spot',
+            'video_url' => 'https://example.com/spot-return.mp4',
+            'budget' => 10,
+            'remaining_budget' => 0,
+            'reward_per_view' => 5,
+            'status' => CampaignStatus::DEPLETED,
+        ]);
+        $topUpVerified = CampaignDeposit::create([
+            'campaign_id' => $depletedCampaign->id,
+            'advertiser_id' => $advertiserVerified->id,
+            'reference' => 'DEP-VERIFIED-TOPUP-1',
+            'amount' => 5,
+            'status' => 'pending',
+        ]);
+        app(FinalizeCampaignDepositAction::class)->execute($topUpVerified, 'CHAPA-2-TOPUP');
+        $this->assertEquals(CampaignStatus::ACTIVE, $depletedCampaign->fresh()->status);
         Notification::assertSentTo($advertiserVerified, PlatformEventNotification::class, fn ($n) => $n->badge === 'Campaign Active');
+
+        // Activate campaign after admin approval to test depletion mail behavior
+        $campaignVerified->update(['status' => CampaignStatus::ACTIVE]);
 
         // Reserving the last view must NOT prematurely trigger Escrow Depleted while viewer session is still active
         app(CampaignBudgetInterface::class)->reserveReward($campaignVerified->id);

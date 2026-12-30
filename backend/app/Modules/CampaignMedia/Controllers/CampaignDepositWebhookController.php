@@ -7,6 +7,7 @@ namespace App\Modules\CampaignMedia\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\CampaignMedia\Actions\FinalizeCampaignDepositAction;
 use App\Modules\CampaignMedia\Models\CampaignDeposit;
+use App\Shared\Enums\CampaignStatus;
 use App\Shared\Services\PaymentWebhookVerifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -119,9 +120,16 @@ class CampaignDepositWebhookController extends Controller
                 return response()->json(['message' => 'Deposit recorded for manual refund because the campaign is already closed.'], 200);
             }
 
+            $freshCampaign = $deposit->campaign()->first();
+            $queuedForReview = $freshCampaign?->status === CampaignStatus::PENDING_REVIEW;
+
             Log::info("Campaign #{$deposit->campaign_id} funded with {$deposit->amount} ETB via {$gateway}.");
 
-            return response()->json(['message' => 'Deposit processed and campaign activated.'], 200);
+            return response()->json([
+                'message' => $queuedForReview
+                    ? 'Deposit processed. Campaign escrow funded and queued for admin review.'
+                    : 'Deposit processed and campaign activated.',
+            ], 200);
         }
 
         if (in_array($statusStr, ['failed', 'rejected', 'cancelled'], true)) {

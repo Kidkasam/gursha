@@ -1141,6 +1141,7 @@ export default function AdvertiserDashboard({ initialCampaignId = null, section 
       <CampaignCreateModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
+        advertiserVerified={advertiserVerified}
         onSuccess={(createdCampaign) => {
           refetchCampaigns();
           if (createdCampaign?.id) {

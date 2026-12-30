@@ -270,14 +270,14 @@ class PayoutWebhookTest extends TestCase
         );
 
         $res->assertOk()
-            ->assertJson(['message' => 'Deposit processed and campaign activated.']);
+            ->assertJson(['message' => 'Deposit processed. Campaign escrow funded and queued for admin review.']);
 
         $deposit->refresh();
         $this->assertEquals('completed', $deposit->status);
         $this->assertEquals('chapa_dep_tx_554433', $deposit->gateway_reference);
 
         $campaign->refresh();
-        $this->assertEquals(CampaignStatus::ACTIVE, $campaign->status);
+        $this->assertEquals(CampaignStatus::PENDING_REVIEW, $campaign->status);
         $this->assertEquals(500.00, $campaign->remaining_budget);
     }
 

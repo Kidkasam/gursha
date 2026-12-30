@@ -207,10 +207,10 @@ class CampaignMediaAndClosureTest extends TestCase
         $this->postJson("/api/campaigns/admin/deposits/{$depositId}/approve", [
             'admin_note' => 'Confirmed in CBE statement',
         ])->assertOk()
-            ->assertJsonPath('data.campaign_status', CampaignStatus::ACTIVE->value);
+            ->assertJsonPath('data.campaign_status', CampaignStatus::PENDING_REVIEW->value);
 
         $campaign = Campaign::findOrFail($campaignId);
-        $this->assertEquals(CampaignStatus::ACTIVE, $campaign->status);
+        $this->assertEquals(CampaignStatus::PENDING_REVIEW, $campaign->status);
         $this->assertEquals(1000.0, (float) $campaign->remaining_budget);
 
         Notification::assertSentTo($this->advertiser, PlatformEventNotification::class);
@@ -399,9 +399,10 @@ class CampaignMediaAndClosureTest extends TestCase
 
         $autoRes->assertCreated()
             ->assertJsonPath('verified_via_api', true)
+            ->assertJsonPath('queued_for_review', true)
             ->assertJsonPath('requires_manual_approval', false)
             ->assertJsonPath('bank_provider', 'cbe')
-            ->assertJsonPath('data.status', CampaignStatus::ACTIVE->value);
+            ->assertJsonPath('data.status', CampaignStatus::PENDING_REVIEW->value);
 
         $campaignId = (int) $autoRes->json('data.id');
         $autoDepositId = (int) $autoRes->json('deposit_id');
