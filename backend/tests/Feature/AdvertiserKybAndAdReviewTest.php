@@ -287,29 +287,63 @@ class AdvertiserKybAndAdReviewTest extends TestCase
             fn (PlatformEventNotification $n): bool => $n->badge === 'Verified Brand'
         );
 
-        // Now future campaign deposit from this Verified Brand activates IMMEDIATELY without pending_review!
-        $instantCampaign = Campaign::create([
+        // Newly funded DRAFT campaign still queues for pre-publish admin content review even for a Verified Brand
+        $newCampaign = Campaign::create([
             'advertiser_id' => $this->advertiser->id,
-            'title' => 'Verified Brand Instant Spot',
+            'title' => 'Verified Brand New Spot',
             'video_url' => 'https://example.com/instant.mp4',
             'budget' => 500.00,
             'remaining_budget' => 0.00,
             'reward_per_view' => 5.00,
             'status' => CampaignStatus::DRAFT,
         ]);
-        $instantDeposit = CampaignDeposit::create([
-            'campaign_id' => $instantCampaign->id,
+        $newDeposit = CampaignDeposit::create([
+            'campaign_id' => $newCampaign->id,
             'advertiser_id' => $this->advertiser->id,
-            'reference' => 'CHAPA-VERIFIED-INSTANT',
+            'reference' => 'CHAPA-VERIFIED-NEW-REVIEW',
             'amount' => 500.00,
             'gateway' => 'chapa',
             'status' => 'pending',
         ]);
 
-        app(FinalizeCampaignDepositAction::class)->execute($instantDeposit, 'CHAPA-REF-VERIFIED');
+        app(FinalizeCampaignDepositAction::class)->execute($newDeposit, 'CHAPA-REF-VERIFIED');
 
-        $instantCampaign->refresh();
-        $this->assertEquals(CampaignStatus::ACTIVE, $instantCampaign->status);
+        $newCampaign->refresh();
+        $this->assertEquals(CampaignStatus::PENDING_REVIEW, $newCampaign->status);
+        $this->assertEquals(500.00, (float) $newCampaign->remaining_budget);
+
+        Notification::assertSentTo(
+            $this->advertiser,
+            PlatformEventNotification::class,
+            fn (PlatformEventNotification $n): bool => $n->badge === 'Pending Ad Review'
+        );
+
+        // Once admin approves the creative, it goes live; a later DEPLETED top-up reactivates immediately for Verified Brands
+        Sanctum::actingAs($this->admin);
+        $this->postJson("/api/campaigns/{$newCampaign->id}/review", [
+            'action' => 'approve',
+            'reason' => 'Creative approved for broadcast.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', CampaignStatus::ACTIVE->value);
+
+        $newCampaign->update([
+            'remaining_budget' => 0.00,
+            'status' => CampaignStatus::DEPLETED,
+        ]);
+        $topUpDeposit = CampaignDeposit::create([
+            'campaign_id' => $newCampaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'CHAPA-VERIFIED-TOPUP',
+            'amount' => 250.00,
+            'gateway' => 'chapa',
+            'status' => 'pending',
+        ]);
+
+        app(FinalizeCampaignDepositAction::class)->execute($topUpDeposit, 'CHAPA-REF-VERIFIED-TOPUP');
+
+        $newCampaign->refresh();
+        $this->assertEquals(CampaignStatus::ACTIVE, $newCampaign->status);
+        $this->assertEquals(250.00, (float) $newCampaign->remaining_budget);
 
         // Duplicate TIN across another advertiser must be rejected on KYB submission & self-registration
         $secondAdvertiser = User::forceCreate([

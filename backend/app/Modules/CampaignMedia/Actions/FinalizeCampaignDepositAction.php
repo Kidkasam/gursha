@@ -134,7 +134,13 @@ class FinalizeCampaignDepositAction
             $wasActivated = false;
             $queuedForReview = false;
 
-            if ($campaign->status === CampaignStatus::DRAFT || $campaign->status === CampaignStatus::DEPLETED) {
+            // Every newly funded DRAFT campaign requires pre-publish admin content review,
+            // even for KYB-verified advertisers. Top-ups to already-approved DEPLETED campaigns
+            // still reactivate automatically for KYB-verified advertisers.
+            if ($campaign->status === CampaignStatus::DRAFT) {
+                $campaign->status = CampaignStatus::PENDING_REVIEW;
+                $queuedForReview = true;
+            } elseif ($campaign->status === CampaignStatus::DEPLETED) {
                 if ($advertiser !== null && $advertiser->isAdvertiserVerified()) {
                     $campaign->status = CampaignStatus::ACTIVE;
                     $wasActivated = true;

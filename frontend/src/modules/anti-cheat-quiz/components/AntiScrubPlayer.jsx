@@ -452,9 +452,11 @@ export default function AntiScrubPlayer({
             <span className={blurCount > 0 ? 'text-amber-400 font-semibold' : 'text-slate-400'}>
               {lang === 'am' ? `ገጽ መውጣት: ${blurCount}/2` : `Blurs: ${blurCount}/2`}
             </span>
-            <span className={seekCount > 0 ? 'text-rose-400 font-semibold' : 'text-slate-400'}>
-              {lang === 'am' ? `ማሳለፍ: ${seekCount}` : `Skips: ${seekCount}`}
-            </span>
+            {seekCount > 0 && (
+              <span className="text-rose-400 font-semibold">
+                {lang === 'am' ? `የማሳለፍ ሙከራ: ${seekCount}` : `Skip Attempts: ${seekCount}`}
+              </span>
+            )}
             {onToggleFullscreen && (
               <button
                 type="button"

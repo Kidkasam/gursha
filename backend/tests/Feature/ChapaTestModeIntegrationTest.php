@@ -128,16 +128,17 @@ class ChapaTestModeIntegrationTest extends TestCase
             ->postJson("/api/campaigns/deposits/{$depositRef}/verify")
             ->assertStatus(403);
 
-        // Owner verifies after checkout -> activates campaign atomically
+        // Owner verifies after checkout -> funds escrow and queues new campaign for admin review
         $verifyRes = $this->actingAs($this->advertiser)
             ->postJson("/api/campaigns/deposits/{$depositRef}/verify");
 
         $verifyRes->assertOk()
             ->assertJson([
                 'already_completed' => false,
+                'queued_for_review' => true,
                 'data' => [
                     'id' => $campaignId,
-                    'status' => CampaignStatus::ACTIVE->value,
+                    'status' => CampaignStatus::PENDING_REVIEW->value,
                     'remaining_budget' => 1000.0,
                 ],
             ]);
@@ -452,13 +453,26 @@ class ChapaTestModeIntegrationTest extends TestCase
         $this->postJson("/api/campaigns/admin/deposits/{$depositId}/approve")->assertStatus(422);
         $this->assertEquals(CampaignStatus::DRAFT, Campaign::findOrFail($campaignId)->status);
 
-        // 4. Once Chapa returns SUCCESS, advertiser verify activates campaign WITHOUT needing admin approval, with exact 10,000 ETB budget (not doubled!)
+        // 4. Once Chapa returns SUCCESS, advertiser verify funds exact 10,000 ETB escrow (not doubled!) and queues new campaign for admin review
         Sanctum::actingAs($this->advertiser);
         $this->postJson("/api/campaigns/deposits/{$depositRef}/verify")
             ->assertOk()
-            ->assertJsonPath('data.status', CampaignStatus::ACTIVE->value)
+            ->assertJsonPath('queued_for_review', true)
+            ->assertJsonPath('data.status', CampaignStatus::PENDING_REVIEW->value)
             ->assertJsonPath('data.budget', 10000)
             ->assertJsonPath('data.remaining_budget', 10000);
+
+        // Still hidden from viewers until admin approves the ad creative
+        Sanctum::actingAs($this->viewer);
+        $feedIdsPending = collect($this->getJson('/api/campaigns/feed')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertNotContains($campaignId, $feedIdsPending);
+        $this->postJson("/api/campaigns/{$campaignId}/token")->assertStatus(403);
+
+        // Admin approves the funded campaign -> goes ACTIVE
+        Sanctum::actingAs($admin);
+        $this->postJson("/api/campaigns/{$campaignId}/review", ['action' => 'approve'])
+            ->assertOk()
+            ->assertJsonPath('data.status', CampaignStatus::ACTIVE->value);
 
         // 5. Now viewer sees campaign in feed, starts playback, watches full ad, passes quiz, and gets 5.00 ETB credited to wallet
         Sanctum::actingAs($this->viewer);

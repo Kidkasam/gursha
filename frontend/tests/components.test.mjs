@@ -139,6 +139,8 @@ test('AntiScrubPlayer hardens video playback against manual seeking and fails cl
   assert.equal(videoHtml.includes('playsInline=""') || videoHtml.includes('playsinline=""'), true);
   assert.equal(videoHtml.includes('object-contain'), true);
   assert.equal(/\scontrols(?:=|\s|>)/.test(videoHtml), false);
+  assert.equal(videoHtml.includes('Skips:'), false);
+  assert.equal(videoHtml.includes('Skip Attempts:'), false);
 
   const errorHtml = renderWithLang(
     React.createElement(AntiScrubPlayer, {
