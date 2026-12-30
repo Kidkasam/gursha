@@ -558,4 +558,15 @@ class AdvertiserKybAndAdReviewTest extends TestCase
             'user_id' => $this->admin->id,
         ]);
     }
+
+    public function test_unauthenticated_api_request_with_html_accept_returns_401_json_instead_of_login_route_error(): void
+    {
+        $this->get('/api/user', ['Accept' => 'text/html,application/xhtml+xml'])
+            ->assertStatus(401)
+            ->assertJson(['message' => 'Unauthenticated.']);
+
+        $this->get('/api/auth/me', ['Accept' => 'text/html'])
+            ->assertStatus(401)
+            ->assertJson(['message' => 'Unauthenticated.']);
+    }
 }

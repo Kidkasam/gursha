@@ -6,18 +6,22 @@ use App\Http\Middleware\EnsureIdempotency;
 use App\Http\Middleware\EnsureSessionMatchesPassword;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\VerifyDeviceFingerprint;
+use App\Modules\AuthIdentity\Actions\VerifyDeviceFingerprintAction;
 use App\Shared\Support\ErrorReporter;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
-        web: __DIR__.'/../routes/web.php',
-        api: __DIR__.'/../routes/api.php',
-        commands: __DIR__.'/../routes/console.php',
+        web: __DIR__ . '/../routes/web.php',
+        api: __DIR__ . '/../routes/api.php',
+        commands: __DIR__ . '/../routes/console.php',
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -28,9 +32,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: count($trustedProxies) === 1 && $trustedProxies[0] === '*' ? '*' : $trustedProxies);
         $middleware->append(AttachCorrelationId::class);
         $middleware->encryptCookies(except: [
-            \App\Modules\AuthIdentity\Actions\VerifyDeviceFingerprintAction::DEVICE_ATTESTATION_COOKIE,
+            VerifyDeviceFingerprintAction::DEVICE_ATTESTATION_COOKIE,
         ]);
         $middleware->statefulApi();
+        $middleware->redirectGuestsTo(static fn (): ?string => null);
         $middleware->appendToGroup('api', EnsureSessionMatchesPassword::class);
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,
@@ -40,15 +45,19 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->shouldRenderJsonWhen(static function (Request $request, Throwable $e): bool {
+            return $request->is('api/*') || $request->expectsJson();
+        });
+
         $exceptions->report(function (Throwable $e): void {
-            if ($e instanceof \Illuminate\Validation\ValidationException
-                || $e instanceof \Illuminate\Auth\AuthenticationException
-                || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+            if ($e instanceof ValidationException
+                || $e instanceof AuthenticationException
+                || $e instanceof HttpExceptionInterface) {
                 return;
             }
 
             $request = app()->bound('request') ? request() : null;
-            ErrorReporter::reportThrowable($e, $request instanceof \Illuminate\Http\Request ? $request : null);
+            ErrorReporter::reportThrowable($e, $request instanceof Request ? $request : null);
         });
 
         $exceptions->render(function (PostTooLargeException $e, Request $request) {
