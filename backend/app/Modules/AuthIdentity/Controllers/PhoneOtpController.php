@@ -10,6 +10,7 @@ use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 
 class PhoneOtpController extends Controller
 {
@@ -33,7 +34,7 @@ class PhoneOtpController extends Controller
             ], 403);
         }
 
-        if ((int) Cache::get("otp_total_failures_{$phone}", 0) >= self::MAX_HOURLY_FAILURES) {
+        if (RateLimiter::attempts("otp_total_failures_{$phone}") >= self::MAX_HOURLY_FAILURES) {
             return response()->json([
                 'message' => 'Too many failed OTP attempts. Verification is temporarily locked for 1 hour.',
             ], 429);
@@ -77,8 +78,8 @@ class PhoneOtpController extends Controller
         // Brute-force protection: Enforce both per-code attempts and cumulative cross-resend lockouts
         $attemptKey = "otp_attempts_{$phone}";
         $hourlyKey = "otp_total_failures_{$phone}";
-        $attempts = (int) Cache::get($attemptKey, 0);
-        $hourlyFailures = (int) Cache::get($hourlyKey, 0);
+        $attempts = RateLimiter::attempts($attemptKey);
+        $hourlyFailures = RateLimiter::attempts($hourlyKey);
 
         if ($hourlyFailures >= self::MAX_HOURLY_FAILURES) {
             Cache::forget("otp_hash_{$phone}");
@@ -100,11 +101,8 @@ class PhoneOtpController extends Controller
         $providedHash = hash_hmac('sha256', $code, (string) config('app.key'));
 
         if ($cachedHash === '' || ! hash_equals($cachedHash, $providedHash)) {
-            Cache::add($attemptKey, 0, now()->addMinutes(5));
-            $newAttempts = (int) Cache::increment($attemptKey);
-
-            Cache::add($hourlyKey, 0, now()->addMinutes(60));
-            $newHourlyFailures = (int) Cache::increment($hourlyKey);
+            $newAttempts = RateLimiter::hit($attemptKey, 300);
+            $newHourlyFailures = RateLimiter::hit($hourlyKey, 3600);
 
             if ($newHourlyFailures >= self::MAX_HOURLY_FAILURES) {
                 Cache::forget("otp_hash_{$phone}");
@@ -128,8 +126,8 @@ class PhoneOtpController extends Controller
         // Clean up OTP, cooldown, and attempt counters on success
         Cache::forget("otp_hash_{$phone}");
         Cache::forget("otp_cooldown_{$phone}");
-        Cache::forget($attemptKey);
-        Cache::forget($hourlyKey);
+        RateLimiter::clear($attemptKey);
+        RateLimiter::clear($hourlyKey);
 
         $user->forceFill(['phone_verified_at' => now()])->save();
 

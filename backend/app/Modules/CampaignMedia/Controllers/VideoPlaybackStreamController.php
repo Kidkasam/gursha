@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\AuthIdentity\Models\User;
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Shared\Enums\CampaignStatus;
 use App\Shared\Services\CdnTokenSigner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -21,13 +23,29 @@ class VideoPlaybackStreamController extends Controller
     public function stream(Request $request, int $id, CdnTokenSigner $signer): Response
     {
         $token = trim((string) $request->query('token', ''));
-        if ($token === '' || $signer->verifyLocalStream($token, $id) === null) {
+        $claims = $token !== '' ? $signer->verifyLocalStream($token, $id) : null;
+        if ($claims === null) {
             return response()->json([
                 'message' => 'Missing or invalid playback stream token.',
             ], 403);
         }
 
         $campaign = Campaign::findOrFail($id);
+        $tokenUser = User::find($claims['uid']);
+
+        if (! $tokenUser || $tokenUser->isSuspended()) {
+            return response()->json([
+                'message' => 'Playback stream access revoked.',
+            ], 403);
+        }
+
+        $isOwnerOrAdmin = $tokenUser->isAdmin() || (int) $campaign->advertiser_id === (int) $tokenUser->id;
+        if (! $isOwnerOrAdmin && $campaign->status !== CampaignStatus::ACTIVE) {
+            return response()->json([
+                'message' => 'Campaign playback stream is no longer active.',
+            ], 403);
+        }
+
         $mediaPath = (string) ($campaign->media_path ?? '');
         $disk = (string) config('filesystems.media_disk', 'local');
         $storage = Storage::disk($disk);
@@ -40,7 +58,7 @@ class VideoPlaybackStreamController extends Controller
 
         // Redirect directly to cloud object storage presigned URL without blocking on a remote HEAD exists() call.
         if ($disk !== 'local' && $storage->providesTemporaryUrls()) {
-            return redirect()->away($storage->temporaryUrl($mediaPath, now()->addMinutes(15)));
+            return redirect()->away($storage->temporaryUrl($mediaPath, now()->addMinutes(10)));
         }
 
         if (! $storage->exists($mediaPath)) {

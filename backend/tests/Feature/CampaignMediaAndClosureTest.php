@@ -1008,4 +1008,115 @@ class CampaignMediaAndClosureTest extends TestCase
             ->assertStatus(206)
             ->assertHeader('Content-Range', "bytes 0-7/{$size}");
     }
+
+    public function test_budget_bounds_verify_et_prod_account_guard_and_admin_read_throttles(): void
+    {
+        Sanctum::actingAs($this->advertiser);
+
+        $this->postJson('/api/campaigns', [
+            'title' => 'Overflow Budget',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 99999999999,
+            'reward_per_view' => 5,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['budget']);
+
+        $this->postJson('/api/campaigns', [
+            'title' => 'Sub-Santim Reward',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 100.123,
+            'reward_per_view' => 100001,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['budget', 'reward_per_view']);
+
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Top Up Bounds Campaign',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 200.00,
+            'remaining_budget' => 200.00,
+            'reward_per_view' => 2.00,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        $this->withHeaders(['Idempotency-Key' => 'topup-overflow-01'])
+            ->postJson('/api/campaigns/top-up', [
+                'campaign_id' => $campaign->id,
+                'amount' => 99999999999,
+            ])->assertStatus(422)
+            ->assertJsonValidationErrors(['amount']);
+
+        // verify.et fails closed in production when expected_account is missing
+        config([
+            'services.verify_et.enabled' => true,
+            'services.verify_et.api_key' => 'verify-key-prod',
+            'services.verify_et.expected_account' => '',
+        ]);
+        Http::fake([
+            'https://verify.et/api/verify*' => Http::response([
+                'verified' => true,
+                'data' => ['status' => 'success', 'amount' => 500, 'currency' => 'ETB'],
+            ], 200),
+        ]);
+
+        app()->detectEnvironment(fn () => 'production');
+        try {
+            $result = app(VerifyEtReceiptService::class)->verifyReceipt('FT261230PROD01', Money::fromETB(500.00), 'cbe');
+            $this->assertFalse($result['verified']);
+            $this->assertSame('pending_manual', $result['status']);
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
+
+        // Admin read routes expose throttle headers
+        Sanctum::actingAs($this->admin);
+        $this->getJson('/api/payouts/admin/queue')
+            ->assertOk()
+            ->assertHeader('X-RateLimit-Limit', '30');
+        $this->getJson('/api/analytics/admin/overview')
+            ->assertOk()
+            ->assertHeader('X-RateLimit-Limit', '30');
+        $this->getJson('/api/analytics/admin/snapshots')
+            ->assertOk()
+            ->assertHeader('X-RateLimit-Limit', '30');
+    }
+
+    public function test_stream_token_expires_in_10_minutes_and_revokes_on_pause_or_suspension(): void
+    {
+        Storage::fake('local');
+
+        $mediaPath = "campaign-videos/{$this->advertiser->id}/revocation-check.mp4";
+        Storage::disk('local')->put($mediaPath, 'video-bytes-for-stream-check');
+
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Stream Revocation Ad',
+            'video_url' => '/api/campaigns/stream',
+            'media_path' => $mediaPath,
+            'budget' => 200.00,
+            'remaining_budget' => 200.00,
+            'reward_per_view' => 2.00,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        Sanctum::actingAs($this->viewer);
+        $tokenRes = $this->postJson("/api/campaigns/{$campaign->id}/token")
+            ->assertOk()
+            ->assertJsonPath('data.expires_in', 600);
+
+        $streamUrl = (string) $tokenRes->json('data.stream_url');
+        $this->get($streamUrl)->assertOk();
+
+        // Pausing campaign revokes viewer stream access immediately; owner can still preview
+        $campaign->update(['status' => CampaignStatus::PAUSED]);
+        $this->get($streamUrl)->assertStatus(403);
+
+        $ownerToken = app(CdnTokenSigner::class)->signLocalStream($campaign->id, $this->advertiser->id, 600);
+        $this->get("/api/campaigns/{$campaign->id}/stream?token={$ownerToken}")->assertOk();
+
+        // Suspending viewer revokes even while campaign is active again
+        $campaign->update(['status' => CampaignStatus::ACTIVE]);
+        $this->viewer->forceFill(['suspended_at' => now()])->save();
+        $this->get($streamUrl)->assertStatus(403);
+    }
 }

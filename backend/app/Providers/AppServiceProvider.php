@@ -89,6 +89,14 @@ class AppServiceProvider extends ServiceProvider
                 ->by($request->user()?->id ?: $request->ip());
         });
 
+        // Telegram start isolates authenticated users (Bearer or cookie) from shared guest IPs (CGNAT/office NAT).
+        RateLimiter::for('auth-telegram-start', function (Request $request) {
+            $userId = $request->user()?->id ?: $request->user('sanctum')?->id;
+            $key = $userId ? "user:{$userId}" : 'ip:' . $request->ip();
+
+            return Limit::perMinute(5)->by($key);
+        });
+
         // Register route-specific limiters so unrelated public or auth routes
         // never share a single IP or user rate-limit bucket across paths.
         $routeLimits = [
@@ -96,7 +104,6 @@ class AppServiceProvider extends ServiceProvider
             'auth-login' => [10, false],
             'auth-forgot-password' => [5, false],
             'auth-reset-password' => [5, false],
-            'auth-telegram-start' => [5, false],
             'auth-telegram-status' => [30, false],
             'auth-telegram-webhook' => [60, false],
             'support-contact' => [5, false],

@@ -6,9 +6,11 @@ namespace App\Modules\AuthIdentity\Services;
 
 use App\Modules\AuthIdentity\Models\User;
 use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use RuntimeException;
 use Throwable;
 
@@ -272,14 +274,31 @@ class TelegramVerificationService
             return;
         }
 
-        $user->forceFill([
-            'phone_verified_at' => $user->phone_verified_at ?? now(),
-            'telegram_user_id' => $contactUserId,
-        ])->save();
+        try {
+            $user->forceFill([
+                'phone_verified_at' => $user->phone_verified_at ?? now(),
+                'telegram_user_id' => $contactUserId,
+            ])->save();
+        } catch (QueryException $e) {
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            if (in_array($sqlState, ['23000', '23505'], true)) {
+                $this->failSessionAndNotify(
+                    $token,
+                    $chatId,
+                    $session,
+                    'This Telegram account is already linked to another Gursha account.'
+                );
+
+                return;
+            }
+
+            throw $e;
+        }
 
         Cache::forget("otp_{$contactPhone}");
-        Cache::forget("otp_attempts_{$contactPhone}");
-        Cache::forget("otp_total_failures_{$contactPhone}");
+        Cache::forget("otp_hash_{$contactPhone}");
+        RateLimiter::clear("otp_attempts_{$contactPhone}");
+        RateLimiter::clear("otp_total_failures_{$contactPhone}");
         Cache::forget(self::CHAT_CACHE_PREFIX . $chatId);
 
         $session['status'] = 'verified';
@@ -334,14 +353,14 @@ class TelegramVerificationService
                 ->post("https://api.telegram.org/bot{$token}/sendMessage", $payload);
 
             if (! $response->successful()) {
-                Log::warning("Telegram sendMessage failed: HTTP {$response->status()} - {$response->body()}");
+                Log::warning("Telegram sendMessage failed: HTTP {$response->status()}");
 
                 return false;
             }
 
             return true;
         } catch (Throwable $e) {
-            Log::warning('Telegram sendMessage exception: ' . $e->getMessage());
+            Log::warning('Telegram sendMessage exception: ' . self::redactToken($e->getMessage(), (string) $token));
 
             return false;
         }
@@ -367,7 +386,9 @@ class TelegramVerificationService
             ]);
 
         if (! $response->successful()) {
-            throw new RuntimeException("Telegram getUpdates failed (HTTP {$response->status()}): {$response->body()}");
+            $description = self::redactToken((string) ($response->json('description') ?? ''), (string) $token);
+            $suffix = $description !== '' ? ": {$description}" : '';
+            throw new RuntimeException("Telegram getUpdates failed (HTTP {$response->status()}){$suffix}");
         }
 
         $data = $response->json();
@@ -435,5 +456,21 @@ class TelegramVerificationService
         }
 
         return $client;
+    }
+
+    /**
+     * Strip Telegram bot tokens from URLs and exception messages before logging or printing.
+     */
+    public static function redactToken(string $text, ?string $token = null): string
+    {
+        $sanitized = preg_replace('/bot\d+:[A-Za-z0-9_-]+/i', 'bot[REDACTED]', $text) ?? $text;
+        $sanitized = preg_replace('/bot[^\/\s?]+/i', 'bot[REDACTED]', $sanitized) ?? $sanitized;
+
+        $configured = trim((string) ($token ?? config('services.telegram.bot_token', '')));
+        if ($configured !== '') {
+            $sanitized = str_replace($configured, '[REDACTED]', $sanitized);
+        }
+
+        return $sanitized;
     }
 }
