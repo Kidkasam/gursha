@@ -42,18 +42,18 @@ class PayoutWebhookController extends Controller
             return response()->json(['message' => 'Forbidden webhook source IP address.'], 403);
         }
 
-        // 2. Replay Attack Window validation
-        if (! $verifier->validateReplayWindow($request)) {
-            Log::warning("Expired or out-of-bounds webhook timestamp for gateway [{$gateway}]");
-
-            return response()->json(['message' => 'Webhook timestamp expired or out of permitted replay window.'], 400);
-        }
-
-        // 3. Signature validation
+        // 2. Signature validation (authenticate body before checking replay window)
         if (! $verifier->validateSignature($gateway, $request)) {
             Log::warning("Unauthorized Webhook signature for [{$gateway}]");
 
             return response()->json(['message' => 'Invalid webhook signature.'], 401);
+        }
+
+        // 3. Replay Attack Window validation
+        if (! $verifier->validateReplayWindow($request)) {
+            Log::warning("Expired or out-of-bounds webhook timestamp for gateway [{$gateway}]");
+
+            return response()->json(['message' => 'Webhook timestamp expired or out of permitted replay window.'], 400);
         }
 
         $payload = $request->all();

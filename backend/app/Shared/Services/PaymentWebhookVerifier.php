@@ -31,9 +31,9 @@ class PaymentWebhookVerifier
 
     public function validateReplayWindow(Request $request): bool
     {
-        $candidates = [
-            $request->header('X-Chapa-Signature-Timestamp'),
-            $request->header('X-Webhook-Timestamp'),
+        // Prefer timestamps inside the HMAC-signed JSON body so attackers cannot override
+        // a stale captured webhook by injecting a fresh unsigned HTTP header.
+        $signedBodyCandidates = [
             $request->input('timestamp'),
             $request->input('created_at'),
             $request->input('createdAt'),
@@ -42,11 +42,26 @@ class PaymentWebhookVerifier
             $request->input('data.createdAt'),
         ];
 
+        $headerFallbackCandidates = [
+            $request->header('X-Chapa-Signature-Timestamp'),
+            $request->header('X-Webhook-Timestamp'),
+        ];
+
         $timestamp = null;
-        foreach ($candidates as $candidate) {
+        foreach ($signedBodyCandidates as $candidate) {
             if ($candidate !== null && trim((string) $candidate) !== '') {
                 $timestamp = $candidate;
                 break;
+            }
+        }
+
+        // Only fall back to headers when no body timestamp is present (some providers omit it from the body).
+        if ($timestamp === null) {
+            foreach ($headerFallbackCandidates as $candidate) {
+                if ($candidate !== null && trim((string) $candidate) !== '') {
+                    $timestamp = $candidate;
+                    break;
+                }
             }
         }
 

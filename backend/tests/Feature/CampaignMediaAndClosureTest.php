@@ -20,6 +20,7 @@ use App\Shared\ValueObjects\Money;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -326,6 +327,7 @@ class CampaignMediaAndClosureTest extends TestCase
                             'status' => 'success',
                             'verified' => true,
                             'amount' => 1000.00,
+                            'currency' => 'ETB',
                             'receiverAccount' => '1****6789',
                             'settlementAccountMatch' => [
                                 'matched' => true,
@@ -342,6 +344,7 @@ class CampaignMediaAndClosureTest extends TestCase
                             'status' => 'success',
                             'verified' => true,
                             'amount' => 400.00,
+                            'currency' => 'ETB',
                             'receiverAccount' => '1****9999',
                             'settlementAccountMatch' => [
                                 'matched' => false,
@@ -358,6 +361,7 @@ class CampaignMediaAndClosureTest extends TestCase
                             'status' => 'success',
                             'verified' => true,
                             'amount' => 200.00,
+                            'currency' => 'ETB',
                             'receiverAccount' => '1000123456789',
                         ],
                     ],
@@ -380,6 +384,7 @@ class CampaignMediaAndClosureTest extends TestCase
                     'status' => 'success',
                     'verified' => true,
                     'amount' => 500.00,
+                    'currency' => 'ETB',
                     'receiverAccount' => '1****6789',
                 ],
             ], 200),
@@ -830,10 +835,12 @@ class CampaignMediaAndClosureTest extends TestCase
         ]);
 
         $migration = require app_path('Modules/CampaignMedia/Database/Migrations/2026_12_22_000004_add_case_insensitive_bank_ref_index_to_campaign_deposits_table.php');
+        $canonicalMigration = require app_path('Modules/CampaignMedia/Database/Migrations/2026_12_30_000001_add_canonical_gateway_reference_to_campaign_deposits_table.php');
+        $canonicalMigration->down();
         $migration->down();
 
         try {
-            $first = CampaignDeposit::create([
+            $firstId = (int) DB::table('campaign_deposits')->insertGetId([
                 'campaign_id' => $campaign->id,
                 'advertiser_id' => $this->advertiser->id,
                 'reference' => 'BANK-PREFLIGHT-1',
@@ -841,8 +848,10 @@ class CampaignMediaAndClosureTest extends TestCase
                 'gateway' => 'manual_bank',
                 'gateway_reference' => 'FT261222PREFLIGHT',
                 'status' => 'pending',
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
-            $second = CampaignDeposit::create([
+            $secondId = (int) DB::table('campaign_deposits')->insertGetId([
                 'campaign_id' => $campaign->id,
                 'advertiser_id' => $this->advertiser->id,
                 'reference' => 'BANK-PREFLIGHT-2',
@@ -850,14 +859,19 @@ class CampaignMediaAndClosureTest extends TestCase
                 'gateway' => 'manual_bank',
                 'gateway_reference' => 'ft261222preflight',
                 'status' => 'pending',
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
 
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage("manual_bank:FT261222PREFLIGHT => ids [{$first->id}, {$second->id}]");
+            $this->expectExceptionMessage("manual_bank:FT261222PREFLIGHT => ids [{$firstId}, {$secondId}]");
             $migration->up();
         } finally {
-            CampaignDeposit::whereIn('reference', ['BANK-PREFLIGHT-1', 'BANK-PREFLIGHT-2'])->delete();
+            DB::table('campaign_deposits')
+                ->whereIn('reference', ['BANK-PREFLIGHT-1', 'BANK-PREFLIGHT-2'])
+                ->delete();
             $migration->up();
+            $canonicalMigration->up();
         }
     }
 
@@ -1118,5 +1132,168 @@ class CampaignMediaAndClosureTest extends TestCase
         $campaign->update(['status' => CampaignStatus::ACTIVE]);
         $this->viewer->forceFill(['suspended_at' => now()])->save();
         $this->get($streamUrl)->assertStatus(403);
+    }
+
+    public function test_manual_bank_canonical_reference_blocks_punctuation_duplicates_and_settled_ref_collision(): void
+    {
+        Sanctum::actingAs($this->advertiser);
+
+        $firstRes = $this->postJson('/api/campaigns', [
+            'title' => 'Canonical Ref Primary',
+            'video_url' => 'https://cdn.example.com/ref1.mp4',
+            'budget' => 500,
+            'reward_per_view' => 5,
+            'payment_method' => 'manual_bank',
+            'bank_provider' => 'cbe',
+            'bank_reference' => 'FT123456',
+        ])->assertCreated();
+
+        $firstDeposit = CampaignDeposit::findOrFail((int) $firstRes->json('deposit_id'));
+        $this->assertSame('FT123456', $firstDeposit->canonical_gateway_reference);
+
+        // Punctuation variants with different casing or bank_provider must be rejected
+        foreach ([['FT-123456', 'telebirr'], ['ft_123456', 'dashen'], ['------', 'cbe']] as [$badRef, $provider]) {
+            $this->postJson('/api/campaigns', [
+                'title' => 'Canonical Ref Dup',
+                'video_url' => 'https://cdn.example.com/ref-dup.mp4',
+                'budget' => 500,
+                'reward_per_view' => 5,
+                'payment_method' => 'manual_bank',
+                'bank_provider' => $provider,
+                'bank_reference' => $badRef,
+            ])->assertStatus(422);
+        }
+
+        // Complete the first deposit, then test verify.et returning that same canonical settled reference for a distinct input
+        $firstDeposit->update(['status' => 'completed', 'completed_at' => now()]);
+
+        config([
+            'services.verify_et.enabled' => true,
+            'services.verify_et.api_key' => 'verify-et-dup-key',
+            'services.verify_et.base_url' => 'https://verify.et',
+            'services.verify_et.expected_account' => '1000123456789',
+        ]);
+        Http::fake([
+            'https://verify.et/api/verify*' => Http::response([
+                'data' => [
+                    'reference' => 'FT-123-456',
+                    'status' => 'success',
+                    'verified' => true,
+                    'amount' => 500.00,
+                    'currency' => 'ETB',
+                    'receiverAccount' => '1****6789',
+                ],
+            ], 200),
+        ]);
+
+        $secondRes = $this->postJson('/api/campaigns', [
+            'title' => 'VerifyEt Settled Ref Collision',
+            'video_url' => 'https://cdn.example.com/ref2.mp4',
+            'budget' => 500,
+            'reward_per_view' => 5,
+            'payment_method' => 'manual_bank',
+            'bank_provider' => 'cbe',
+            'bank_reference' => 'ALT_REF-999888',
+        ])->assertCreated()
+            ->assertJsonPath('verified_via_api', false)
+            ->assertJsonPath('verification_status', 'duplicate_reference');
+
+        Http::assertSent(fn ($req) => ($req->data()['reference'] ?? null) === 'ALTREF999888');
+        $this->assertSame('pending', CampaignDeposit::findOrFail((int) $secondRes->json('deposit_id'))->status);
+    }
+
+    public function test_chapa_and_verify_et_fail_closed_on_missing_currency_and_weak_masked_accounts(): void
+    {
+        $campaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Currency And Mask Guard',
+            'video_url' => 'https://cdn.example.com/guard.mp4',
+            'budget' => 500,
+            'remaining_budget' => 0,
+            'reward_per_view' => 5,
+            'status' => CampaignStatus::DRAFT,
+        ]);
+        $deposit = CampaignDeposit::create([
+            'campaign_id' => $campaign->id,
+            'advertiser_id' => $this->advertiser->id,
+            'reference' => 'CHAPA-MISSING-CURR-1',
+            'amount' => 500,
+            'gateway' => 'chapa',
+            'status' => 'pending',
+            'checkout_url' => 'https://checkout.chapa.co/checkout/payment/live_1',
+        ]);
+
+        config([
+            'services.chapa.secret_key' => 'CHASECK_TEST-live-guard',
+            'services.chapa.base_url' => 'https://api.chapa.co/v1',
+            'services.chapa.force_http_in_tests' => true,
+        ]);
+
+        Http::fake([
+            'https://api.chapa.co/v1/transaction/verify/*' => Http::sequence()
+                ->push(['status' => 'success', 'data' => ['status' => 'success', 'amount' => 500]], 200)
+                ->push(['status' => 'success', 'data' => ['status' => 'success', 'amount' => 500, 'currency' => 'USD']], 200),
+        ]);
+
+        Sanctum::actingAs($this->advertiser);
+        $this->postJson("/api/campaigns/deposits/{$deposit->reference}/verify")
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'currency_mismatch');
+        $this->postJson("/api/campaigns/deposits/{$deposit->reference}/verify")
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'currency_mismatch');
+
+        config([
+            'services.verify_et.enabled' => true,
+            'services.verify_et.api_key' => 'verify-et-mask-key',
+            'services.verify_et.base_url' => 'https://verify.et',
+            'services.verify_et.expected_account' => '1000123457441,251911220897',
+        ]);
+
+        Http::fake([
+            'https://verify.et/api/verify*' => Http::sequence()
+                ->push(['data' => ['verified' => true, 'status' => 'success', 'amount' => 500]], 200)
+                ->push(['data' => ['verified' => true, 'status' => 'success', 'amount' => 500, 'currency' => 'ETB', 'receiverAccount' => '****7441']], 200)
+                ->push(['data' => ['verified' => true, 'status' => 'success', 'amount' => 500, 'currency' => 'ETB', 'receiverAccount' => '1****7441']], 200)
+                ->push(['data' => ['verified' => true, 'status' => 'success', 'amount' => 500, 'currency' => 'ETB', 'receiverAccount' => '2519****0897']], 200),
+        ]);
+
+        $svc = app(VerifyEtReceiptService::class);
+        $missingCurr = $svc->verifyReceipt('FT261230NOCURR', Money::fromETB(500.00), 'cbe');
+        $this->assertFalse($missingCurr['verified']);
+        $this->assertSame('pending_manual', $missingCurr['status']);
+
+        $weakMask = $svc->verifyReceipt('FT261230MASK01', Money::fromETB(500.00), 'cbe');
+        $this->assertFalse($weakMask['verified']);
+        $this->assertSame('account_mismatch', $weakMask['status']);
+
+        $cbeStrongMask = $svc->verifyReceipt('FT261230MASK02', Money::fromETB(500.00), 'cbe');
+        $this->assertTrue($cbeStrongMask['verified']);
+
+        $telebirrStrongMask = $svc->verifyReceipt('TB261230MASK03', Money::fromETB(500.00), 'telebirr');
+        $this->assertTrue($telebirrStrongMask['verified']);
+    }
+
+    public function test_campaign_video_url_rejects_userinfo_and_obfuscated_or_ipv4_mapped_ips(): void
+    {
+        Sanctum::actingAs($this->advertiser);
+
+        $blockedUrls = [
+            'https://user:pass@cdn.example.com/ad.mp4',
+            'https://2130706433/ad.mp4',
+            'https://0x7f000001/ad.mp4',
+            'https://0177.0.0.1/ad.mp4',
+            'https://[::ffff:127.0.0.1]/ad.mp4',
+        ];
+
+        foreach ($blockedUrls as $url) {
+            $this->postJson('/api/campaigns', [
+                'title' => 'Unsafe Video URL',
+                'video_url' => $url,
+                'budget' => 100,
+                'reward_per_view' => 2,
+            ])->assertStatus(422)
+                ->assertJsonValidationErrors(['video_url']);
+        }
     }
 }

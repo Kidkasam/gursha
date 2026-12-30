@@ -78,6 +78,33 @@ class AutoVerifyBankDepositAction
             return $check;
         }
 
+        $settledRef = isset($check['settled_reference']) && is_string($check['settled_reference'])
+            ? CampaignDeposit::canonicalizeBankReference($check['settled_reference'])
+            : '';
+
+        if ($settledRef !== '') {
+            $alreadyUsedOnOtherDeposit = CampaignDeposit::query()
+                ->where('gateway', 'manual_bank')
+                ->where('status', 'completed')
+                ->where('id', '!=', $deposit->id)
+                ->where('canonical_gateway_reference', $settledRef)
+                ->exists();
+
+            if ($alreadyUsedOnOtherDeposit) {
+                $dupMsg = 'This bank transaction reference has already been credited to another deposit.';
+                $deposit->update([
+                    'admin_note' => mb_substr("verify.et (duplicate_reference): {$dupMsg}", 0, 255),
+                ]);
+
+                return [
+                    'verified' => false,
+                    'status' => 'duplicate_reference',
+                    'message' => $dupMsg,
+                    'settled_amount' => $check['settled_amount'] ?? null,
+                ];
+            }
+        }
+
         $providerLabel = strtoupper($provider);
         $note = ($adminNote !== null && trim($adminNote) !== '')
             ? trim($adminNote)

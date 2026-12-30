@@ -121,14 +121,18 @@ class ChapaCheckoutService
         ?string $bankProvider = null
     ): CampaignDeposit {
         $normalizedRef = strtoupper(trim($bankReference));
+        $canonicalRef = CampaignDeposit::canonicalizeBankReference($normalizedRef);
 
-        if ($normalizedRef === '' || preg_match('/^[A-Za-z0-9_-]{6,64}$/', $normalizedRef) !== 1) {
+        if ($normalizedRef === '' || preg_match('/^[A-Za-z0-9_-]{6,64}$/', $normalizedRef) !== 1 || strlen($canonicalRef) < 6) {
             throw new \InvalidArgumentException('A valid 6-64 character bank or Telebirr transaction reference is required.');
         }
 
         $duplicateExists = CampaignDeposit::query()
             ->where('gateway', 'manual_bank')
-            ->whereRaw('LOWER(gateway_reference) = ?', [strtolower($normalizedRef)])
+            ->where(function ($query) use ($canonicalRef, $normalizedRef): void {
+                $query->where('canonical_gateway_reference', $canonicalRef)
+                    ->orWhereRaw('LOWER(gateway_reference) = ?', [strtolower($normalizedRef)]);
+            })
             ->exists();
 
         if ($duplicateExists) {
@@ -147,6 +151,7 @@ class ChapaCheckoutService
                 'gateway' => 'manual_bank',
                 'bank_provider' => $cleanProvider,
                 'gateway_reference' => $normalizedRef,
+                'canonical_gateway_reference' => $canonicalRef,
                 'status' => 'pending',
                 'checkout_url' => null,
                 'proof_note' => $proofNote !== null && trim($proofNote) !== '' ? trim($proofNote) : null,
@@ -248,9 +253,19 @@ class ChapaCheckoutService
         $data = $response->json('data') ?? [];
         $txStatus = strtolower((string) ($data['status'] ?? ''));
         $paidAmount = (float) ($data['amount'] ?? 0);
-        $currency = strtoupper((string) ($data['currency'] ?? 'ETB'));
+        $rawCurrency = $data['currency'] ?? null;
+        $currency = is_string($rawCurrency) ? strtoupper(trim($rawCurrency)) : '';
 
-        if ($txStatus !== 'success' || $currency !== 'ETB' || $paidAmount + 0.01 < (float) $deposit->amount) {
+        if ($txStatus === 'success' && $currency !== 'ETB') {
+            return [
+                'verified' => false,
+                'already_completed' => false,
+                'status' => 'currency_mismatch',
+                'message' => 'Chapa verification rejected: paid currency did not match ETB.',
+            ];
+        }
+
+        if ($txStatus !== 'success' || $paidAmount + 0.01 < (float) $deposit->amount) {
             return [
                 'verified' => false,
                 'already_completed' => false,
