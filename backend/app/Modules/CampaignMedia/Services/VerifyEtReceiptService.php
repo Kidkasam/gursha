@@ -317,6 +317,17 @@ class VerifyEtReceiptService
         }
 
         $expectedAccounts = $this->parseExpectedAccounts($expectedAccountRaw);
+        if ($expectedAccounts === [] && app()->isProduction()) {
+            Log::warning('verify.et expected receiver account is missing in production; refusing auto-verification.');
+
+            return [
+                'verified' => false,
+                'status' => 'pending_manual',
+                'message' => 'Automated verify.et destination account is not configured; queued for admin review.',
+                'settled_amount' => null,
+            ];
+        }
+
         if ($expectedAccounts !== [] && ! $this->matchesExpectedAccount($tx, $expectedAccounts)) {
             return [
                 'verified' => false,

@@ -41,7 +41,7 @@ class VideoPlaybackTokenController extends Controller
             (int) $user->id,
             $campaign->media_path,
             $campaign->video_url,
-            3600,
+            600,
             true,
             false
         );
@@ -53,7 +53,7 @@ class VideoPlaybackTokenController extends Controller
                 'token' => $resolved['token'],
                 'video_url' => $campaign->video_url,
                 'stream_url' => $resolved['stream_url'],
-                'expires_in' => 3600,
+                'expires_in' => 600,
             ],
         ], 200);
     }

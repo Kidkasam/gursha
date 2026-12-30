@@ -55,7 +55,7 @@ class TelegramPollCommand extends Command
                     sleep(1);
                 }
             } catch (Throwable $e) {
-                $this->warn('Polling error: ' . $e->getMessage());
+                $this->warn('Polling error: ' . TelegramVerificationService::redactToken($e->getMessage()));
                 if ($this->option('once')) {
                     return self::FAILURE;
                 }

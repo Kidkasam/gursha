@@ -63,8 +63,8 @@ class CreateCampaignRequest extends FormRequest
                     }
                 },
             ],
-            'budget' => ['required', 'numeric', 'min:1'],
-            'reward_per_view' => ['required', 'numeric', 'min:0.1', 'lte:budget'],
+            'budget' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:10000000'],
+            'reward_per_view' => ['required', 'numeric', 'decimal:0,2', 'min:0.1', 'max:10000', 'lte:budget'],
             'target_cities' => ['nullable', 'array'],
             'target_cities.*' => ['string'],
             'target_genders' => ['nullable', 'array'],
@@ -112,6 +112,10 @@ class CreateCampaignRequest extends FormRequest
 
             $question = trim((string) $this->input('quiz_question', ''));
             if ($question === '') {
+                if ((bool) config('services.ads.require_campaign_question', false)) {
+                    $validator->errors()->add('quiz_question', 'A custom recall verification question is required for campaign creation.');
+                }
+
                 return;
             }
 

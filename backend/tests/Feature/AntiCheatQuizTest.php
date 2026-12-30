@@ -695,4 +695,35 @@ class AntiCheatQuizTest extends TestCase
         $this->assertSame(30.0, (float) $completedSession->watched_seconds);
         $this->assertSame(['budget_reserved' => true], $completedSession->telemetry_flags);
     }
+
+    public function test_require_campaign_question_blocks_quizless_campaigns_and_fallback_generation(): void
+    {
+        config(['services.ads.require_campaign_question' => true]);
+
+        Sanctum::actingAs($this->advertiser);
+        $this->postJson('/api/campaigns', [
+            'title' => 'Quizless Prod Campaign',
+            'video_url' => 'https://example.com/ad.mp4',
+            'budget' => 500,
+            'reward_per_view' => 2.5,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['quiz_question']);
+
+        $quizlessCampaign = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Missing Question Active Ad',
+            'video_url' => 'https://example.com/no-quiz.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 2.50,
+            'status' => CampaignStatus::ACTIVE,
+        ]);
+
+        Sanctum::actingAs($this->viewer);
+        $this->withHeaders($this->deviceHeaders())->postJson('/api/sessions/start', [
+            'campaign_id' => $quizlessCampaign->id,
+        ])->assertStatus(422);
+
+        $this->assertSame(0, Question::where('campaign_id', $quizlessCampaign->id)->count());
+    }
 }

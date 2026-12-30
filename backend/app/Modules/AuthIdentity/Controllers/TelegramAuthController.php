@@ -36,15 +36,31 @@ class TelegramAuthController extends Controller
             }
         }
 
-        $phoneRateKey = "telegram_start:{$phone}";
-        if (RateLimiter::tooManyAttempts($phoneRateKey, 5)) {
-            $retryAfter = RateLimiter::availableIn($phoneRateKey);
+        if ($authUser !== null) {
+            $rateKey = "telegram_start:user:{$authUser->id}:{$phone}";
+            if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+                $retryAfter = RateLimiter::availableIn($rateKey);
 
-            return response()->json([
-                'message' => "Too many Telegram verification requests for this phone. Try again in {$retryAfter} seconds.",
-            ], 429);
+                return response()->json([
+                    'message' => "Too many Telegram verification requests for this phone. Try again in {$retryAfter} seconds.",
+                ], 429);
+            }
+            RateLimiter::hit($rateKey, 300);
+        } else {
+            $guestIpHash = hash('sha256', (string) $request->ip());
+            $guestRateKey = "telegram_start:guest:{$phone}:{$guestIpHash}";
+            $globalPhoneKey = "telegram_start:global:{$phone}";
+
+            if (RateLimiter::tooManyAttempts($guestRateKey, 5) || RateLimiter::tooManyAttempts($globalPhoneKey, 20)) {
+                $retryAfter = max(RateLimiter::availableIn($guestRateKey), RateLimiter::availableIn($globalPhoneKey));
+
+                return response()->json([
+                    'message' => "Too many Telegram verification requests for this phone. Try again in {$retryAfter} seconds.",
+                ], 429);
+            }
+            RateLimiter::hit($guestRateKey, 300);
+            RateLimiter::hit($globalPhoneKey, 300);
         }
-        RateLimiter::hit($phoneRateKey, 300);
 
         if (! $telegram->isConfigured()) {
             return response()->json([

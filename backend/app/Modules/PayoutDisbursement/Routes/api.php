@@ -21,7 +21,9 @@ Route::prefix('api/payouts')->name('api.payouts.')->middleware(['api', 'auth:san
 
     // Admin-only payout queue & approval controls
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
-        Route::get('/queue', [AdminPayoutApprovalController::class, 'index'])->name('queue');
+        Route::get('/queue', [AdminPayoutApprovalController::class, 'index'])
+            ->middleware('throttle:analytics')
+            ->name('queue');
         Route::post('/batch/export', [AdminPayoutApprovalController::class, 'exportBatch'])
             ->middleware(['idempotent', 'throttle:analytics'])
             ->name('batch.export');

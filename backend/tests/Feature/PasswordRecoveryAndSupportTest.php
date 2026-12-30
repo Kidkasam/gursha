@@ -414,4 +414,20 @@ class PasswordRecoveryAndSupportTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('dev_otp', '654321');
     }
+
+    public function test_otp_failure_counters_use_rate_limiter_with_bounded_ttl(): void
+    {
+        Sanctum::actingAs($this->viewer);
+
+        $this->postJson('/api/auth/otp/send', ['phone' => '0911223344'])->assertOk();
+        $this->postJson('/api/auth/otp/verify', [
+            'phone' => '0911223344',
+            'code' => '000000',
+        ])->assertStatus(422);
+
+        $this->assertSame(1, (int) RateLimiter::attempts('otp_attempts_0911223344'));
+        $this->assertSame(1, (int) RateLimiter::attempts('otp_total_failures_0911223344'));
+        $this->assertGreaterThan(0, RateLimiter::availableIn('otp_attempts_0911223344'));
+        $this->assertGreaterThan(0, RateLimiter::availableIn('otp_total_failures_0911223344'));
+    }
 }

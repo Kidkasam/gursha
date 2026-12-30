@@ -78,16 +78,16 @@ return [
     ],
 
     'airtime' => [
-        'driver'            => env('AIRTIME_DRIVER', 'afromessage'),
+        'driver' => env('AIRTIME_DRIVER', 'afromessage'),
         'afromessage_token' => env('AFROMESSAGE_AIRTIME_TOKEN', env('AFROMESSAGE_TOKEN')),
-        'afromessage_url'   => env('AFROMESSAGE_AIRTIME_URL', 'https://api.afromessage.com/api/airtime'),
-        'santimpay_token'   => env('SANTIMPAY_AIRTIME_TOKEN', env('SANTIMPAY_TOKEN')),
+        'afromessage_url' => env('AFROMESSAGE_AIRTIME_URL', 'https://api.afromessage.com/api/airtime'),
+        'santimpay_token' => env('SANTIMPAY_AIRTIME_TOKEN', env('SANTIMPAY_TOKEN')),
     ],
 
     'webhooks' => [
-        'allowed_ips'           => env('WEBHOOK_ALLOWED_IPS') ? array_filter(array_map('trim', explode(',', env('WEBHOOK_ALLOWED_IPS')))) : [],
+        'allowed_ips' => env('WEBHOOK_ALLOWED_IPS') ? array_filter(array_map('trim', explode(',', env('WEBHOOK_ALLOWED_IPS')))) : [],
         'replay_window_seconds' => (int) env('WEBHOOK_REPLAY_WINDOW_SECONDS', 300),
-        'allow_unsigned_local'  => filter_var(env('WEBHOOK_ALLOW_UNSIGNED_LOCAL', false), FILTER_VALIDATE_BOOL),
+        'allow_unsigned_local' => filter_var(env('WEBHOOK_ALLOW_UNSIGNED_LOCAL', false), FILTER_VALIDATE_BOOL),
     ],
 
     'verify_et' => [
@@ -106,7 +106,7 @@ return [
 
     'ads' => [
         'daily_cap' => (int) env('DAILY_AD_CAP', 10),
-        'require_campaign_question' => filter_var(env('ADS_REQUIRE_CAMPAIGN_QUESTION', false), FILTER_VALIDATE_BOOL),
+        'require_campaign_question' => filter_var(env('ADS_REQUIRE_CAMPAIGN_QUESTION', env('APP_ENV', 'local') === 'production'), FILTER_VALIDATE_BOOL),
         'max_fingerprints_per_ip_hourly' => (int) env('MAX_FINGERPRINTS_PER_IP_HOURLY', 30),
     ],
 

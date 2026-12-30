@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Modules\AuthIdentity\Models\User;
+use App\Modules\AuthIdentity\Services\TelegramVerificationService;
 use App\Shared\Enums\UserRole;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -247,5 +249,96 @@ class TelegramVerificationTest extends TestCase
         $viewerA->refresh();
         $this->assertNotNull($viewerA->phone_verified_at);
         $this->assertSame(999001, $viewerA->telegram_user_id);
+    }
+
+    public function test_telegram_token_is_redacted_and_guest_throttle_does_not_lock_owner(): void
+    {
+        $raw = 'cURL error 28 for https://api.telegram.org/bot123456789:ABCdef_GhI-jKl/getUpdates?offset=0';
+        $redacted = TelegramVerificationService::redactToken($raw, '123456789:ABCdef_GhI-jKl');
+        $this->assertStringNotContainsString('123456789:ABCdef_GhI-jKl', $redacted);
+        $this->assertStringContainsString('bot[REDACTED]', $redacted);
+
+        $owner = User::forceCreate([
+            'name' => 'Owner Viewer',
+            'phone' => '0911445566',
+            'password' => 'password123',
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => null,
+        ]);
+
+        // Guest IP spams 5 requests and gets throttled at 429 on 6th attempt
+        for ($i = 0; $i < 5; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.10'])
+                ->postJson('/api/auth/telegram/start', ['phone' => '0911445566'])
+                ->assertOk();
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.10'])
+            ->postJson('/api/auth/telegram/start', ['phone' => '0911445566'])
+            ->assertStatus(429);
+
+        // Authenticated owner is unaffected by the guest IP's rate-limit bucket
+        Sanctum::actingAs($owner);
+        $this->postJson('/api/auth/telegram/start', ['phone' => '0911445566'])
+            ->assertOk()
+            ->assertJsonStructure(['token', 'deep_link']);
+    }
+
+    public function test_telegram_duplicate_unique_constraint_race_fails_gracefully(): void
+    {
+        User::forceCreate([
+            'name' => 'Race Viewer',
+            'phone' => '0911778899',
+            'password' => 'password123',
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => null,
+        ]);
+
+        $token = $this->postJson('/api/auth/telegram/start', [
+            'phone' => '0911778899',
+        ])->assertOk()->json('token');
+
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'test-webhook-secret'];
+        $this->postJson('/api/auth/telegram/webhook', [
+            'message' => [
+                'chat' => ['id' => 777010],
+                'from' => ['id' => 999010],
+                'text' => "/start {$token}",
+            ],
+        ], $headers)->assertOk();
+
+        $pdoException = new \PDOException('UNIQUE constraint failed: users.telegram_user_id');
+        $pdoException->errorInfo = ['23505', 7, 'unique violation'];
+        $duplicateException = new QueryException(
+            'sqlite',
+            'update users set telegram_user_id = ?',
+            [999010],
+            $pdoException
+        );
+
+        User::saving(static function () use ($duplicateException): void {
+            throw $duplicateException;
+        });
+
+        try {
+            $this->postJson('/api/auth/telegram/webhook', [
+                'message' => [
+                    'chat' => ['id' => 777010],
+                    'from' => ['id' => 999010],
+                    'contact' => [
+                        'phone_number' => '+251911778899',
+                        'user_id' => 999010,
+                    ],
+                ],
+            ], $headers)->assertOk();
+        } finally {
+            User::flushEventListeners();
+        }
+
+        $this->getJson("/api/auth/telegram/status?token={$token}")
+            ->assertOk()
+            ->assertJson([
+                'status' => 'error',
+                'phone_verified' => false,
+            ]);
     }
 }
