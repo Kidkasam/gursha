@@ -723,4 +723,80 @@ class PayoutWebhookTest extends TestCase
             app()->detectEnvironment(fn () => 'testing');
         }
     }
+
+    public function test_webhook_checks_signature_before_replay_and_header_cannot_override_stale_body_timestamp(): void
+    {
+        $staleBody = (string) json_encode([
+            'reference' => 'WD-STALE-BODY',
+            'status' => 'completed',
+            'created_at' => now()->subHours(2)->toIso8601String(),
+        ]);
+        $validSig = hash_hmac('sha256', $staleBody, $this->chapaSecret);
+
+        // Invalid signature returns 401 before replay-window check (even with stale body timestamp)
+        $this->call(
+            'POST',
+            '/api/payouts/webhooks/chapa',
+            [],
+            [],
+            [],
+            [
+                'HTTP_X_CHAPA_SIGNATURE' => 'invalid-signature',
+                'HTTP_X_WEBHOOK_TIMESTAMP' => (string) now()->timestamp,
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            $staleBody
+        )->assertStatus(401);
+
+        // Fresh unsigned HTTP header must NOT override a stale signed body timestamp
+        $this->call(
+            'POST',
+            '/api/payouts/webhooks/chapa',
+            [],
+            [],
+            [],
+            [
+                'HTTP_X_CHAPA_SIGNATURE' => $validSig,
+                'HTTP_X_WEBHOOK_TIMESTAMP' => (string) now()->timestamp,
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            $staleBody
+        )->assertStatus(400);
+
+        // Same invariant on deposit webhook endpoint
+        $depositBody = (string) json_encode([
+            'tx_ref' => 'DEP-STALE-BODY',
+            'status' => 'success',
+            'created_at' => now()->subHours(2)->toIso8601String(),
+        ]);
+        $depositSig = hash_hmac('sha256', $depositBody, $this->chapaSecret);
+
+        $this->call(
+            'POST',
+            '/api/campaigns/webhooks/deposit/chapa',
+            [],
+            [],
+            [],
+            [
+                'HTTP_X_CHAPA_SIGNATURE' => 'invalid-signature',
+                'HTTP_X_WEBHOOK_TIMESTAMP' => (string) now()->timestamp,
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            $depositBody
+        )->assertStatus(401);
+
+        $this->call(
+            'POST',
+            '/api/campaigns/webhooks/deposit/chapa',
+            [],
+            [],
+            [],
+            [
+                'HTTP_X_CHAPA_SIGNATURE' => $depositSig,
+                'HTTP_X_WEBHOOK_TIMESTAMP' => (string) now()->timestamp,
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            $depositBody
+        )->assertStatus(400);
+    }
 }

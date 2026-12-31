@@ -726,4 +726,119 @@ class AntiCheatQuizTest extends TestCase
 
         $this->assertSame(0, Question::where('campaign_id', $quizlessCampaign->id)->count());
     }
+
+    public function test_schedule_and_targeting_eligibility_enforced_at_session_start_and_video_token(): void
+    {
+        $targetedViewer = User::forceCreate([
+            'name' => 'Hawassa Female 25',
+            'phone' => '+251911887766',
+            'password' => bcrypt('password123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+            'city' => 'Hawassa',
+            'gender' => 'female',
+            'birth_date' => now()->subYears(25)->toDateString(),
+        ]);
+
+        $ineligibleViewer = User::forceCreate([
+            'name' => 'Adama Male 45',
+            'phone' => '+251911887755',
+            'password' => bcrypt('password123'),
+            'role' => UserRole::VIEWER,
+            'phone_verified_at' => now(),
+            'city' => 'Adama',
+            'gender' => 'male',
+            'birth_date' => now()->subYears(45)->toDateString(),
+        ]);
+
+        $future = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Future Scheduled Ad',
+            'video_url' => 'https://example.com/future.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::ACTIVE,
+            'started_at' => now()->addDay(),
+        ]);
+
+        $expired = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Expired Scheduled Ad',
+            'video_url' => 'https://example.com/expired.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::ACTIVE,
+            'completed_at' => now()->subMinute(),
+        ]);
+
+        $targeted = Campaign::create([
+            'advertiser_id' => $this->advertiser->id,
+            'title' => 'Hawassa Targeted Ad',
+            'video_url' => 'https://example.com/targeted.mp4',
+            'budget' => 100.00,
+            'remaining_budget' => 100.00,
+            'reward_per_view' => 5.00,
+            'status' => CampaignStatus::ACTIVE,
+            'target_cities' => ['Hawassa'],
+            'target_genders' => ['female'],
+            'min_age' => 20,
+            'max_age' => 30,
+        ]);
+
+        Question::create([
+            'campaign_id' => $targeted->id,
+            'question_text' => 'Which city?',
+            'options' => ['Hawassa', 'Jimma'],
+            'correct_option' => 'Hawassa',
+        ]);
+
+        // Future and expired campaigns fail closed for viewers with zero budget reserved
+        Sanctum::actingAs($targetedViewer);
+        $this->withHeaders(['X-Device-Fingerprint' => 'fp_elig_viewer_001'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $future->id])
+            ->assertStatus(422);
+        $this->postJson("/api/campaigns/{$future->id}/token")->assertStatus(403);
+        $this->assertEquals(100.00, (float) $future->fresh()->remaining_budget);
+
+        $this->withHeaders(['X-Device-Fingerprint' => 'fp_elig_viewer_001'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $expired->id])
+            ->assertStatus(422);
+        $this->postJson("/api/campaigns/{$expired->id}/token")->assertStatus(403);
+        $this->assertEquals(100.00, (float) $expired->fresh()->remaining_budget);
+
+        // City / gender / age mismatches rejected for ineligible viewers
+        foreach ([
+            ['target_cities' => ['Hawassa'], 'target_genders' => null, 'min_age' => null, 'max_age' => null],
+            ['target_cities' => null, 'target_genders' => ['female'], 'min_age' => null, 'max_age' => null],
+            ['target_cities' => null, 'target_genders' => null, 'min_age' => 20, 'max_age' => 30],
+        ] as $attrs) {
+            $targeted->update($attrs);
+            Sanctum::actingAs($ineligibleViewer);
+            $this->withHeaders(['X-Device-Fingerprint' => 'fp_inelig_viewer_002'])
+                ->postJson('/api/sessions/start', ['campaign_id' => $targeted->id])
+                ->assertStatus(403);
+            $this->postJson("/api/campaigns/{$targeted->id}/token")->assertStatus(403);
+            $this->assertEquals(100.00, (float) $targeted->fresh()->remaining_budget);
+        }
+
+        // Restore full targeting: owning advertiser can still preview token, and matching viewer succeeds cleanly
+        $targeted->update([
+            'target_cities' => ['Hawassa'],
+            'target_genders' => ['female'],
+            'min_age' => 20,
+            'max_age' => 30,
+        ]);
+
+        Sanctum::actingAs($this->advertiser);
+        $this->postJson("/api/campaigns/{$targeted->id}/token")->assertOk();
+
+        Sanctum::actingAs($targetedViewer);
+        $this->postJson("/api/campaigns/{$targeted->id}/token")->assertOk();
+        $this->withHeaders(['X-Device-Fingerprint' => 'fp_elig_viewer_001'])
+            ->postJson('/api/sessions/start', ['campaign_id' => $targeted->id])
+            ->assertCreated();
+        $this->assertEquals(95.00, (float) $targeted->fresh()->remaining_budget);
+    }
 }

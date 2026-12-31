@@ -1243,7 +1243,7 @@ export default function ProfileSettingsPage() {
           {isAdvertiser && (
             <div
               id="kyb"
-              className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4 scroll-mt-6"
+              className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4 scroll-mt-24"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
                 <div>

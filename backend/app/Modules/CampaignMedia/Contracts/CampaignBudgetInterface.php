@@ -10,7 +10,7 @@ interface CampaignBudgetInterface
 {
     public function deductBudget(int $campaignId, Money $amount): bool;
 
-    public function reserveReward(int $campaignId): Money;
+    public function reserveReward(int $campaignId, ?int $userId = null): Money;
 
     public function releaseReservation(int $campaignId, Money $amount): void;
 

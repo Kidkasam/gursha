@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\CampaignMedia\Services;
 
+use App\Modules\AuthIdentity\Contracts\UserTargetingInterface;
 use App\Modules\CampaignMedia\Actions\DeductCampaignBudgetAction;
 use App\Modules\CampaignMedia\Contracts\CampaignBudgetInterface;
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Support\CampaignEligibility;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Notifications\PlatformEventNotification;
 use App\Shared\Support\LifecycleNotifier;
@@ -17,7 +19,8 @@ use Illuminate\Support\Facades\DB;
 class CampaignBudgetService implements CampaignBudgetInterface
 {
     public function __construct(
-        protected DeductCampaignBudgetAction $deductAction
+        protected DeductCampaignBudgetAction $deductAction,
+        protected ?UserTargetingInterface $userTargeting = null
     ) {}
 
     public function deductBudget(int $campaignId, Money $amount): bool
@@ -25,14 +28,25 @@ class CampaignBudgetService implements CampaignBudgetInterface
         return $this->deductAction->execute($campaignId, $amount);
     }
 
-    public function reserveReward(int $campaignId): Money
+    public function reserveReward(int $campaignId, ?int $userId = null): Money
     {
-        return DB::transaction(function () use ($campaignId): Money {
+        return DB::transaction(function () use ($campaignId, $userId): Money {
             $campaign = Campaign::query()
                 ->where('id', $campaignId)
                 ->where('status', CampaignStatus::ACTIVE)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if (! CampaignEligibility::isWithinScheduleWindow($campaign)) {
+                abort(422, 'Campaign is outside its active schedule window.');
+            }
+
+            if ($userId !== null && $this->userTargeting !== null) {
+                $demographics = $this->userTargeting->getViewerDemographics($userId);
+                if (! CampaignEligibility::matchesViewerTargeting($campaign, $demographics)) {
+                    abort(403, 'You are not eligible for this targeted campaign.');
+                }
+            }
 
             $rewardMoney = Money::fromETB((float) $campaign->reward_per_view);
             $remainingMoney = Money::fromETB((float) $campaign->remaining_budget);

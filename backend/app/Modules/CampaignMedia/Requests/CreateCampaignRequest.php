@@ -41,10 +41,16 @@ class CreateCampaignRequest extends FormRequest
                     }
                     $parsed = parse_url((string) $value);
                     $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
-                    $host = strtolower((string) ($parsed['host'] ?? ''));
+                    $host = strtolower(trim((string) ($parsed['host'] ?? ''), '[]'));
 
                     if ($scheme !== 'https') {
                         $fail('Campaign video URLs must use HTTPS.');
+
+                        return;
+                    }
+
+                    if (isset($parsed['user']) || isset($parsed['pass'])) {
+                        $fail('Video URLs must not contain embedded credentials.');
 
                         return;
                     }
@@ -55,6 +61,29 @@ class CreateCampaignRequest extends FormRequest
                         $fail('Internal or loopback video URLs are not permitted.');
 
                         return;
+                    }
+
+                    // Reject decimal, hexadecimal, or octal IPv4 obfuscations (e.g. 2130706433, 0x7f000001, 0177.0.0.1).
+                    if (preg_match('/^(?:0x[0-9a-f]+|\d+)$/i', $host) === 1
+                        || (preg_match('/^(?:\d+|0x[0-9a-f]+)(?:\.(?:\d+|0x[0-9a-f]+)){1,3}$/i', $host) === 1
+                            && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false)) {
+                        $fail('Non-canonical IP address literals are not permitted in video URLs.');
+
+                        return;
+                    }
+
+                    // Detect IPv4-mapped IPv6 literals (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:1) via packed binary bytes.
+                    $packed = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false
+                        ? @inet_pton($host)
+                        : false;
+                    if (is_string($packed) && strlen($packed) === 16 && substr($packed, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+                        $mappedIpv4 = inet_ntop(substr($packed, 12, 4));
+                        if (! is_string($mappedIpv4)
+                            || filter_var($mappedIpv4, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                            $fail('Private or reserved IPv4-mapped IPv6 addresses cannot be used as video URLs.');
+
+                            return;
+                        }
                     }
 
                     if (filter_var($host, FILTER_VALIDATE_IP) !== false

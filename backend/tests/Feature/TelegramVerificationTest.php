@@ -257,6 +257,7 @@ class TelegramVerificationTest extends TestCase
         $redacted = TelegramVerificationService::redactToken($raw, '123456789:ABCdef_GhI-jKl');
         $this->assertStringNotContainsString('123456789:ABCdef_GhI-jKl', $redacted);
         $this->assertStringContainsString('bot[REDACTED]', $redacted);
+        $this->assertSame('Both users failed verification', TelegramVerificationService::redactToken('Both users failed verification', '123456789:ABCdef_GhI-jKl'));
 
         $owner = User::forceCreate([
             'name' => 'Owner Viewer',

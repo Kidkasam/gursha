@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia\Services;
 
 use App\Modules\AuthIdentity\Support\PhoneNumberNormalizer;
+use App\Modules\CampaignMedia\Models\CampaignDeposit;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -132,7 +133,7 @@ class VerifyEtReceiptService
      */
     private function buildRequestPayload(string $bankReference, ?string $mappedBank, string $expectedAccountRaw): array
     {
-        $reference = trim($bankReference);
+        $reference = CampaignDeposit::canonicalizeBankReference($bankReference);
         $payload = [
             'reference' => $reference,
         ];
@@ -248,7 +249,7 @@ class VerifyEtReceiptService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{verified: bool, status: string, message: string, settled_amount: float|null}
+     * @return array{verified: bool, status: string, message: string, settled_amount: float|null, settled_reference?: string|null}
      */
     private function evaluateVerificationBody(array $body, Money $expectedAmount, string $expectedAccountRaw): array
     {
@@ -283,12 +284,25 @@ class VerifyEtReceiptService
         }
 
         $rawCurrency = $tx['currency'] ?? $verification['currency'] ?? $body['currency'] ?? null;
-        if (is_string($rawCurrency) && trim($rawCurrency) !== '' && strtoupper(trim($rawCurrency)) !== 'ETB') {
+        $currency = is_string($rawCurrency) ? strtoupper(trim($rawCurrency)) : '';
+
+        if ($currency === '') {
+            return [
+                'verified' => false,
+                'status' => 'pending_manual',
+                'message' => 'verify.et response did not include a currency code; queued for admin review.',
+                'settled_amount' => null,
+                'settled_reference' => null,
+            ];
+        }
+
+        if ($currency !== 'ETB') {
             return [
                 'verified' => false,
                 'status' => 'currency_mismatch',
-                'message' => sprintf('Verified transfer currency [%s] does not match ETB.', strtoupper(trim($rawCurrency))),
+                'message' => sprintf('Verified transfer currency [%s] does not match ETB.', $currency),
                 'settled_amount' => null,
+                'settled_reference' => null,
             ];
         }
 
@@ -337,11 +351,24 @@ class VerifyEtReceiptService
             ];
         }
 
+        $rawSettledRef = $tx['reference']
+            ?? $tx['transactionReference']
+            ?? $tx['transaction_reference']
+            ?? $tx['tx_ref']
+            ?? $tx['receiptNumber']
+            ?? $tx['receipt_number']
+            ?? $tx['id']
+            ?? null;
+        $settledReference = is_scalar($rawSettledRef) && trim((string) $rawSettledRef) !== ''
+            ? trim((string) $rawSettledRef)
+            : null;
+
         return [
             'verified' => true,
             'status' => 'verified',
             'message' => 'Transfer receipt verified automatically via verify.et.',
             'settled_amount' => $settledAmount,
+            'settled_reference' => $settledReference,
         ];
     }
 
@@ -471,7 +498,9 @@ class VerifyEtReceiptService
         }
 
         [$prefix, $suffix] = $parts;
-        if (strlen($suffix) < 4) {
+        $isStrongMaskedMatch = ($prefix !== '' && strlen($suffix) >= 4)
+            || ($prefix === '' && strlen($suffix) >= 6);
+        if (! $isStrongMaskedMatch) {
             return false;
         }
 

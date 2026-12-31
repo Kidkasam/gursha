@@ -164,15 +164,20 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
       {/* ========================================================
           1. COMPACT MATTE TOP HEADER
           ======================================================== */}
-      <header className="sticky top-0 z-40 h-16 border-b border-white/[0.08] bg-[#09090b]/90 backdrop-blur-xl px-4 sm:px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 sm:gap-5 flex-1 min-w-0">
+      <header className="sticky top-0 z-40 h-16 border-b border-white/[0.08] bg-[#09090b]/95 backdrop-blur-xl px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-5 flex-1 min-w-0">
           {/* Mobile Brand Logo routed to Actor Home */}
-          <Link to={homeRoute} className="flex items-center gap-2 lg:hidden shrink-0 group">
-            <GurshaLogo size="sm" />
+          <Link
+            to={homeRoute}
+            aria-label="Gursha"
+            className="flex items-center gap-2 lg:hidden shrink-0 group"
+          >
+            <GurshaLogo size="sm" showWordmark={false} className="sm:hidden" />
+            <GurshaLogo size="sm" className="hidden sm:inline-flex" />
           </Link>
 
           {/* Quick Jump / Workspace Search (Desktop) */}
-          <div ref={jumpRef} className="relative hidden md:block w-64 lg:w-72">
+          <div ref={jumpRef} className="relative hidden lg:block w-60 xl:w-72">
             <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-zinc-500 pointer-events-none">
               <IconSearch className="w-3.5 h-3.5" />
             </span>
@@ -231,7 +236,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
         </div>
 
         {/* Right Section: Language Toggle + Actor Quick Action + Account Menu */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <LanguageToggle />
 
           {isViewer && <LiveBalanceBadge />}
@@ -262,7 +267,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
                 type="button"
                 onClick={toggleMenu}
                 aria-expanded={userMenuPhase === 'is-open'}
-                className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-lg border border-white/[0.08] hover:border-white/[0.16] bg-[#111113] hover:bg-[#16161a] transition-colors focus:outline-none"
+                className="flex items-center gap-1 sm:gap-2 p-1 sm:pl-1.5 sm:pr-2.5 rounded-lg border border-white/[0.08] hover:border-white/[0.16] bg-[#111113] hover:bg-[#16161a] transition-colors focus:outline-none"
               >
                 <div className="w-7 h-7 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-xs font-bold font-mono">
                   {userInitials}
@@ -619,7 +624,7 @@ export default function AuthenticatedLayout({ user, onLogout, children }) {
         </aside>
 
         {/* Main Content View */}
-        <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-24 lg:pb-12">
+        <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto p-4 pb-24 sm:p-6 sm:pb-28 lg:p-8 lg:pb-12">
           {children}
         </main>
       </div>

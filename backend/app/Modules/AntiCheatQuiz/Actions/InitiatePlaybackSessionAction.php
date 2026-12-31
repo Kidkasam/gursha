@@ -87,8 +87,8 @@ class InitiatePlaybackSessionAction
                 $activeSession->save();
             }
 
-            // 3. Atomically reserve reward budget via CampaignMedia contract
-            $rewardMoney = $this->campaignBudget->reserveReward($campaignId);
+            // 3. Atomically verify schedule/targeting eligibility and reserve reward budget via CampaignMedia contract
+            $rewardMoney = $this->campaignBudget->reserveReward($campaignId, $userId);
 
             // 4. Retrieve an anti-cheat attention verification question for this campaign
             $question = Question::where('campaign_id', $campaignId)->inRandomOrder()->first();

@@ -226,4 +226,36 @@ test('useWallet navigation avoids duplicate fetch when moving to a new page', ()
   // Ensure refetch has an empty dependency array and changing page relies only on effect trigger
   assert.equal(hookSource.includes('}, []);'), true);
   assert.equal(hookSource.includes('setPage(safePage);\n      return Promise.resolve();'), true);
+
+  const walletApiSource = fs.readFileSync(
+    path.join(srcRoot, 'modules/ledger-wallet/api/walletApi.js'),
+    'utf8'
+  );
+  assert.equal(walletApiSource.includes('inFlightWalletRequests'), true);
+  assert.equal(walletApiSource.includes('inFlightWalletRequests.delete(safePage)'), true);
+});
+
+test('AuthenticatedLayout, FeedPage, and ProfileSettingsPage preserve mobile header and scroll clearance', () => {
+  const layoutSource = fs.readFileSync(
+    path.join(srcRoot, 'shared/layouts/AuthenticatedLayout.jsx'),
+    'utf8'
+  );
+  const feedSource = fs.readFileSync(
+    path.join(srcRoot, 'modules/campaign-media/pages/FeedPage.jsx'),
+    'utf8'
+  );
+  const profileSource = fs.readFileSync(
+    path.join(srcRoot, 'modules/auth-identity/pages/ProfileSettingsPage.jsx'),
+    'utf8'
+  );
+
+  // Icon-only brand mark below sm prevents header overlap with LanguageToggle and balance badge
+  assert.equal(layoutSource.includes('showWordmark={false} className="sm:hidden"'), true);
+  assert.equal(layoutSource.includes('aria-label="Gursha"'), true);
+  // Explicit sm:pb-28 prevents sm:p-6 from overriding bottom-nav clearance at 640px-1023px
+  assert.equal(layoutSource.includes('p-4 pb-24 sm:p-6 sm:pb-28 lg:p-8 lg:pb-12'), true);
+  // Feed gate progress row needs horizontal gap and wrapping on narrow viewports
+  assert.equal(feedSource.includes('flex-wrap items-center justify-between gap-x-3 gap-y-1'), true);
+  // KYB anchor target clears the 64px sticky top bar
+  assert.equal(profileSource.includes('scroll-mt-24'), true);
 });

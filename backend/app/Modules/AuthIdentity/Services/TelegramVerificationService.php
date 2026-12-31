@@ -464,7 +464,7 @@ class TelegramVerificationService
     public static function redactToken(string $text, ?string $token = null): string
     {
         $sanitized = preg_replace('/bot\d+:[A-Za-z0-9_-]+/i', 'bot[REDACTED]', $text) ?? $text;
-        $sanitized = preg_replace('/bot[^\/\s?]+/i', 'bot[REDACTED]', $sanitized) ?? $sanitized;
+        $sanitized = preg_replace('/\/bot[^\/\s?]+/i', '/bot[REDACTED]', $sanitized) ?? $sanitized;
 
         $configured = trim((string) ($token ?? config('services.telegram.bot_token', '')));
         if ($configured !== '') {

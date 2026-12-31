@@ -25,6 +25,7 @@ class CampaignDeposit extends Model
         'amount',
         'gateway',
         'gateway_reference',
+        'canonical_gateway_reference',
         'bank_provider',
         'status',
         'checkout_url',
@@ -32,6 +33,21 @@ class CampaignDeposit extends Model
         'admin_note',
         'completed_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $deposit): void {
+            if ($deposit->gateway === 'manual_bank' && $deposit->gateway_reference !== null) {
+                $canonical = self::canonicalizeBankReference((string) $deposit->gateway_reference);
+                $deposit->canonical_gateway_reference = $canonical !== '' ? $canonical : null;
+            }
+        });
+    }
+
+    public static function canonicalizeBankReference(?string $reference): string
+    {
+        return strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $reference));
+    }
 
     protected function casts(): array
     {

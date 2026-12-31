@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\CampaignMedia\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\AuthIdentity\Contracts\UserTargetingInterface;
 use App\Modules\CampaignMedia\Actions\GenerateSignedVideoTokenAction;
 use App\Modules\CampaignMedia\Models\Campaign;
+use App\Modules\CampaignMedia\Support\CampaignEligibility;
 use App\Shared\Enums\CampaignStatus;
 use App\Shared\Services\CdnTokenSigner;
 use Illuminate\Http\JsonResponse;
@@ -18,7 +20,8 @@ class VideoPlaybackTokenController extends Controller
         Request $request,
         int $id,
         GenerateSignedVideoTokenAction $action,
-        CdnTokenSigner $signer
+        CdnTokenSigner $signer,
+        UserTargetingInterface $userTargeting
     ): JsonResponse {
         $campaign = Campaign::findOrFail($id);
         $user = $request->user();
@@ -28,7 +31,12 @@ class VideoPlaybackTokenController extends Controller
             && $user->isViewer()
             && $user->isPhoneVerified()
             && $campaign->status === CampaignStatus::ACTIVE
-            && (float) $campaign->remaining_budget >= (float) $campaign->reward_per_view;
+            && (float) $campaign->remaining_budget >= (float) $campaign->reward_per_view
+            && CampaignEligibility::isWithinScheduleWindow($campaign)
+            && CampaignEligibility::matchesViewerTargeting(
+                $campaign,
+                $userTargeting->getViewerDemographics((int) $user->id)
+            );
 
         if (! $isOwnerOrAdmin && ! $isEligibleViewer) {
             return response()->json([
