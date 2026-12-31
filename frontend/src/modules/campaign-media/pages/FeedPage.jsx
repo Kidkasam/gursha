@@ -146,11 +146,11 @@ export default function FeedPage() {
             {/* Real Progress Track + Live Ledger Stats */}
             <div className="space-y-3 pt-2 border-t border-white/[0.06]">
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] font-mono">
-                  <span className="text-zinc-400">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-mono">
+                  <span className="text-zinc-400 min-w-0">
                     {t('feed.gateProgress', { pct: progressPct })}
                   </span>
-                  <span className="text-amber-300 font-semibold">
+                  <span className="text-amber-300 font-semibold tabular-nums whitespace-nowrap shrink-0">
                     {formatETB(numBalance)} / {formatETB(threshold)}
                   </span>
                 </div>
